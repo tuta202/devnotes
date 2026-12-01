@@ -31,11 +31,7 @@ export async function renderOgCard({ title, kicker, footer }: { title: string; k
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#111827", color: "#ffffff", padding: 72, fontFamily: "Jakarta" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 30, fontWeight: 700 }}>
           <div style={{ width: 52, height: 52, borderRadius: 26, background: "#ffffff", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#111827" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 3h10l4 4v14H5z" />
-              <path d="M15 3v4h4" />
-              <path d="M10.5 11.5 8 14l2.5 2.5M13.5 11.5 16 14l-2.5 2.5" />
-            </svg>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#111827" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9.5 3.5 7.5 20.5" /><path d="M16.5 3.5 14.5 20.5" /><path d="M4 9h16" /><path d="M3.5 15h16" /></svg>
           </div>
           DevNotes
         </div>
