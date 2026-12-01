@@ -8,14 +8,14 @@ import { LogoMark } from "@/components/logo-mark";
 import { ThemeMenu } from "@/components/theme-menu";
 import { Dialog } from "@/components/ui/dialog";
 import { ToastProvider } from "@/components/ui/toast";
-import { IconChevronRight, IconClose, IconExternal, IconMenu, IconNote, IconPlus, IconSearch, IconSignOut } from "@/components/ui/icons";
+import { IconChevronRight, IconClock, IconClose, IconExternal, IconMenu, IconNote, IconPlus, IconSearch, IconSignOut } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 
 type Variant = "rail" | "drawer";
 
 function NavItem({
-  href, label, active, icon, variant, onNavigate, external,
-}: { href: string; label: string; active: boolean; icon: React.ReactNode; variant: Variant; onNavigate?: () => void; external?: boolean }) {
+  href, label, active, icon, variant, onNavigate, external, badge,
+}: { href: string; label: string; active: boolean; icon: React.ReactNode; variant: Variant; onNavigate?: () => void; external?: boolean; badge?: number }) {
   const ext = external ? { target: "_blank", rel: "noopener" } : {};
   if (variant === "drawer") {
     return (
@@ -31,13 +31,14 @@ function NavItem({
       >
         <span className="flex size-6 shrink-0 items-center justify-center">{icon}</span>
         <span className="truncate">{label}</span>
+        {badge ? <span className="ml-auto rounded-full bg-white px-2 text-label font-semibold text-sidebar">{badge}</span> : null}
       </Link>
     );
   }
   return (
     <Link
       href={href}
-      aria-label={label}
+      aria-label={badge ? `${label} (${badge} due)` : label}
       aria-current={active ? "page" : undefined}
       {...ext}
       className={cn(
@@ -46,6 +47,11 @@ function NavItem({
       )}
     >
       {icon}
+      {badge ? (
+        <span aria-hidden className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-white px-1 text-[11px] font-semibold leading-5 text-sidebar ring-2 ring-sidebar">
+          {badge > 99 ? "99+" : badge}
+        </span>
+      ) : null}
       <span
         role="tooltip"
         className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg bg-sidebar px-2.5 py-1.5 text-label font-medium text-white opacity-0 shadow-lg ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -56,14 +62,16 @@ function NavItem({
   );
 }
 
-function NavList({ variant, onNavigate }: { variant: Variant; onNavigate?: () => void }) {
+function NavList({ variant, onNavigate, dueCount }: { variant: Variant; onNavigate?: () => void; dueCount: number }) {
   const pathname = usePathname();
   const onNew = pathname === "/admin/new";
-  const onPosts = pathname === "/admin" || (pathname.startsWith("/admin/") && !onNew && !pathname.startsWith("/admin/export"));
+  const onReview = pathname === "/admin/review" || pathname.startsWith("/admin/review/");
+  const onPosts = pathname === "/admin" || (pathname.startsWith("/admin/") && !onNew && !onReview && !pathname.startsWith("/admin/export"));
   const drawer = variant === "drawer";
   return (
     <nav aria-label="Admin" className={cn("flex flex-col", drawer ? "gap-1" : "items-center gap-2")}>
       <NavItem href="/admin" label="Posts" active={onPosts} icon={<IconNote className="size-5" />} variant={variant} onNavigate={onNavigate} />
+      <NavItem href="/admin/review" label="Review" active={onReview} badge={dueCount} icon={<IconClock className="size-5" />} variant={variant} onNavigate={onNavigate} />
       <NavItem href="/admin/new" label="New post" active={onNew} icon={<IconPlus className="size-5" />} variant={variant} onNavigate={onNavigate} />
       {drawer ? <span className="my-2 h-px bg-white/10" aria-hidden /> : <span className="my-1 h-px w-6 bg-white/10" aria-hidden />}
       <NavItem href="/" label="View public site" active={false} external icon={<IconExternal className="size-5" />} variant={variant} onNavigate={onNavigate} />
@@ -109,7 +117,7 @@ function Logo({ className, mark }: { className?: string; mark: string }) {
 function Breadcrumbs() {
   const pathname = usePathname();
   const crumbs: { label: string; href?: string }[] =
-    pathname === "/admin" ? [{ label: "Posts" }] : pathname === "/admin/new" ? [{ label: "Posts", href: "/admin" }, { label: "New post" }] : [{ label: "Posts", href: "/admin" }, { label: "Edit post" }];
+    pathname === "/admin/review" ? [{ label: "Review" }] : pathname.startsWith("/admin/review/") ? [{ label: "Review", href: "/admin/review" }, { label: "Read again" }] : pathname === "/admin" ? [{ label: "Posts" }] : pathname === "/admin/new" ? [{ label: "Posts", href: "/admin" }, { label: "New post" }] : [{ label: "Posts", href: "/admin" }, { label: "Edit post" }];
   return (
     <nav aria-label="Breadcrumb" className="mb-4">
       <ol className="flex items-center gap-1.5 text-meta">
@@ -158,7 +166,7 @@ function PostSearch() {
  * The layout of cloud-cert-prep: a floating rounded icon rail on the left, and on the right a top bar with search,
  * the light/dark button and the account avatar. On a phone the rail becomes a drawer behind the menu button.
  */
-export function AdminShell({ user, children }: { user: { email: string }; children: React.ReactNode }) {
+export function AdminShell({ user, dueCount = 0, children }: { user: { email: string }; dueCount?: number; children: React.ReactNode }) {
   const pathname = usePathname();
   // The drawer is tied to the route it was opened on, so any navigation closes it.
   const [drawerPath, setDrawerPath] = useState<string | null>(null);
@@ -174,7 +182,7 @@ export function AdminShell({ user, children }: { user: { email: string }; childr
             <div className="flex h-full flex-col items-center rounded-[22px] bg-sidebar py-5 shadow-xl shadow-slate-900/10">
               <Logo mark="size-5" />
               <div className="mt-6 min-h-0 flex-1">
-                <NavList variant="rail" />
+                <NavList variant="rail" dueCount={dueCount} />
               </div>
               <SignOut variant="rail" />
             </div>
@@ -193,7 +201,7 @@ export function AdminShell({ user, children }: { user: { email: string }; childr
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto">
-                <NavList variant="drawer" onNavigate={() => setDrawer(false)} />
+                <NavList variant="drawer" onNavigate={() => setDrawer(false)} dueCount={dueCount} />
               </div>
               <div className="mt-4 border-t border-white/10 pt-3">
                 <p className="truncate px-3 pb-2 text-label text-sidebar-muted">{user.email}</p>

@@ -9,6 +9,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { IconClock, IconDownload, IconExternal, IconImage, IconTrash, IconUpload } from "@/components/ui/icons";
 import { Field, Input, Textarea, inputClass } from "@/components/ui/input";
+import { ReviewToggle } from "@/components/review-toggle";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { hasFrontmatter, parseMarkdownFile } from "@/lib/frontmatter";
@@ -54,8 +55,11 @@ export function NoteEditor({
   initial,
   seriesTitles = [],
   noteIndex = [],
+  reviewDueOn = null,
 }: {
   initial?: EditorInitial;
+  /** Due date of the next review reminder, or null when the post is not in the schedule. */
+  reviewDueOn?: string | null;
   /** Series that already exist, offered as suggestions. */
   seriesTitles?: string[];
   /** Published notes, so [[links]] in the preview can be checked. */
@@ -432,6 +436,7 @@ export function NoteEditor({
             <Input type="number" inputMode="numeric" min={0} max={9999} step={1} value={seriesOrder} onChange={(e) => setSeriesOrder(e.target.value)} disabled={!series.trim()} className="no-spin" />
           </Field>
         </div>
+        <ReviewToggle noteId={id} initialDueOn={reviewDueOn} />
         <Field label="Summary" hint="Leave empty to use the first 200 characters of the post.">
           <Textarea value={excerpt} onChange={(e) => setExcerpt(e.target.value)} rows={2} maxLength={500} className="min-h-0" />
         </Field>

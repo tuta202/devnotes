@@ -1,9 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin-guard";
 import { noteInputSchema, type NoteInput } from "@/lib/note-schema";
 import { getRevision, listRevisions, type Revision, type RevisionRow } from "@/lib/notes";
+import { getReview, nextDueNoteId } from "@/lib/reviews";
+import { addDays, isReviewGrade, nextReview, todayLocal, REVIEW_INTERVALS } from "@/lib/review";
 import { makeExcerpt, slugify } from "@/lib/text";
 
 export type SaveResult = { ok: true; id: string; slug: string; updated_at: string } | { ok: false; error: string };
@@ -91,4 +94,59 @@ export async function loadRevision(id: string): Promise<{ ok: true; revision: Re
   } catch {
     return { ok: false, error: "Could not load the version." };
   }
+}
+
+/* ───────────── review reminders ───────────── */
+
+/** Puts a note into the reminder schedule (first reminder tomorrow) or takes it out. */
+export async function setReviewEnabled(noteId: string, enabled: boolean): Promise<{ ok: true; dueOn: string | null } | { ok: false; error: string }> {
+  const guard = await requireAdmin();
+  if (!guard.ok) return guard;
+  if (!UUID.test(noteId)) return { ok: false, error: "Invalid post." };
+
+  if (!enabled) {
+    const { error } = await guard.supabase.from("note_reviews").delete().eq("note_id", noteId);
+    if (error) {
+      console.error("setReviewEnabled(off) failed", error);
+      return { ok: false, error: "Could not turn reminders off. Try again later." };
+    }
+    revalidatePath("/admin", "layout");
+    return { ok: true, dueOn: null };
+  }
+
+  const existing = await getReview(noteId);
+  if (existing) return { ok: true, dueOn: existing.due_on };
+  const dueOn = addDays(todayLocal(), REVIEW_INTERVALS[0]);
+  const { error } = await guard.supabase.from("note_reviews").insert({ note_id: noteId, step: 0, due_on: dueOn });
+  if (error) {
+    console.error("setReviewEnabled(on) failed", error);
+    return { ok: false, error: "Could not turn reminders on. Try again later." };
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: true, dueOn };
+}
+
+/** Form action behind the three buttons on the review page: records the self-assessment, then moves to the next due note. */
+export async function gradeReview(formData: FormData) {
+  const guard = await requireAdmin();
+  if (!guard.ok) redirect("/login");
+  const noteId = String(formData.get("note_id") ?? "");
+  const grade = formData.get("grade");
+  if (!UUID.test(noteId) || !isReviewGrade(grade)) redirect("/admin/review");
+
+  const current = await getReview(noteId);
+  if (!current) redirect("/admin/review");
+  const today = todayLocal();
+  const next = nextReview(current.step, grade, today);
+  const { error } = await guard.supabase
+    .from("note_reviews")
+    .update({ step: next.step, due_on: next.dueOn, last_reviewed_on: today, review_count: current.review_count + 1 })
+    .eq("note_id", noteId);
+  if (error) {
+    console.error("gradeReview failed", error);
+    redirect(`/admin/review/${noteId}?error=1`);
+  }
+  revalidatePath("/admin", "layout");
+  const nextId = await nextDueNoteId(today, noteId);
+  redirect(nextId ? `/admin/review/${nextId}` : "/admin/review?done=1");
 }

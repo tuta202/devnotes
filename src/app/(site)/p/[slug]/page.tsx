@@ -74,7 +74,7 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
         }
       : null;
   return (
-    <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8">
+    <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8 2xl:grid-cols-[minmax(0,56rem)_16rem] 2xl:justify-center">
       <ReadingTools slug={note.slug} articleId="note-article" />
       <article id="note-article" className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-10">
         <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-meta font-medium text-fg-muted hover:text-fg">

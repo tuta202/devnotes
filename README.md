@@ -23,6 +23,9 @@ The look comes from `cloud-cert-prep` (same design tokens, light/dark/system the
   "Lịch sử" in the editor previews a version and "Khôi phục bản này" loads it into the editor; nothing changes until you save.
 - **Sharing**: each note has its own 1200×630 preview image (title, tags, date; Vietnamese works), Open Graph/Twitter tags, JSON-LD
   `Article` data, canonical URL, and appears in `sitemap.xml`. Unlisted notes are `noindex`.
+- **Review reminders**: turn on "Remind me to read this again" in a post and it comes back under **Review** (badge in the admin menu) after
+  1, 3, 7, 14, 30, 60 and then every 120 days. After reading it again you say "Remembered well" (next step), "Vaguely" (same gap) or "Forgot" (back two steps).
+  The schedule lives in the admin-only table `note_reviews`, so it is never public and never changes a post's "updated" date.
 - Tags, full-text search (`/search`), RSS (`/rss.xml`), sitemap, dark mode.
 
 ## Run locally (needs Docker)
@@ -79,6 +82,7 @@ Free-tier notes: Supabase pauses a project after about a week without activity (
 - `/admin/export` checks the admin session itself (and the proxy redirects signed-out visitors).
 - Revision history (`note_revisions`) can be read only by the admin and is written only by a database trigger, never from the API.
 - Series pages and `get_series()` return published notes only.
+- Review schedule (`note_reviews`) can be read and changed only by the admin; the public role has no access to it.
 - Markdown is rendered without raw HTML (no `rehype-raw`), so note content cannot inject scripts.
 - Sign-up is off; the only account is created by `scripts/create-admin.mjs`.
 
