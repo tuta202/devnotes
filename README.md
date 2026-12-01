@@ -26,6 +26,8 @@ The look comes from `cloud-cert-prep` (same design tokens, light/dark/system the
 - **Review reminders**: turn on "Remind me to read this again" in a post and it comes back under **Review** (badge in the admin menu) after
   1, 3, 7, 14, 30, 60 and then every 120 days. After reading it again you say "Remembered well" (next step), "Vaguely" (same gap) or "Forgot" (back two steps).
   The schedule lives in the admin-only table `note_reviews`, so it is never public and never changes a post's "updated" date.
+- **Daily reminder e-mail** (optional, through Resend): every morning (about 08:00 Vietnam time) one e-mail lists the posts due that day, with links to the
+  review page; nothing is sent when nothing is due. Setup is in "Review e-mail setup" below.
 - Tags, full-text search (`/search`), RSS (`/rss.xml`), sitemap, dark mode.
 
 ## Run locally (needs Docker)
@@ -73,6 +75,23 @@ already exists is updated, so you can edit the files and import again. Obsidian 
 
 Free-tier notes: Supabase pauses a project after about a week without activity (open the dashboard to resume it); Vercel Hobby is for non-commercial use.
 
+## Review e-mail setup (optional)
+
+Vercel Cron calls `/api/cron/review-digest` once a day (`vercel.json`, 01:00 UTC; on the Hobby plan Vercel may run it any time within that hour).
+
+1. Apply `supabase/migrations/20261202000100_review_digest.sql`.
+2. Make a secret: `openssl rand -hex 32`. Store its hash in the database (SQL editor):
+   `insert into public.private_config (key, value) values ('digest_token_sha256', encode(sha256(convert_to('THE-SECRET', 'utf8')), 'hex'));`
+3. [Resend](https://resend.com): create an account and an API key. Without a verified domain Resend only delivers to the e-mail of your own account
+   (sender `onboarding@resend.dev`), which is all you need here. Free plan: 100 e-mails a day.
+4. Vercel → Settings → Environment Variables (Production), then redeploy: `CRON_SECRET` (the secret from step 2), `RESEND_API_KEY`,
+   `REVIEW_EMAIL_TO` (your Resend account e-mail), optionally `REVIEW_EMAIL_FROM`.
+5. Try it: `curl -H "Authorization: Bearer $CRON_SECRET" "https://YOUR-SITE/api/cron/review-digest?dry=1"` shows how many posts are due without sending;
+   without `?dry=1` it sends the e-mail now.
+
+The route never uses the service-role key: the due list comes from a database function that answers only to the secret (and returns titles and dates, nothing else).
+Post titles appear in the e-mail, including private ones; the e-mail goes only to `REVIEW_EMAIL_TO`.
+
 ## Security model
 
 - Row level security on `notes`: the public (anon) sees `published` notes only; only an admin can read everything or write. Unlisted notes have no select
@@ -82,6 +101,7 @@ Free-tier notes: Supabase pauses a project after about a week without activity (
 - `/admin/export` checks the admin session itself (and the proxy redirects signed-out visitors).
 - Revision history (`note_revisions`) can be read only by the admin and is written only by a database trigger, never from the API.
 - Series pages and `get_series()` return published notes only.
+- `/api/cron/review-digest` answers only to `Authorization: Bearer CRON_SECRET` (constant-time check); the secret is stored in the database only as a SHA-256 hash.
 - Review schedule (`note_reviews`) can be read and changed only by the admin; the public role has no access to it.
 - Markdown is rendered without raw HTML (no `rehype-raw`), so note content cannot inject scripts.
 - Sign-up is off; the only account is created by `scripts/create-admin.mjs`.
