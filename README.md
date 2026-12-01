@@ -1,0 +1,98 @@
+# DevNotes
+
+Blog and notebook for technical notes. Next.js 16 · TypeScript · Tailwind v4 · Supabase (Auth + Postgres) · deploys to Vercel.
+The look comes from `cloud-cert-prep` (same design tokens, light/dark/system theme, Plus Jakarta Sans, navy admin rail).
+
+- **Write and edit on the site** (`/admin`): Markdown editor with live preview and a small toolbar.
+- **Notes are Markdown.** The source of truth is the `content_md` column; HTML is never stored. Public pages are rendered on the
+  server (Shiki code colours, table of contents, reading time) and cached (ISR); saving a note refreshes them.
+- **Paste or import a `.md` file**: paste a whole file into an empty note, drop it on the editor, or use "Nhập file .md".
+  Front matter (`title`, `tags`, `description`, `slug`, `draft`/`status`) fills the fields; without it, a first `# Heading` becomes the title.
+- **Three states**: `private` (only you), `unlisted` (anyone with the link, never listed, `noindex`), `published` (listed, searchable, in RSS and sitemap).
+- **Images**: paste a screenshot, drop image files, or use the "Ảnh" button in the editor. They go to the public Storage bucket
+  `note-images` (PNG, JPG, WebP, GIF, up to 5 MB; SVG is refused) and the Markdown gets `![alt](url)`.
+- **Export**: "Tải .md" in the editor downloads one note with front matter; "Xuất tất cả (.zip)" on the list downloads every note
+  as `.md` files (images stay as links to the bucket). The files can be imported again, or used with Hugo, Astro, Obsidian.
+- **Bulk import** of a folder of `.md` files with the images next to them: `npm run import:notes` (below).
+- **Series**: give notes the same series name (the editor suggests existing ones) and a position; each note shows "bài 2/5", the
+  whole list and previous/next links, and `/series` lists every series. No position = put it last.
+- **Links between notes**: write `[[Note title]]`, `[[note-slug]]` or `[[note-slug|text to show]]` (the "[[ ]]" button inserts it). Accents and
+  case do not matter. A link to a note that is not published shows as plain text; the editor preview keeps it as typed so you can spot it.
+  The linked note lists "Được nhắc đến trong" (backlinks).
+- **History**: every time you change a note's text, the previous version is kept (at most one every 5 minutes, the newest 50 per note).
+  "Lịch sử" in the editor previews a version and "Khôi phục bản này" loads it into the editor; nothing changes until you save.
+- **Sharing**: each note has its own 1200×630 preview image (title, tags, date; Vietnamese works), Open Graph/Twitter tags, JSON-LD
+  `Article` data, canonical URL, and appears in `sitemap.xml`. Unlisted notes are `noindex`.
+- Tags, full-text search (`/search`), RSS (`/rss.xml`), sitemap, dark mode.
+
+## Run locally (needs Docker)
+
+```bash
+npm install
+npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,realtime,storage-api,postgres-meta,supavisor
+npx supabase status -o env      # copy API_URL, PUBLISHABLE_KEY and SERVICE_ROLE_KEY into .env.local (see .env.example)
+```
+
+Add `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 10 characters) to `.env.local`, then create the one admin account:
+
+```bash
+node --env-file=.env.local scripts/create-admin.mjs
+npm run dev                     # http://localhost:3000, sign in at /login
+```
+
+Local ports are 54421 (API) and 54422 (database), so this stack can run next to `cloud-cert-prep`. `supabase/seed.sql` adds a welcome note.
+
+## Import a folder of Markdown files
+
+```bash
+npm run import:notes -- ~/notes --dry-run                 # show what would happen, writes nothing
+npm run import:notes -- ~/notes                           # status from front matter, otherwise private
+npm run import:notes -- ~/notes --status published
+```
+
+Needs `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`. Front matter is read like in the editor (`title`, `slug`, `tags`, `description`, `status`/`draft`);
+without it the file name gives the title. Images written as `![alt](./img/a.png)` are uploaded and the address replaced by the public URL
+(named by content hash, so a second run does not duplicate them); a missing image is reported and left as written. A note whose slug
+already exists is updated, so you can edit the files and import again. Obsidian `![[image.png]]` embeds are not converted.
+
+## Deploy (Vercel + Supabase, free tiers)
+
+1. **Supabase**: create a project. Authentication → Providers → Email: keep it enabled, and turn **off** "Allow new users to sign up".
+   Authentication → URL Configuration: set the Site URL to your production URL.
+2. Apply the schema: `npx supabase link --project-ref <ref>` then `npx supabase db push` (or paste `supabase/migrations/*.sql` into the SQL editor, in order).
+   The second migration creates the `note-images` bucket, so Storage must be on (it is by default).
+   Set `NEXT_PUBLIC_SITE_URL` to your real address: share cards, canonical links, RSS and the sitemap use it.
+3. **Admin account**: run `scripts/create-admin.mjs` once with the hosted project's URL and service-role key
+   (`NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… ADMIN_EMAIL=… ADMIN_PASSWORD=… node scripts/create-admin.mjs`), or create the user in the dashboard and run
+   `insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';`.
+4. **Vercel**: import the repository and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_SITE_URL`.
+   Do **not** add the service-role key to Vercel: the app never needs it.
+
+Free-tier notes: Supabase pauses a project after about a week without activity (open the dashboard to resume it); Vercel Hobby is for non-commercial use.
+
+## Security model
+
+- Row level security on `notes`: the public (anon) sees `published` notes only; only an admin can read everything or write. Unlisted notes have no select
+  policy: they are reachable by exact slug through `get_public_note()`, so the API cannot list them. `admins` is not readable from the API.
+- Every server action re-checks `is_admin()` with the caller's own session. `/admin` is also guarded by `src/proxy.ts` and the admin layout.
+- Images: only an admin can add or delete files in `note-images`; the bucket itself refuses anything but PNG/JPG/WebP/GIF and files over 5 MB.
+- `/admin/export` checks the admin session itself (and the proxy redirects signed-out visitors).
+- Revision history (`note_revisions`) can be read only by the admin and is written only by a database trigger, never from the API.
+- Series pages and `get_series()` return published notes only.
+- Markdown is rendered without raw HTML (no `rehype-raw`), so note content cannot inject scripts.
+- Sign-up is off; the only account is created by `scripts/create-admin.mjs`.
+
+## Layout
+
+```
+supabase/migrations   schema, RLS, search/tag/series functions, image bucket, revisions
+scripts               create-admin.mjs, import-notes.mts (folder import)
+src/app/(site)        public pages: home, /p/[slug], /tag/[tag], /tags, /search
+src/app/admin         list, new, edit (server actions in actions.ts)
+src/components        editor, markdown renderers, UI kit (copied from cloud-cert-prep)
+src/lib               text helpers, front matter parser, [[wiki links]], table of contents, share-card renderer, Supabase clients, queries
+src/assets/fonts      Plus Jakarta Sans (OFL) for the share cards
+tests                 vitest: slugs, tags, front matter, images, wiki links, table of contents
+```
+
+`npm test` · `npm run lint` · `npm run build`

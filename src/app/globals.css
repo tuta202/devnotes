@@ -1,0 +1,310 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* ───────────── Design tokens ─────────────
+   Soft grey canvas, a white app frame, ink (near-black) primary actions, a dark navy sidebar
+   and pastel tints for cards. Every colour in the UI comes from these variables. */
+:root {
+  --canvas: #e9ecf1;
+  --surface: #ffffff;
+  --surface-2: #f4f5f8; /* soft tiles, inputs, table rows */
+
+  --fg: #0f172a;
+  --fg-muted: #475569; /* 7:1 on white */
+  --fg-subtle: #64748b; /* placeholders and decoration */
+
+  --border: #e5e7eb;
+  --border-subtle: #eef0f3;
+
+  /* primary = ink */
+  --brand: #0f172a;
+  --brand-hover: #1e293b;
+  --brand-subtle: #eef1f6;
+  --brand-fg: #0f172a;
+  --on-brand: #ffffff;
+
+  /* accent (focus ring, selection) */
+  --accent: #3b82f6;
+
+  /* dark navy sidebar, same in light and dark mode */
+  --sidebar: #111827;
+  --sidebar-fg: #cbd5e1;
+  --sidebar-muted: #9aa8bd;
+  --sidebar-hover: #1f2937;
+  --sidebar-active: #2563eb;
+
+  /* pastel card tints */
+  --tint-yellow: #fbf0c8;
+  --tint-green: #dcf3d2;
+  --tint-blue: #d9e7fb;
+  --tint-pink: #fbe0e8;
+  --tint-purple: #e6defb;
+
+  /* fill / text / soft background per semantic colour (text variants meet 4.5:1 on white) */
+  --success: #16a34a;
+  --success-fg: #15803d;
+  --success-subtle: #f0fdf4;
+  --warning: #d97706;
+  --warning-fg: #b45309;
+  --warning-subtle: #fffbeb;
+  --danger: #dc2626;
+  --danger-fg: #b91c1c; /* 4.5:1 or better on white and on the grey tiles */
+  --danger-subtle: #fef2f2;
+  --info: #2563eb;
+  --info-fg: #2563eb;
+  --info-subtle: #eff6ff;
+
+  /* solid fills that carry white text (correct / wrong badges, danger button): 4.5:1 or better, same in both themes */
+  --success-solid: #15803d;
+  --danger-solid: #dc2626;
+
+  --overlay: rgb(15 23 42 / 0.45);
+  color-scheme: light;
+}
+
+/* Dark palette. It applies when the person chose Dark (data-theme="dark" on <html>, set by the theme menu) and, when they
+   did not choose Light, whenever the device prefers dark. The two blocks below must stay identical. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --canvas: #070a12;
+    --surface: #0f1420;
+    --surface-2: #171d2b;
+
+    --fg: #f1f5f9;
+    --fg-muted: #b4bfd0;
+    --fg-subtle: #8b98ad;
+
+    --border: #232b3b;
+    --border-subtle: #1a2130;
+
+    --brand: #f1f5f9;
+    --brand-hover: #ffffff;
+    --brand-subtle: #1b2233;
+    --brand-fg: #f1f5f9;
+    --on-brand: #0f172a;
+
+    --accent: #60a5fa;
+
+    --sidebar: #0a0e18;
+    --sidebar-hover: #161c2b;
+
+    --tint-yellow: #3a3216;
+    --tint-green: #1c3320;
+    --tint-blue: #1a2b46;
+    --tint-pink: #3d1f2b;
+    --tint-purple: #2b2446;
+
+    --success: #22c55e;
+    --success-fg: #4ade80;
+    --success-subtle: #052e16;
+    --warning: #f59e0b;
+    --warning-fg: #fbbf24;
+    --warning-subtle: #2a1a05;
+    --danger: #ef4444;
+    --danger-fg: #f87171;
+    --danger-subtle: #2a0a0a;
+    --info: #3b82f6;
+    --info-fg: #60a5fa;
+    --info-subtle: #0b1b3a;
+
+    --overlay: rgb(0 0 0 / 0.6);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --canvas: #070a12;
+  --surface: #0f1420;
+  --surface-2: #171d2b;
+
+  --fg: #f1f5f9;
+  --fg-muted: #b4bfd0;
+  --fg-subtle: #8b98ad;
+
+  --border: #232b3b;
+  --border-subtle: #1a2130;
+
+  --brand: #f1f5f9;
+  --brand-hover: #ffffff;
+  --brand-subtle: #1b2233;
+  --brand-fg: #f1f5f9;
+  --on-brand: #0f172a;
+
+  --accent: #60a5fa;
+
+  --sidebar: #0a0e18;
+  --sidebar-hover: #161c2b;
+
+  --tint-yellow: #3a3216;
+  --tint-green: #1c3320;
+  --tint-blue: #1a2b46;
+  --tint-pink: #3d1f2b;
+  --tint-purple: #2b2446;
+
+  --success: #22c55e;
+  --success-fg: #4ade80;
+  --success-subtle: #052e16;
+  --warning: #f59e0b;
+  --warning-fg: #fbbf24;
+  --warning-subtle: #2a1a05;
+  --danger: #ef4444;
+  --danger-fg: #f87171;
+  --danger-subtle: #2a0a0a;
+  --info: #3b82f6;
+  --info-fg: #60a5fa;
+  --info-subtle: #0b1b3a;
+
+  --overlay: rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-brand-fg: var(--brand-fg);
+  --color-on-brand: var(--on-brand);
+  --color-accent: var(--accent);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-fg: var(--sidebar-fg);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-tint-yellow: var(--tint-yellow);
+  --color-tint-green: var(--tint-green);
+  --color-tint-blue: var(--tint-blue);
+  --color-tint-pink: var(--tint-pink);
+  --color-tint-purple: var(--tint-purple);
+  --color-success-solid: var(--success-solid);
+  --color-danger-solid: var(--danger-solid);
+  --color-success: var(--success);
+  --color-success-fg: var(--success-fg);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-fg: var(--warning-fg);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-subtle: var(--danger-subtle);
+  --color-info: var(--info);
+  --color-info-fg: var(--info-fg);
+  --color-info-subtle: var(--info-subtle);
+  --color-overlay: var(--overlay);
+
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* type scale: page 32 / section 20 / card 16 / body 16 / meta 14 / label 13 */
+  --text-page: 2rem;
+  --text-page--line-height: 2.5rem;
+  --text-section: 1.25rem;
+  --text-section--line-height: 1.75rem;
+  --text-card: 1rem;
+  --text-card--line-height: 1.5rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.625rem;
+  --text-meta: 0.875rem;
+  --text-meta--line-height: 1.375rem;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.125rem;
+
+  --animate-fade-in: fade-in 150ms ease-out;
+  --animate-slide-up: slide-up 200ms ease-out;
+  --animate-slide-left: slide-left 200ms ease-out;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes slide-left {
+  from { transform: translateX(-100%); }
+  to { transform: none; }
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { background: var(--canvas); }
+  body {
+    background: var(--canvas);
+    color: var(--fg);
+    font-size: 1rem;
+    line-height: 1.625rem;
+    font-weight: 450;
+    letter-spacing: -0.005em;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--brand-subtle); color: var(--fg); }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  dialog { color: inherit; }
+  dialog::backdrop { background: var(--overlay); animation: fade-in 150ms ease-out; }
+}
+
+/* Markdown content (questions, explanations) uses the same tokens. */
+.prose {
+  --tw-prose-body: var(--fg);
+  --tw-prose-headings: var(--fg);
+  --tw-prose-lead: var(--fg-muted);
+  --tw-prose-links: var(--fg);
+  --tw-prose-bold: var(--fg);
+  --tw-prose-counters: var(--fg-muted);
+  --tw-prose-bullets: var(--fg-subtle);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--fg);
+  --tw-prose-quote-borders: var(--border);
+  --tw-prose-captions: var(--fg-muted);
+  --tw-prose-code: var(--fg);
+  --tw-prose-pre-code: var(--fg);
+  --tw-prose-pre-bg: var(--surface-2);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border-subtle);
+}
+
+/* Number inputs: hide the browser spinner (we draw − / + buttons); search: hide the native clear button. */
+.no-spin { appearance: textfield; -moz-appearance: textfield; }
+.no-spin::-webkit-outer-spin-button, .no-spin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="search"] { appearance: none; }
+input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+
+/* Slim scrollbars that follow the theme. */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fg-subtle) 55%, transparent) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Code highlighting (Shiki, two themes): the rehype plugin only writes --shiki-light / --shiki-dark on every token and
+   the page picks one, so light, dark and "follow the device" all work without a second render. */
+.shiki, .shiki span { color: var(--shiki-light); background-color: transparent; }
+:root[data-theme="dark"] .shiki, :root[data-theme="dark"] .shiki span { color: var(--shiki-dark); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .shiki, :root:not([data-theme="light"]) .shiki span { color: var(--shiki-dark); }
+}
+
+/* Reading typography for articles. */
+.prose :where(h2, h3, h4) { scroll-margin-top: 5.5rem; }
+.prose :where(pre) { font-size: 0.875rem; line-height: 1.6; }
+.prose :where(pre code) { background: transparent; padding: 0; font-weight: 400; }
+.prose :where(blockquote) { font-style: normal; font-weight: 450; }
+.prose :where(blockquote p:first-of-type)::before, .prose :where(blockquote p:last-of-type)::after { content: none; }
+.prose :where(table) { font-size: 0.9375rem; }

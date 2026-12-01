@@ -1,0 +1,40 @@
+# Local Supabase for DevNotes. Ports differ from cloud-cert-prep (54321/54322) so both stacks can run together.
+project_id = "devnotes"
+
+[api]
+enabled = true
+port = 54421
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54422
+shadow_port = 54420
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[studio]
+enabled = false
+port = 54423
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+# One admin account, created by hand: nobody can sign up.
+enable_signup = false
+
+# Email + password sign-in must stay enabled. New sign-ups are blocked by enable_signup = false under [auth].
+[auth.email]
+enabled = true
+enable_confirmations = false
+
+[storage]
+enabled = true
+file_size_limit = "10MiB"
