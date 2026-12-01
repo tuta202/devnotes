@@ -18,14 +18,14 @@ export async function saveNote(input: NoteInput): Promise<SaveResult> {
   if (!guard.ok) return guard;
 
   const parsed = noteInputSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ." };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid data." };
   const { id, series, series_order, ...fields } = parsed.data;
 
   // Series: the slug comes from the name; an existing series keeps its title; no position given = last.
   let seriesCols: { series_title: string | null; series_slug: string | null; series_order: number | null } = { series_title: null, series_slug: null, series_order: null };
   if (series) {
     const seriesSlug = slugify(series, 100);
-    if (!seriesSlug) return { ok: false, error: "Tên series cần có ít nhất một chữ cái hoặc chữ số." };
+    if (!seriesSlug) return { ok: false, error: "The series name needs at least one letter or digit." };
     let others = guard.supabase.from("notes").select("series_title,series_order").eq("series_slug", seriesSlug);
     if (id) others = others.neq("id", id);
     const { data: peers } = await others.order("series_order", { ascending: false, nullsFirst: false });
@@ -44,11 +44,11 @@ export async function saveNote(input: NoteInput): Promise<SaveResult> {
   const { data, error } = await query.select("id,slug,updated_at").maybeSingle();
 
   if (error) {
-    if (error.code === "23505") return { ok: false, error: "Slug này đã có bài khác dùng. Hãy đổi slug." };
+    if (error.code === "23505") return { ok: false, error: "This slug is already used by another post. Please change it." };
     console.error("saveNote failed", error);
-    return { ok: false, error: "Không lưu được bài. Thử lại sau." };
+    return { ok: false, error: "Could not save the post. Try again later." };
   }
-  if (!data) return { ok: false, error: "Không tìm thấy bài để cập nhật." };
+  if (!data) return { ok: false, error: "Post not found, so it could not be updated." };
 
   refreshPublicPages();
   return { ok: true, id: data.id, slug: data.slug, updated_at: data.updated_at };
@@ -57,11 +57,11 @@ export async function saveNote(input: NoteInput): Promise<SaveResult> {
 export async function deleteNote(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const guard = await requireAdmin();
   if (!guard.ok) return guard;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Bài viết không hợp lệ." };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Invalid post." };
   const { error } = await guard.supabase.from("notes").delete().eq("id", id);
   if (error) {
     console.error("deleteNote failed", error);
-    return { ok: false, error: "Không xóa được bài. Thử lại sau." };
+    return { ok: false, error: "Could not delete the post. Try again later." };
   }
   refreshPublicPages();
   return { ok: true };
@@ -73,22 +73,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function loadRevisions(noteId: string): Promise<{ ok: true; revisions: RevisionRow[] } | { ok: false; error: string }> {
   const guard = await requireAdmin();
   if (!guard.ok) return guard;
-  if (!UUID.test(noteId)) return { ok: false, error: "Bài viết không hợp lệ." };
+  if (!UUID.test(noteId)) return { ok: false, error: "Invalid post." };
   try {
     return { ok: true, revisions: await listRevisions(noteId) };
   } catch {
-    return { ok: false, error: "Không tải được lịch sử." };
+    return { ok: false, error: "Could not load the history." };
   }
 }
 
 export async function loadRevision(id: string): Promise<{ ok: true; revision: Revision } | { ok: false; error: string }> {
   const guard = await requireAdmin();
   if (!guard.ok) return guard;
-  if (!UUID.test(id)) return { ok: false, error: "Phiên bản không hợp lệ." };
+  if (!UUID.test(id)) return { ok: false, error: "Invalid version." };
   try {
     const revision = await getRevision(id);
-    return revision ? { ok: true, revision } : { ok: false, error: "Không tìm thấy phiên bản." };
+    return revision ? { ok: true, revision } : { ok: false, error: "Version not found." };
   } catch {
-    return { ok: false, error: "Không tải được phiên bản." };
+    return { ok: false, error: "Could not load the version." };
   }
 }

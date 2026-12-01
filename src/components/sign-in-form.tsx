@@ -20,14 +20,14 @@ export function SignInForm() {
     e.preventDefault();
     if (busy) return;
     if (!email.trim() || !password) {
-      setError("Nhập email và mật khẩu.");
+      setError("Enter your email and password.");
       return;
     }
     setBusy(true);
     setError(null);
     const { error } = await createClient().auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     if (error) {
-      setError(error.code === "invalid_credentials" ? "Email hoặc mật khẩu không đúng." : "Không đăng nhập được. Thử lại sau.");
+      setError(error.code === "invalid_credentials" ? "Email or password is incorrect." : "Could not sign in. Try again later.");
       setPassword("");
       setBusy(false);
       return;
@@ -41,13 +41,13 @@ export function SignInForm() {
       <Field label="Email">
         <Input type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} className="h-11" />
       </Field>
-      <Field label="Mật khẩu">
+      <Field label="Password">
         <div className="relative">
           <Input type={show ? "text" : "password"} autoComplete="current-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 pr-11" />
           <button
             type="button"
             onClick={() => setShow((s) => !s)}
-            aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+            aria-label={show ? "Hide password" : "Show password"}
             aria-pressed={show}
             className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
           >
@@ -61,7 +61,7 @@ export function SignInForm() {
         </p>
       )}
       <Button size="lg" disabled={busy} className="w-full">
-        {busy ? "Đang đăng nhập…" : "Đăng nhập"}
+        {busy ? "Signing in…" : "Sign in"}
       </Button>
     </form>
   );

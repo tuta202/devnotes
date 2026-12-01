@@ -18,11 +18,11 @@ export function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={copy}
-      aria-label={done ? "Đã chép" : "Chép code"}
+      aria-label={done ? "Copied" : "Copy code"}
       className="absolute right-2 top-2 flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2 text-label font-medium text-fg-muted opacity-0 shadow-sm transition-opacity hover:text-fg focus-visible:opacity-100 group-hover:opacity-100"
     >
       {done ? <IconCheck className="size-4" /> : <IconCopy className="size-4" />}
-      {done ? "Đã chép" : "Chép"}
+      {done ? "Copied" : "Copy"}
     </button>
   );
 }

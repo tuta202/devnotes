@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LogoMark } from "@/components/logo-mark";
 import { ThemeMenu } from "@/components/theme-menu";
 import { ToastProvider } from "@/components/ui/toast";
 import { IconExternal, IconNote, IconPlus, IconSignOut } from "@/components/ui/icons";
@@ -33,7 +34,7 @@ function RailLink({ href, label, active, icon, external }: { href: string; label
 function SignOut() {
   return (
     <form action="/auth/signout" method="post">
-      <button aria-label="Đăng xuất" className="flex size-11 items-center justify-center rounded-xl text-sidebar-muted transition-colors duration-150 hover:bg-sidebar-hover hover:text-white">
+      <button aria-label="Sign out" className="flex size-11 items-center justify-center rounded-xl text-sidebar-muted transition-colors duration-150 hover:bg-sidebar-hover hover:text-white">
         <IconSignOut className="size-5" />
       </button>
     </form>
@@ -47,9 +48,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const onNew = pathname === "/admin/new";
   const links = (
     <>
-      <RailLink href="/admin" label="Bài viết" active={onList || (!onNew && pathname.startsWith("/admin/"))} icon={<IconNote className="size-5" />} />
-      <RailLink href="/admin/new" label="Viết bài mới" active={onNew} icon={<IconPlus className="size-5" />} />
-      <RailLink href="/" label="Xem trang công khai" external icon={<IconExternal className="size-5" />} />
+      <RailLink href="/admin" label="Posts" active={onList || (!onNew && pathname.startsWith("/admin/"))} icon={<IconNote className="size-5" />} />
+      <RailLink href="/admin/new" label="New post" active={onNew} icon={<IconPlus className="size-5" />} />
+      <RailLink href="/" label="View public site" external icon={<IconExternal className="size-5" />} />
     </>
   );
   return (
@@ -57,8 +58,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-dvh flex-col lg:flex-row">
         <aside className="sticky top-0 z-30 hidden h-dvh w-[72px] shrink-0 flex-col items-center justify-between bg-sidebar py-5 lg:flex">
           <div className="flex flex-col items-center gap-2">
-            <Link href="/admin" aria-label="DevNotes" className="mb-3 flex size-10 items-center justify-center rounded-full bg-white text-sidebar">
-              <IconNote className="size-5" />
+            <Link href="/admin" aria-label="DevNotes" className="mb-3 flex size-10 items-center justify-center">
+              <LogoMark className="size-10" />
             </Link>
             {links}
           </div>
@@ -70,7 +71,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
         <header className="sticky top-0 z-30 flex h-14 items-center gap-1 bg-sidebar px-3 lg:hidden">
           <span className="mr-auto flex items-center gap-2 font-semibold text-white">
-            <IconNote className="size-5" /> DevNotes
+            <LogoMark className="size-6" /> DevNotes
           </span>
           {links}
           <ThemeMenu className="[&>button]:text-sidebar-muted [&>button]:hover:bg-sidebar-hover [&>button]:hover:text-white" />

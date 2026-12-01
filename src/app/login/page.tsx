@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SignInForm } from "@/components/sign-in-form";
 import { ThemeMenu } from "@/components/theme-menu";
-import { IconNote } from "@/components/ui/icons";
+import { LogoMark } from "@/components/logo-mark";
 import { SITE_NAME } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Đăng nhập", robots: { index: false } };
+export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
 
 export default function LoginPage() {
   return (
@@ -16,14 +16,12 @@ export default function LoginPage() {
       <div className="w-full max-w-sm space-y-8 rounded-2xl border border-border bg-surface p-8">
         <div className="space-y-5">
           <Link href="/" className="flex items-center gap-3 font-semibold text-fg">
-            <span className="flex size-10 items-center justify-center rounded-full bg-brand text-on-brand" aria-hidden>
-              <IconNote className="size-5" />
-            </span>
+            <LogoMark className="size-10" />
             {SITE_NAME}
           </Link>
           <div className="space-y-1.5">
-            <h1 className="text-balance text-2xl font-semibold tracking-tight">Đăng nhập</h1>
-            <p className="text-meta text-fg-muted">Chỉ chủ blog mới viết và sửa được bài.</p>
+            <h1 className="text-balance text-2xl font-semibold tracking-tight">Sign in</h1>
+            <p className="text-meta text-fg-muted">Only the blog owner can write and edit posts.</p>
           </div>
         </div>
         <SignInForm />

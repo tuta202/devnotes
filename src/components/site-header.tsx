@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ThemeMenu } from "@/components/theme-menu";
 import { buttonClass } from "@/components/ui/button";
-import { IconNote, IconSearch } from "@/components/ui/icons";
+import { IconSearch } from "@/components/ui/icons";
+import { LogoMark } from "@/components/logo-mark";
 import { SITE_NAME } from "@/lib/site";
 
 export function SiteHeader() {
@@ -9,9 +10,7 @@ export function SiteHeader() {
     <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-5xl items-center gap-2 px-4">
         <Link href="/" className="mr-auto flex items-center gap-2.5 font-semibold tracking-tight text-fg">
-          <span className="flex size-9 items-center justify-center rounded-full bg-brand text-on-brand" aria-hidden>
-            <IconNote className="size-[18px]" />
-          </span>
+          <LogoMark className="size-9" />
           {SITE_NAME}
         </Link>
 
@@ -20,24 +19,24 @@ export function SiteHeader() {
           <input
             type="search"
             name="q"
-            placeholder="Tìm bài viết…"
-            aria-label="Tìm bài viết"
+            placeholder="Search posts…"
+            aria-label="Search posts"
             maxLength={100}
             className="h-10 w-56 rounded-lg border border-border bg-surface-2 pl-9 pr-3 text-meta text-fg placeholder:text-fg-subtle focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-0"
           />
         </form>
-        <Link href="/search" aria-label="Tìm kiếm" className="flex size-10 items-center justify-center rounded-xl text-fg-muted hover:bg-surface-2 hover:text-fg sm:hidden">
+        <Link href="/search" aria-label="Search" className="flex size-10 items-center justify-center rounded-xl text-fg-muted hover:bg-surface-2 hover:text-fg sm:hidden">
           <IconSearch className="size-5" />
         </Link>
         <Link href="/series" className="hidden h-10 items-center rounded-lg px-3 text-meta font-medium text-fg-muted hover:bg-surface-2 hover:text-fg sm:flex">
           Series
         </Link>
         <Link href="/tags" className="hidden h-10 items-center rounded-lg px-3 text-meta font-medium text-fg-muted hover:bg-surface-2 hover:text-fg sm:flex">
-          Tag
+          Tags
         </Link>
         <ThemeMenu />
         <Link href="/login" className={buttonClass({ variant: "secondary", size: "sm" })}>
-          Đăng nhập
+          Sign in
         </Link>
       </div>
     </header>

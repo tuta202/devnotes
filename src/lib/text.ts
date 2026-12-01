@@ -78,7 +78,7 @@ export function readingMinutes(md: string): number {
   return Math.max(1, Math.ceil(words / 200));
 }
 
-const DATE = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" });
+const DATE = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" });
 export function formatDate(iso: string | null | undefined): string {
   return iso ? DATE.format(new Date(iso)) : "";
 }

@@ -13,9 +13,9 @@ export async function GET(request: NextRequest) {
 
   const id = request.nextUrl.searchParams.get("id");
   if (id) {
-    if (!UUID.test(id)) return NextResponse.json({ error: "Bài viết không hợp lệ." }, { status: 400 });
+    if (!UUID.test(id)) return NextResponse.json({ error: "Invalid post." }, { status: 400 });
     const { data, error } = await guard.supabase.from("notes").select(COLUMNS).eq("id", id).maybeSingle();
-    if (error || !data) return NextResponse.json({ error: "Không tìm thấy bài viết." }, { status: 404 });
+    if (error || !data) return NextResponse.json({ error: "Post not found." }, { status: 404 });
     const note = data as ExportableNote;
     return new Response(toMarkdownFile(note), {
       headers: { "Content-Type": "text/markdown; charset=utf-8", "Content-Disposition": `attachment; filename="${note.slug}.md"`, "Cache-Control": "no-store" },
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
   }
 
   const { data, error } = await guard.supabase.from("notes").select(COLUMNS).order("created_at", { ascending: true }).limit(5000);
-  if (error) return NextResponse.json({ error: "Không đọc được danh sách bài." }, { status: 500 });
+  if (error) return NextResponse.json({ error: "Could not read the list of posts." }, { status: 500 });
   const files: Record<string, Uint8Array> = {};
   for (const note of data as ExportableNote[]) files[`${note.slug}.md`] = strToU8(toMarkdownFile(note));
   const zip = zipSync(files, { level: 6 });

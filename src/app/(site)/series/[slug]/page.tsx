@@ -29,7 +29,7 @@ export default async function SeriesPage({ params }: PageProps<"/series/[slug]">
       <header className="space-y-1">
         <p className="text-label font-semibold uppercase tracking-wide text-fg-muted">Series</p>
         <h1 className="text-3xl font-semibold tracking-tight text-fg">{notes[0].series_title}</h1>
-        <p className="text-body text-fg-muted">{notes.length} bài, đọc theo thứ tự.</p>
+        <p className="text-body text-fg-muted">{notes.length} posts, read in order.</p>
       </header>
       <ol className="grid gap-4">
         {notes.map((n, i) => (

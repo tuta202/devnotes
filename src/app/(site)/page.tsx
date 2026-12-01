@@ -13,7 +13,7 @@ export default async function Home() {
         <h1 className="text-balance text-3xl font-semibold tracking-tight text-fg sm:text-4xl">{SITE_NAME}</h1>
         <p className="max-w-xl text-body text-fg-muted">{SITE_DESCRIPTION}</p>
         {tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-1" aria-label="Tag phổ biến">
+          <div className="flex flex-wrap gap-1.5 pt-1" aria-label="Popular tags">
             {tags.slice(0, 12).map((t) => (
               <TagChip key={t.tag} tag={t.tag} count={t.note_count} />
             ))}
@@ -22,7 +22,7 @@ export default async function Home() {
       </section>
 
       {notes.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center text-fg-muted">Chưa có bài viết nào được đăng.</p>
+        <p className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center text-fg-muted">No posts have been published yet.</p>
       ) : (
         <div className="grid gap-4">
           {notes.map((n) => (

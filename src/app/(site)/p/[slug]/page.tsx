@@ -26,7 +26,7 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const note = await getPublicNote(slug);
-  if (!note) return { title: "Không tìm thấy bài viết" };
+  if (!note) return { title: "Post not found" };
   return {
     title: note.title,
     description: note.excerpt || undefined,
@@ -84,7 +84,7 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
     <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8">
       <article className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-10">
         <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-meta font-medium text-fg-muted hover:text-fg">
-          <IconArrowLeft className="size-4" /> Tất cả bài viết
+          <IconArrowLeft className="size-4" /> All posts
         </Link>
 
         <header className="space-y-4 border-b border-border pb-6">
@@ -97,10 +97,10 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
           )}
           <h1 className="text-balance text-3xl font-semibold leading-tight tracking-tight text-fg sm:text-4xl">{note.title}</h1>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-muted">
-            {note.status === "unlisted" && <Badge tone="warning">Chỉ ai có link</Badge>}
+            {note.status === "unlisted" && <Badge tone="warning">Anyone with the link</Badge>}
             {note.published_at && <time dateTime={note.published_at}>{formatDate(note.published_at)}</time>}
-            <span>{readingMinutes(note.content_md)} phút đọc</span>
-            {note.published_at && formatDate(note.updated_at) !== formatDate(note.published_at) && <span>Cập nhật {formatDate(note.updated_at)}</span>}
+            <span>{readingMinutes(note.content_md)} min read</span>
+            {note.published_at && formatDate(note.updated_at) !== formatDate(note.published_at) && <span>Updated {formatDate(note.updated_at)}</span>}
           </p>
         </header>
 
@@ -108,7 +108,7 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
 
         {toc.length >= 3 && (
           <details className="mt-6 rounded-xl bg-surface-2 p-4 xl:hidden">
-            <summary className="cursor-pointer text-meta font-semibold text-fg">Mục lục</summary>
+            <summary className="cursor-pointer text-meta font-semibold text-fg">Contents</summary>
             <div className="mt-3">{tocList}</div>
           </details>
         )}
@@ -120,7 +120,7 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
         {backlinks.length > 0 && (
           <section aria-labelledby="backlinks" className="mt-10 border-t border-border pt-6">
             <h2 id="backlinks" className="text-label font-semibold uppercase tracking-wide text-fg-muted">
-              Được nhắc đến trong
+              Mentioned in
             </h2>
             <ul className="mt-3 space-y-2">
               {backlinks.map((b) => (
@@ -139,8 +139,8 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
 
       {toc.length >= 3 && (
         <aside className="hidden xl:block">
-          <nav aria-label="Mục lục" className="sticky top-24 rounded-2xl border border-border bg-surface p-5">
-            <p className="mb-3 text-label font-semibold uppercase tracking-wide text-fg-muted">Mục lục</p>
+          <nav aria-label="Contents" className="sticky top-24 rounded-2xl border border-border bg-surface p-5">
+            <p className="mb-3 text-label font-semibold uppercase tracking-wide text-fg-muted">Contents</p>
             {tocList}
           </nav>
         </aside>

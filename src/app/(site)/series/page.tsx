@@ -12,10 +12,10 @@ export default async function SeriesIndex() {
     <div className="space-y-6">
       <header className="space-y-1">
         <h1 className="text-3xl font-semibold tracking-tight text-fg">Series</h1>
-        <p className="text-body text-fg-muted">Các chuỗi bài viết đọc theo thứ tự.</p>
+        <p className="text-body text-fg-muted">Sequences of posts, read in order.</p>
       </header>
       {series.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center text-fg-muted">Chưa có series nào.</p>
+        <p className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center text-fg-muted">No series yet.</p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {series.map((s) => (
@@ -26,7 +26,7 @@ export default async function SeriesIndex() {
                 </Link>
               </h2>
               <p className="mt-1 text-meta text-fg-muted">
-                {s.note_count} bài{s.last_published && ` · cập nhật ${formatDate(s.last_published)}`}
+                {s.note_count} posts{s.last_published && ` · updated ${formatDate(s.last_published)}`}
               </p>
             </article>
           ))}

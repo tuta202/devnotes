@@ -15,6 +15,6 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   return renderOgCard({
     title: note.title,
     kicker: note.tags.length > 0 ? note.tags.slice(0, 4).map((t) => `#${t}`).join("  ") : undefined,
-    footer: [note.published_at ? formatDate(note.published_at) : null, `${readingMinutes(note.content_md)} phút đọc`].filter(Boolean).join("  ·  "),
+    footer: [note.published_at ? formatDate(note.published_at) : null, `${readingMinutes(note.content_md)} min read`].filter(Boolean).join("  ·  "),
   });
 }

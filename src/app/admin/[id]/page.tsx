@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { NoteEditor } from "@/components/note-editor";
 import { getNoteById, listNoteIndex, listSeriesTitles } from "@/lib/notes";
 
-export const metadata: Metadata = { title: "Sửa bài" };
+export const metadata: Metadata = { title: "Edit post" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

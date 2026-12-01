@@ -5,8 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 export async function requireAdmin() {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getClaims();
-  if (!auth?.claims) return { ok: false as const, error: "Bạn cần đăng nhập." };
+  if (!auth?.claims) return { ok: false as const, error: "Please sign in first." };
   const { data: isAdmin } = await supabase.rpc("is_admin");
-  if (isAdmin !== true) return { ok: false as const, error: "Chỉ quản trị viên mới làm được việc này." };
+  if (isAdmin !== true) return { ok: false as const, error: "Only an administrator can do this." };
   return { ok: true as const, supabase };
 }

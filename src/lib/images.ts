@@ -12,14 +12,14 @@ export const typeForExt = (ext: string) => TYPE_BY_EXT[ext.toLowerCase().replace
 
 /** Why a file cannot be uploaded, or null when it is fine. */
 export function imageProblem(file: { type: string; size: number; name?: string }): string | null {
-  if (!isImageType(file.type)) return "Chỉ nhận ảnh PNG, JPG, WebP hoặc GIF.";
-  if (file.size > MAX_IMAGE_BYTES) return `Ảnh quá lớn (tối đa ${MAX_IMAGE_BYTES / 1024 / 1024} MB).`;
-  if (file.size === 0) return "File ảnh rỗng.";
+  if (!isImageType(file.type)) return "Only PNG, JPG, WebP or GIF images are accepted.";
+  if (file.size > MAX_IMAGE_BYTES) return `The image is too large (max ${MAX_IMAGE_BYTES / 1024 / 1024} MB).`;
+  if (file.size === 0) return "The image file is empty.";
   return null;
 }
 
 /** Alt text from a file name: "so-do-mang_v2.png" → "so do mang v2". Pasted screenshots ("image.png") get a neutral word. */
 export function altFromFileName(name: string): string {
   const base = name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").replace(/[\[\]()]/g, "").trim();
-  return !base || /^(image|screenshot|paste|ảnh|img)[\s\d]*$/i.test(base) ? "ảnh" : base;
+  return !base || /^(image|screenshot|paste|ảnh|img)[\s\d]*$/i.test(base) ? "image" : base;
 }

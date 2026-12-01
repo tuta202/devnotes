@@ -36,7 +36,7 @@ export default async function TagPage({ params }: PageProps<"/tag/[tag]">) {
       <header className="space-y-1">
         <p className="text-label font-semibold uppercase tracking-wide text-fg-muted">Tag</p>
         <h1 className="text-3xl font-semibold tracking-tight text-fg">#{tag}</h1>
-        <p className="text-body text-fg-muted">{notes.length} bài viết</p>
+        <p className="text-body text-fg-muted">{notes.length} posts</p>
       </header>
       <div className="grid gap-4">
         {notes.map((n) => (

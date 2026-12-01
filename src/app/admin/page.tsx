@@ -24,7 +24,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
 
   const count = (s?: NoteStatus) => (s ? all.filter((n) => n.status === s).length : all.length);
   const filters: { key: NoteStatus | undefined; label: string }[] = [
-    { key: undefined, label: "Tất cả" },
+    { key: undefined, label: "All" },
     ...NOTE_STATUSES.map((s) => ({ key: s, label: STATUS_LABEL[s] })),
   ];
   const href = (s?: NoteStatus) => {
@@ -38,25 +38,25 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Bài viết"
-        description={`${all.length} bài, ${count("published")} đã đăng công khai.`}
+        title="Posts"
+        description={`${all.length} posts, ${count("published")} published.`}
         actions={
           <>
             {all.length > 0 && (
               // eslint-disable-next-line @next/next/no-html-link-for-pages -- a file download (route handler), not a page
               <a href="/admin/export" className={buttonClass({ variant: "secondary" })}>
-                <IconDownload className="size-4" /> Xuất tất cả (.zip)
+                <IconDownload className="size-4" /> Export all (.zip)
               </a>
             )}
             <Link href="/admin/new" className={buttonClass()}>
-              <IconPlus className="size-4" /> Viết bài mới
+              <IconPlus className="size-4" /> New post
             </Link>
           </>
         }
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <nav aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-1.5">
+        <nav aria-label="Filter by status" className="flex flex-wrap gap-1.5">
           {filters.map((f) => (
             <Link
               key={f.label}
@@ -74,13 +74,13 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
         <form action="/admin" role="search" className="relative sm:w-64">
           {status && <input type="hidden" name="status" value={status} />}
           <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" />
-          <Input type="search" name="q" defaultValue={q} placeholder="Tìm theo tiêu đề…" aria-label="Tìm theo tiêu đề" maxLength={100} className="pl-9" />
+          <Input type="search" name="q" defaultValue={q} placeholder="Search by title…" aria-label="Search by title" maxLength={100} className="pl-9" />
         </form>
       </div>
 
       {notes.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-10 text-center text-fg-muted">
-          {all.length === 0 ? "Chưa có bài nào. Bấm “Viết bài mới” để bắt đầu." : "Không có bài nào khớp bộ lọc."}
+          {all.length === 0 ? "No posts yet. Click “New post” to start." : "No posts match this filter."}
         </p>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border">
@@ -92,13 +92,13 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
                 </Link>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">
                   <Badge tone={TONE[n.status]}>{STATUS_LABEL[n.status]}</Badge>
-                  <span>Sửa {formatDate(n.updated_at)}</span>
+                  <span>Edited {formatDate(n.updated_at)}</span>
                   {n.tags.length > 0 && <span className="truncate">{n.tags.map((t) => `#${t}`).join(" ")}</span>}
                 </p>
               </div>
               <div className="flex shrink-0 gap-2">
                 <Link href={`/admin/${n.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
-                  <IconEdit className="size-4" /> Sửa
+                  <IconEdit className="size-4" /> Edit
                 </Link>
                 {n.status !== "private" && (
                   <Link href={`/p/${n.slug}`} target="_blank" className={buttonClass({ variant: "ghost", size: "sm" })}>

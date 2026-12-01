@@ -19,8 +19,8 @@ describe("imageProblem", () => {
   });
   it("derives alt text from the file name", () => {
     expect(altFromFileName("so-do_mang.png")).toBe("so do mang");
-    expect(altFromFileName("image.png")).toBe("ảnh");
-    expect(altFromFileName("Screenshot 12.png")).toBe("ảnh");
+    expect(altFromFileName("image.png")).toBe("image");
+    expect(altFromFileName("Screenshot 12.png")).toBe("image");
   });
 });
 

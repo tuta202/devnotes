@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { NoteEditor } from "@/components/note-editor";
 import { listNoteIndex, listSeriesTitles } from "@/lib/notes";
 
-export const metadata: Metadata = { title: "Viết bài mới" };
+export const metadata: Metadata = { title: "New post" };
 
 export default async function NewNotePage() {
   const [seriesTitles, noteIndex] = await Promise.all([listSeriesTitles(), listNoteIndex()]);
