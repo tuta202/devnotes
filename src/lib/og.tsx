@@ -30,7 +30,13 @@ export async function renderOgCard({ title, kicker, footer }: { title: string; k
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#111827", color: "#ffffff", padding: 72, fontFamily: "Jakarta" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 30, fontWeight: 700 }}>
-          <svg width="52" height="52" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#111827" /><path d="M20 12h16l12 12v24a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4z" fill="#ffffff" /><path d="M36 12v8a4 4 0 0 0 4 4h8z" fill="#cbd5e1" /><rect x="22" y="30" width="16" height="4" rx="2" fill="#3b82f6" /><rect x="22" y="38" width="20" height="3" rx="1.5" fill="#cbd5e1" /><rect x="22" y="44" width="14" height="3" rx="1.5" fill="#cbd5e1" /></svg>
+          <div style={{ width: 52, height: 52, borderRadius: 26, background: "#ffffff", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#111827" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 3h10l4 4v14H5z" />
+              <path d="M15 3v4h4" />
+              <path d="M10.5 11.5 8 14l2.5 2.5M13.5 11.5 16 14l-2.5 2.5" />
+            </svg>
+          </div>
           DevNotes
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>

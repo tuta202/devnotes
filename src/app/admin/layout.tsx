@@ -22,5 +22,5 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </main>
     );
   }
-  return <AdminShell>{children}</AdminShell>;
+  return <AdminShell user={{ email: String(data.claims.email ?? "") }}>{children}</AdminShell>;
 }

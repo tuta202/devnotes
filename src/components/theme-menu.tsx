@@ -12,7 +12,8 @@ const OPTIONS: { mode: ThemeMode; label: string; icon: React.ReactNode }[] = [
 ];
 
 /** A small button that opens a Light / Dark / System menu. */
-export function ThemeMenu({ className }: { className?: string }) {
+/** `placement="rail"` opens the menu to the right of a button on the left-hand rail. */
+export function ThemeMenu({ className, placement = "below" }: { className?: string; placement?: "below" | "rail" }) {
   const mode = useThemeMode();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -46,7 +47,7 @@ export function ThemeMenu({ className }: { className?: string }) {
         {mode === "dark" ? <IconMoon className="size-5" /> : mode === "light" ? <IconSun className="size-5" /> : <IconMonitor className="size-5" />}
       </button>
       {open && (
-        <div role="menu" aria-label="Theme" className="absolute right-0 top-full z-40 mt-2 w-40 rounded-xl border border-border bg-surface p-1 shadow-lg">
+        <div role="menu" aria-label="Theme" className={cn("absolute z-50 w-40 rounded-xl border border-border bg-surface p-1 shadow-lg", placement === "rail" ? "left-full top-0 ml-3" : "right-0 top-full mt-2")}>
           {OPTIONS.map((o) => (
             <button
               key={o.mode}

@@ -1,20 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { AccountMenu } from "@/components/account-menu";
 import { LogoMark } from "@/components/logo-mark";
 import { ThemeMenu } from "@/components/theme-menu";
+import { Dialog } from "@/components/ui/dialog";
 import { ToastProvider } from "@/components/ui/toast";
-import { IconExternal, IconNote, IconPlus, IconSignOut } from "@/components/ui/icons";
+import { IconChevronRight, IconClose, IconExternal, IconMenu, IconNote, IconPlus, IconSearch, IconSignOut } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 
-function RailLink({ href, label, active, icon, external }: { href: string; label: string; active?: boolean; icon: React.ReactNode; external?: boolean }) {
+type Variant = "rail" | "drawer";
+
+function NavItem({
+  href, label, active, icon, variant, onNavigate, external,
+}: { href: string; label: string; active: boolean; icon: React.ReactNode; variant: Variant; onNavigate?: () => void; external?: boolean }) {
+  const ext = external ? { target: "_blank", rel: "noopener" } : {};
+  if (variant === "drawer") {
+    return (
+      <Link
+        href={href}
+        onClick={onNavigate}
+        aria-current={active ? "page" : undefined}
+        {...ext}
+        className={cn(
+          "flex min-h-11 items-center gap-3 rounded-xl px-3 text-body font-medium transition-colors duration-150",
+          active ? "bg-sidebar-active text-white" : "text-sidebar-fg hover:bg-sidebar-hover hover:text-white",
+        )}
+      >
+        <span className="flex size-6 shrink-0 items-center justify-center">{icon}</span>
+        <span className="truncate">{label}</span>
+      </Link>
+    );
+  }
   return (
     <Link
       href={href}
       aria-label={label}
       aria-current={active ? "page" : undefined}
-      {...(external ? { target: "_blank", rel: "noopener" } : {})}
+      {...ext}
       className={cn(
         "group relative flex size-11 items-center justify-center rounded-xl transition-colors duration-150",
         active ? "bg-sidebar-active text-white" : "text-sidebar-muted hover:bg-sidebar-hover hover:text-white",
@@ -23,7 +48,7 @@ function RailLink({ href, label, active, icon, external }: { href: string; label
       {icon}
       <span
         role="tooltip"
-        className="pointer-events-none absolute left-full z-50 ml-3 hidden whitespace-nowrap rounded-lg bg-sidebar px-2.5 py-1.5 text-label font-medium text-white opacity-0 shadow-lg ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 lg:block"
+        className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg bg-sidebar px-2.5 py-1.5 text-label font-medium text-white opacity-0 shadow-lg ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
       >
         {label}
       </span>
@@ -31,55 +56,172 @@ function RailLink({ href, label, active, icon, external }: { href: string; label
   );
 }
 
-function SignOut() {
+function NavList({ variant, onNavigate }: { variant: Variant; onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const onNew = pathname === "/admin/new";
+  const onPosts = pathname === "/admin" || (pathname.startsWith("/admin/") && !onNew && !pathname.startsWith("/admin/export"));
+  const drawer = variant === "drawer";
   return (
-    <form action="/auth/signout" method="post">
-      <button aria-label="Sign out" className="flex size-11 items-center justify-center rounded-xl text-sidebar-muted transition-colors duration-150 hover:bg-sidebar-hover hover:text-white">
+    <nav aria-label="Admin" className={cn("flex flex-col", drawer ? "gap-1" : "items-center gap-2")}>
+      <NavItem href="/admin" label="Posts" active={onPosts} icon={<IconNote className="size-5" />} variant={variant} onNavigate={onNavigate} />
+      <NavItem href="/admin/new" label="New post" active={onNew} icon={<IconPlus className="size-5" />} variant={variant} onNavigate={onNavigate} />
+      {drawer ? <span className="my-2 h-px bg-white/10" aria-hidden /> : <span className="my-1 h-px w-6 bg-white/10" aria-hidden />}
+      <NavItem href="/" label="View public site" active={false} external icon={<IconExternal className="size-5" />} variant={variant} onNavigate={onNavigate} />
+    </nav>
+  );
+}
+
+function SignOut({ variant }: { variant: Variant }) {
+  const drawer = variant === "drawer";
+  return (
+    <form action="/auth/signout" method="post" className={drawer ? "w-full" : undefined}>
+      <button
+        aria-label="Sign out"
+        className={cn(
+          "group relative flex items-center rounded-xl text-sidebar-muted transition-colors duration-150 hover:bg-sidebar-hover hover:text-white",
+          drawer ? "min-h-11 w-full gap-3 px-3 text-body font-medium" : "size-11 justify-center",
+        )}
+      >
         <IconSignOut className="size-5" />
+        {drawer ? (
+          "Sign out"
+        ) : (
+          <span
+            role="tooltip"
+            className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg bg-sidebar px-2.5 py-1.5 text-label font-medium text-white opacity-0 shadow-lg ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+          >
+            Sign out
+          </span>
+        )}
       </button>
     </form>
   );
 }
 
-/** Dark navy rail on desktop, the same icons in a top bar on a phone: the look of cloud-cert-prep's shell. */
-export function AdminShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const onList = pathname === "/admin";
-  const onNew = pathname === "/admin/new";
-  const links = (
-    <>
-      <RailLink href="/admin" label="Posts" active={onList || (!onNew && pathname.startsWith("/admin/"))} icon={<IconNote className="size-5" />} />
-      <RailLink href="/admin/new" label="New post" active={onNew} icon={<IconPlus className="size-5" />} />
-      <RailLink href="/" label="View public site" external icon={<IconExternal className="size-5" />} />
-    </>
+function Logo({ className, mark }: { className?: string; mark: string }) {
+  return (
+    <Link href="/admin" aria-label="DevNotes home" className={cn("flex size-11 items-center justify-center rounded-full bg-white text-sidebar", className)}>
+      <LogoMark className={mark} />
+    </Link>
   );
+}
+
+function Breadcrumbs() {
+  const pathname = usePathname();
+  const crumbs: { label: string; href?: string }[] =
+    pathname === "/admin" ? [{ label: "Posts" }] : pathname === "/admin/new" ? [{ label: "Posts", href: "/admin" }, { label: "New post" }] : [{ label: "Posts", href: "/admin" }, { label: "Edit post" }];
+  return (
+    <nav aria-label="Breadcrumb" className="mb-4">
+      <ol className="flex items-center gap-1.5 text-meta">
+        {crumbs.map((c, i) => (
+          <li key={c.label} className="flex items-center gap-1.5">
+            {i > 0 && <IconChevronRight className="size-3.5 text-fg-subtle" />}
+            {c.href && i < crumbs.length - 1 ? (
+              <Link href={c.href} className="text-fg-muted transition-colors hover:text-fg">
+                {c.label}
+              </Link>
+            ) : (
+              <span aria-current="page" className="font-medium text-fg">
+                {c.label}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+/** Search box in the top bar: it filters the post list by title. */
+function PostSearch() {
+  const pathname = usePathname();
+  const query = useSearchParams().get("q") ?? "";
+  const onList = pathname === "/admin";
+  return (
+    <form action="/admin" role="search" className="relative min-w-0 flex-1 sm:max-w-sm">
+      <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-fg-muted" />
+      <input
+        key={onList ? query : ""}
+        name="q"
+        defaultValue={onList ? query : ""}
+        type="search"
+        maxLength={100}
+        placeholder="Search my posts"
+        aria-label="Search my posts"
+        className="h-10 w-full rounded-xl bg-surface-2 pl-10 pr-3 text-meta text-fg placeholder:text-fg-muted transition-colors duration-150 hover:bg-border-subtle focus-visible:bg-surface focus-visible:outline-2 focus-visible:outline-offset-0"
+      />
+    </form>
+  );
+}
+
+/**
+ * The layout of cloud-cert-prep: a floating rounded icon rail on the left, and on the right a top bar with search,
+ * the light/dark button and the account avatar. On a phone the rail becomes a drawer behind the menu button.
+ */
+export function AdminShell({ user, children }: { user: { email: string }; children: React.ReactNode }) {
+  const pathname = usePathname();
+  // The drawer is tied to the route it was opened on, so any navigation closes it.
+  const [drawerPath, setDrawerPath] = useState<string | null>(null);
+  const drawer = drawerPath === pathname;
+  const setDrawer = (open: boolean) => setDrawerPath(open ? pathname : null);
+
   return (
     <ToastProvider>
-      <div className="flex min-h-dvh flex-col lg:flex-row">
-        <aside className="sticky top-0 z-30 hidden h-dvh w-[72px] shrink-0 flex-col items-center justify-between bg-sidebar py-5 lg:flex">
-          <div className="flex flex-col items-center gap-2">
-            <Link href="/admin" aria-label="DevNotes" className="mb-3 flex size-10 items-center justify-center">
-              <LogoMark className="size-10" />
-            </Link>
-            {links}
-          </div>
-          <div className="flex flex-col items-center gap-2 [&_button]:text-sidebar-muted">
-            <ThemeMenu className="[&>button]:text-sidebar-muted [&>button]:hover:bg-sidebar-hover [&>button]:hover:text-white" />
-            <SignOut />
-          </div>
-        </aside>
+      <div className="min-h-dvh bg-surface">
+        <div className="flex min-h-dvh w-full lg:gap-8 lg:p-3">
+          {/* Floating, rounded icon rail (desktop) */}
+          <aside className="sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-[72px] shrink-0 self-start lg:block">
+            <div className="flex h-full flex-col items-center rounded-[22px] bg-sidebar py-5 shadow-xl shadow-slate-900/10">
+              <Logo mark="size-5" />
+              <div className="mt-6 min-h-0 flex-1">
+                <NavList variant="rail" />
+              </div>
+              <SignOut variant="rail" />
+            </div>
+          </aside>
 
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-1 bg-sidebar px-3 lg:hidden">
-          <span className="mr-auto flex items-center gap-2 font-semibold text-white">
-            <LogoMark className="size-6" /> DevNotes
-          </span>
-          {links}
-          <ThemeMenu className="[&>button]:text-sidebar-muted [&>button]:hover:bg-sidebar-hover [&>button]:hover:text-white" />
-          <SignOut />
-        </header>
+          {/* Mobile drawer */}
+          <Dialog open={drawer} onClose={() => setDrawer(false)} label="Navigation" variant="left">
+            <div className="flex h-full min-h-dvh flex-col bg-sidebar p-4 text-sidebar-fg">
+              <div className="mb-6 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <Logo className="size-10" mark="size-5" />
+                  <span className="text-card font-semibold text-white">DevNotes</span>
+                </div>
+                <button onClick={() => setDrawer(false)} aria-label="Close navigation" className="flex size-9 items-center justify-center rounded-lg text-sidebar-muted hover:bg-sidebar-hover hover:text-white">
+                  <IconClose />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto">
+                <NavList variant="drawer" onNavigate={() => setDrawer(false)} />
+              </div>
+              <div className="mt-4 border-t border-white/10 pt-3">
+                <p className="truncate px-3 pb-2 text-label text-sidebar-muted">{user.email}</p>
+                <SignOut variant="drawer" />
+              </div>
+            </div>
+          </Dialog>
 
-        <div className="min-w-0 flex-1 p-3 sm:p-5">
-          <div className="min-h-full rounded-2xl bg-surface p-4 sm:p-8">{children}</div>
+          <div className="min-w-0 flex-1 lg:pr-5">
+            <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border-subtle bg-surface/90 px-4 backdrop-blur sm:px-6 lg:static lg:h-20 lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
+              <button onClick={() => setDrawer(true)} aria-label="Open navigation" className="-ml-1.5 flex size-10 items-center justify-center rounded-xl text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg lg:hidden">
+                <IconMenu />
+              </button>
+              <Suspense fallback={<div className="min-w-0 flex-1 sm:max-w-sm" />}>
+                <PostSearch />
+              </Suspense>
+              <div className="ml-auto flex items-center gap-2.5">
+                <ThemeMenu />
+                <span className="hidden max-w-48 truncate text-meta font-medium text-fg-muted sm:block">{user.email}</span>
+                <AccountMenu email={user.email} />
+              </div>
+            </header>
+
+            <main className="px-4 pb-10 pt-4 sm:px-6 lg:px-0 lg:pt-2">
+              <Breadcrumbs />
+              {children}
+            </main>
+          </div>
         </div>
       </div>
     </ToastProvider>

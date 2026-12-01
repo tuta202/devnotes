@@ -1,13 +1,13 @@
-/** The DevNotes mark: the same drawing as public/logo.svg (and src/app/icon.svg), so the site and the files match. */
+/**
+ * The DevNotes mark: a note page with code brackets. One colour (currentColor), like cloud-cert-prep's cap.
+ * Put it in a circle (white on the navy rail, ink on the public header); public/logo.svg is the same drawing on a navy tile.
+ */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden="true" focusable="false">
-      <rect width="64" height="64" rx="16" fill="#111827" />
-      <path d="M20 12h16l12 12v24a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4V16a4 4 0 0 1 4-4z" fill="#ffffff" />
-      <path d="M36 12v8a4 4 0 0 0 4 4h8z" fill="#cbd5e1" />
-      <rect x="22" y="30" width="16" height="4" rx="2" fill="#3b82f6" />
-      <rect x="22" y="38" width="20" height="3" rx="1.5" fill="#cbd5e1" />
-      <rect x="22" y="44" width="14" height="3" rx="1.5" fill="#cbd5e1" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" focusable="false">
+      <path d="M5 3h10l4 4v14H5z" />
+      <path d="M15 3v4h4" />
+      <path d="M10.5 11.5 8 14l2.5 2.5M13.5 11.5 16 14l-2.5 2.5" />
     </svg>
   );
 }

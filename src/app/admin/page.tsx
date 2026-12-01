@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
-import { IconDownload, IconEdit, IconExternal, IconPlus, IconSearch } from "@/components/ui/icons";
-import { Input } from "@/components/ui/input";
+import { IconDownload, IconEdit, IconExternal, IconPlus } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/cn";
 import { NOTE_STATUSES, STATUS_LABEL, type NoteStatus } from "@/lib/note-schema";
@@ -39,7 +38,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
     <div className="space-y-6">
       <PageHeader
         title="Posts"
-        description={`${all.length} posts, ${count("published")} published.`}
+        description={`${all.length} ${all.length === 1 ? "post" : "posts"}, ${count("published")} published.`}
         actions={
           <>
             {all.length > 0 && (
@@ -71,11 +70,6 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
             </Link>
           ))}
         </nav>
-        <form action="/admin" role="search" className="relative sm:w-64">
-          {status && <input type="hidden" name="status" value={status} />}
-          <IconSearch className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" />
-          <Input type="search" name="q" defaultValue={q} placeholder="Search by title…" aria-label="Search by title" maxLength={100} className="pl-9" />
-        </form>
       </div>
 
       {notes.length === 0 ? (
@@ -102,7 +96,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
                 </Link>
                 {n.status !== "private" && (
                   <Link href={`/p/${n.slug}`} target="_blank" className={buttonClass({ variant: "ghost", size: "sm" })}>
-                    <IconExternal className="size-4" /> Xem
+                    <IconExternal className="size-4" /> View
                   </Link>
                 )}
               </div>

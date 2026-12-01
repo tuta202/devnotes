@@ -10,7 +10,9 @@ export function SiteHeader() {
     <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-5xl items-center gap-2 px-4">
         <Link href="/" className="mr-auto flex items-center gap-2.5 font-semibold tracking-tight text-fg">
-          <LogoMark className="size-9" />
+          <span className="flex size-9 items-center justify-center rounded-full bg-brand text-on-brand" aria-hidden>
+            <LogoMark className="size-[18px]" />
+          </span>
           {SITE_NAME}
         </Link>
 
