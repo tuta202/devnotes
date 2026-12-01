@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { altFromFileName, imageProblem, typeForExt } from "@/lib/images";
+import { KEEP_BYTES, MAX_EDGE, MAX_INPUT_BYTES, altFromFileName, formatBytes, imageProblem, planImage, typeForExt } from "@/lib/images";
 import { findLocalImages, rewriteLocalImages } from "@/lib/markdown-images";
 
 describe("imageProblem", () => {
@@ -44,5 +44,40 @@ describe("local images in Markdown", () => {
     expect(out).toContain("![c](<my pic.png>)"); // not resolved: unchanged
     expect(out).toContain("![remote](https://x.dev/r.png)");
     expect(out).toContain("![in code](./not-touched.png)");
+  });
+});
+
+describe("planImage", () => {
+  const big = KEEP_BYTES + 1;
+  it("leaves GIFs alone, even huge ones", () => {
+    expect(planImage({ type: "image/gif", size: 9_000_000, width: 4000, height: 3000 })).toEqual({ compress: false });
+  });
+  it("keeps small images that already fit", () => {
+    expect(planImage({ type: "image/png", size: KEEP_BYTES, width: MAX_EDGE, height: 800 })).toEqual({ compress: false });
+  });
+  it("re-encodes a heavy image without enlarging it", () => {
+    expect(planImage({ type: "image/png", size: big, width: 1200, height: 800 })).toEqual({ compress: true, width: 1200, height: 800 });
+  });
+  it("scales the longest side down to MAX_EDGE and keeps the proportions", () => {
+    expect(planImage({ type: "image/jpeg", size: 4_000_000, width: 4000, height: 3000 })).toEqual({ compress: true, width: 2000, height: 1500 });
+    expect(planImage({ type: "image/jpeg", size: 4_000_000, width: 1500, height: 6000 })).toEqual({ compress: true, width: 500, height: 2000 });
+  });
+  it("shrinks a small file that is too wide", () => {
+    expect(planImage({ type: "image/webp", size: 10_000, width: 4000, height: 100 })).toEqual({ compress: true, width: 2000, height: 50 });
+  });
+  it("never produces a zero side", () => {
+    expect(planImage({ type: "image/png", size: big, width: 20000, height: 2 })).toEqual({ compress: true, width: 2000, height: 1 });
+  });
+});
+
+describe("limits and sizes", () => {
+  it("accepts a big original that will be compressed, but not an absurd one", () => {
+    expect(imageProblem({ type: "image/jpeg", size: 10 * 1024 * 1024 }, MAX_INPUT_BYTES)).toBeNull();
+    expect(imageProblem({ type: "image/jpeg", size: MAX_INPUT_BYTES + 1 }, MAX_INPUT_BYTES)).not.toBeNull();
+  });
+  it("formats sizes", () => {
+    expect(formatBytes(300)).toBe("1 KB");
+    expect(formatBytes(180 * 1024)).toBe("180 KB");
+    expect(formatBytes(3.2 * 1024 * 1024)).toBe("3.2 MB");
   });
 });

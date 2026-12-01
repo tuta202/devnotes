@@ -46,6 +46,18 @@ describe("text helpers", () => {
     expect(ex.length).toBeLessThanOrEqual(51);
     expect(ex.endsWith("…")).toBe(true);
   });
+  it("leaves headings and a leading date/author line out of the excerpt", () => {
+    const md = "Dec 1, 2026 · @Tran Anh Tu\n\n## 1. Tổng quan\n\nTrên AWS, traffic được chia bởi ELB.\n\n### Chi tiết\n\nCòn GCP thì khác.";
+    expect(makeExcerpt(md)).toBe("Trên AWS, traffic được chia bởi ELB. Còn GCP thì khác.");
+    expect(makeExcerpt("2026-12-01 | Tran Anh Tu\n\nNội dung.")).toBe("Nội dung.");
+  });
+  it("keeps a first paragraph that merely starts with a date but is a sentence", () => {
+    const long = "Dec 1, 2026 was the day we moved the whole production system over to the new cluster after months of preparation and testing.";
+    expect(makeExcerpt(long)).toBe(long);
+  });
+  it("falls back to the headings when the note has nothing else", () => {
+    expect(makeExcerpt("# Only a title")).toBe("Only a title");
+  });
   it("estimates reading time, at least one minute", () => {
     expect(readingMinutes("ngắn")).toBe(1);
     expect(readingMinutes("từ ".repeat(450))).toBe(3);

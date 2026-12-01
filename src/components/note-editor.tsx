@@ -14,7 +14,7 @@ import { cn } from "@/lib/cn";
 import { hasFrontmatter, parseMarkdownFile } from "@/lib/frontmatter";
 import type { Revision, RevisionRow } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
-import { IMAGE_TYPES, altFromFileName, imageProblem, isImageType } from "@/lib/images";
+import { IMAGE_TYPES, MAX_INPUT_BYTES, altFromFileName, formatBytes, imageProblem, isImageType } from "@/lib/images";
 import { NOTE_STATUSES, STATUS_LABEL, type NoteInput, type NoteStatus } from "@/lib/note-schema";
 import { parseTags, readingMinutes, slugify } from "@/lib/text";
 import { uploadNoteImage } from "@/lib/upload-image";
@@ -213,7 +213,7 @@ export function NoteEditor({
 
   async function uploadImages(files: File[]) {
     for (const file of files) {
-      const problem = imageProblem(file);
+      const problem = imageProblem(file, MAX_INPUT_BYTES);
       if (problem) {
         toast(`${file.name || "Image"}: ${problem}`, "danger");
         continue;
@@ -226,6 +226,7 @@ export function NoteEditor({
         continue;
       }
       insertAtCursor(`\n![${altFromFileName(file.name)}](${res.url})\n`);
+      if (res.after < res.before * 0.8) toast(`Image optimized: ${formatBytes(res.before)} → ${formatBytes(res.after)}.`, "info");
     }
   }
 

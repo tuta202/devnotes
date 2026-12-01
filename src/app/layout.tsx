@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { textScaleInitScript } from "@/lib/text-size";
 import { themeInitScript } from "@/lib/theme-init";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -24,10 +25,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // suppressHydrationWarning: the script below may set data-theme on <html> before React starts.
+    // suppressHydrationWarning: the script below may set data-theme and --read-scale on <html> before React starts.
     <html lang="en" className={`${jakarta.variable} ${geistMono.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript + textScaleInitScript }} />
       </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>

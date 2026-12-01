@@ -3,12 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Markdown } from "@/components/markdown";
 import { TagChip } from "@/components/tag-chip";
+import { TextSizeControl } from "@/components/text-size-control";
 import { Badge } from "@/components/ui/badge";
 import { IconArrowLeft } from "@/components/ui/icons";
+import { ReadingTools } from "@/components/reading-tools";
 import { SeriesBox, SeriesPager } from "@/components/series-box";
+import { TocNav } from "@/components/toc-nav";
 import { getPublicNote, getSeries, listBacklinks, listNoteIndex, listPublishedSlugs } from "@/lib/notes";
 import { formatDate, readingMinutes } from "@/lib/text";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { SITE_AUTHOR, SITE_NAME, SITE_URL } from "@/lib/site";
 import { extractToc } from "@/lib/toc";
 import { resolveWikilinks } from "@/lib/wikilinks";
 
@@ -30,10 +33,11 @@ export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Prom
   return {
     title: note.title,
     description: note.excerpt || undefined,
+    authors: [{ name: SITE_AUTHOR }],
     alternates: { canonical: `/p/${note.slug}` },
     // An unlisted note is for people who have the link, not for search engines.
     robots: note.status === "unlisted" ? { index: false, follow: false } : undefined,
-    openGraph: { type: "article", title: note.title, description: note.excerpt || undefined, publishedTime: note.published_at ?? undefined, modifiedTime: note.updated_at, tags: note.tags },
+    openGraph: { type: "article", title: note.title, description: note.excerpt || undefined, publishedTime: note.published_at ?? undefined, modifiedTime: note.updated_at, authors: [SITE_AUTHOR], tags: note.tags },
     twitter: { card: "summary_large_image", title: note.title, description: note.excerpt || undefined },
   };
 }
@@ -65,24 +69,14 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
           keywords: note.tags.join(", ") || undefined,
           inLanguage: "vi",
           mainEntityOfPage: `${SITE_URL}/p/${note.slug}`,
+          author: { "@type": "Person", name: SITE_AUTHOR },
           publisher: { "@type": "Organization", name: SITE_NAME },
         }
       : null;
-  const tocList = (
-    <ol className="space-y-1.5 text-meta">
-      {toc.map((h) => (
-        <li key={h.id} className={h.level === 3 ? "pl-3" : undefined}>
-          <a href={`#${h.id}`} className="text-fg-muted hover:text-fg">
-            {h.text}
-          </a>
-        </li>
-      ))}
-    </ol>
-  );
-
   return (
     <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8">
-      <article className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-10">
+      <ReadingTools slug={note.slug} articleId="note-article" />
+      <article id="note-article" className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-10">
         <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-meta font-medium text-fg-muted hover:text-fg">
           <IconArrowLeft className="size-4" /> All posts
         </Link>
@@ -96,12 +90,14 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
             </div>
           )}
           <h1 className="text-balance text-3xl font-semibold leading-tight tracking-tight text-fg sm:text-4xl">{note.title}</h1>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-fg-muted">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-fg-muted">
             {note.status === "unlisted" && <Badge tone="warning">Anyone with the link</Badge>}
+            <span className="font-medium text-fg">{SITE_AUTHOR}</span>
             {note.published_at && <time dateTime={note.published_at}>{formatDate(note.published_at)}</time>}
             <span>{readingMinutes(note.content_md)} min read</span>
             {note.published_at && formatDate(note.updated_at) !== formatDate(note.published_at) && <span>Updated {formatDate(note.updated_at)}</span>}
-          </p>
+            <TextSizeControl className="ml-auto" />
+          </div>
         </header>
 
         {inSeries && note.series_slug && note.series_title && <SeriesBox seriesSlug={note.series_slug} title={note.series_title} notes={series} currentSlug={note.slug} />}
@@ -109,11 +105,13 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
         {toc.length >= 3 && (
           <details className="mt-6 rounded-xl bg-surface-2 p-4 xl:hidden">
             <summary className="cursor-pointer text-meta font-semibold text-fg">Contents</summary>
-            <div className="mt-3">{tocList}</div>
+            <div className="mt-3">
+              <TocNav items={toc} />
+            </div>
           </details>
         )}
 
-        <Markdown className="mt-8">{md}</Markdown>
+        <Markdown className="read-scale mt-8">{md}</Markdown>
 
         {inSeries && <SeriesPager notes={series} currentSlug={note.slug} />}
 
@@ -139,9 +137,9 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
 
       {toc.length >= 3 && (
         <aside className="hidden xl:block">
-          <nav aria-label="Contents" className="sticky top-24 rounded-2xl border border-border bg-surface p-5">
+          <nav aria-label="Contents" className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-2xl border border-border bg-surface p-5">
             <p className="mb-3 text-label font-semibold uppercase tracking-wide text-fg-muted">Contents</p>
-            {tocList}
+            <TocNav items={toc} follow />
           </nav>
         </aside>
       )}

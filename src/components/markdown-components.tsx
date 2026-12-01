@@ -1,8 +1,23 @@
 import type { Components } from "react-markdown";
 import { CopyButton } from "@/components/copy-button";
+import { HeadingAnchor } from "@/components/heading-anchor";
+import { ZoomImage } from "@/components/zoom-image";
 
 type HastNode = { type: string; value?: string; children?: HastNode[] };
 const textOf = (n: HastNode): string => (n.type === "text" ? (n.value ?? "") : (n.children ?? []).map(textOf).join(""));
+
+/** h2–h4 get a "#" link next to the text and leave room under the sticky header when jumped to. */
+function heading(Tag: "h2" | "h3" | "h4"): NonNullable<Components[typeof Tag]> {
+  return function Heading({ node: _node, id, children, ...props }) {
+    void _node;
+    return (
+      <Tag id={id} {...props} className="group/heading scroll-mt-20">
+        {children}
+        {id && <HeadingAnchor id={id} />}
+      </Tag>
+    );
+  };
+}
 
 /** Shared by the article page (server) and the editor preview (client). */
 export const markdownComponents: Components = {
@@ -15,11 +30,10 @@ export const markdownComponents: Components = {
       </a>
     );
   },
-  img: ({ src, alt }) =>
-    typeof src !== "string" ? null : (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={src} alt={alt ?? ""} loading="lazy" className="h-auto max-w-full" />
-    ),
+  h2: heading("h2"),
+  h3: heading("h3"),
+  h4: heading("h4"),
+  img: ({ src, alt }) => (typeof src !== "string" ? null : <ZoomImage src={src} alt={alt ?? ""} />),
   pre: ({ node, children, ...props }) => (
     <div className="group relative">
       <pre {...props}>{children}</pre>

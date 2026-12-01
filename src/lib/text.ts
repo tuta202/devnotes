@@ -63,9 +63,28 @@ export function stripMarkdown(md: string): string {
     .trim();
 }
 
-/** About 200 characters of the note, cut at a word boundary. */
+/** A short line that only says when/by whom, e.g. "Dec 1, 2026 · @Tran Anh Tu" or "2026-12-01 | Tran Anh Tu". */
+const BYLINE = /^(?:[A-Z][a-z]{2,8}\.? \d{1,2},? \d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}[/.]\d{1,2}[/.]\d{4})(?:\s*[·|•\u2014-]\s*.{0,60})?$/;
+
+/**
+ * About 200 characters of the note for the description (search results, link previews), cut at a word boundary.
+ * Headings and a leading date/author line are left out: they are not sentences and read badly when run into the text.
+ */
 export function makeExcerpt(md: string, max = 200): string {
-  const text = stripMarkdown(md);
+  const body = md
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")
+    .replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, "\n\n")
+    .split(/\r?\n\s*\r?\n/)
+    .map((block) =>
+      block
+        .split(/\r?\n/)
+        .filter((line) => !/^\s{0,3}#{1,6}\s/.test(line))
+        .join("\n"),
+    )
+    .map((block) => block.trim())
+    .filter(Boolean);
+  while (body.length > 1 && BYLINE.test(body[0])) body.shift();
+  const text = body.length > 0 ? stripMarkdown(body.join("\n\n")) : stripMarkdown(md); // a note made only of headings: fall back to them
   if (text.length <= max) return text;
   const cut = text.slice(0, max);
   const lastSpace = cut.lastIndexOf(" ");
