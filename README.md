@@ -6,21 +6,21 @@ The look comes from `cloud-cert-prep` (same design tokens, light/dark/system the
 - **Write and edit on the site** (`/admin`): Markdown editor with live preview and a small toolbar.
 - **Notes are Markdown.** The source of truth is the `content_md` column; HTML is never stored. Public pages are rendered on the
   server (Shiki code colours, table of contents, reading time) and cached (ISR); saving a note refreshes them.
-- **Paste or import a `.md` file**: paste a whole file into an empty note, drop it on the editor, or use "Nhập file .md".
+- **Paste or import a `.md` file**: paste a whole file into an empty note, drop it on the editor, or use "Import .md file".
   Front matter (`title`, `tags`, `description`, `slug`, `draft`/`status`) fills the fields; without it, a first `# Heading` becomes the title.
 - **Three states**: `private` (only you), `unlisted` (anyone with the link, never listed, `noindex`), `published` (listed, searchable, in RSS and sitemap).
-- **Images**: paste a screenshot, drop image files, or use the "Ảnh" button in the editor. They go to the public Storage bucket
+- **Images**: paste a screenshot, drop image files, or use the "Image" button in the editor. They go to the public Storage bucket
   `note-images` (PNG, JPG, WebP, GIF, up to 5 MB; SVG is refused) and the Markdown gets `![alt](url)`.
-- **Export**: "Tải .md" in the editor downloads one note with front matter; "Xuất tất cả (.zip)" on the list downloads every note
+- **Export**: "Download .md" in the editor downloads one note with front matter; "Export all (.zip)" on the list downloads every note
   as `.md` files (images stay as links to the bucket). The files can be imported again, or used with Hugo, Astro, Obsidian.
 - **Bulk import** of a folder of `.md` files with the images next to them: `npm run import:notes` (below).
-- **Series**: give notes the same series name (the editor suggests existing ones) and a position; each note shows "bài 2/5", the
+- **Series**: give notes the same series name (the editor suggests existing ones) and a position; each note shows "post 2/5", the
   whole list and previous/next links, and `/series` lists every series. No position = put it last.
 - **Links between notes**: write `[[Note title]]`, `[[note-slug]]` or `[[note-slug|text to show]]` (the "[[ ]]" button inserts it). Accents and
   case do not matter. A link to a note that is not published shows as plain text; the editor preview keeps it as typed so you can spot it.
-  The linked note lists "Được nhắc đến trong" (backlinks).
+  The linked note lists "Mentioned in" (backlinks).
 - **History**: every time you change a note's text, the previous version is kept (at most one every 5 minutes, the newest 50 per note).
-  "Lịch sử" in the editor previews a version and "Khôi phục bản này" loads it into the editor; nothing changes until you save.
+  "History" in the editor previews a version and "Restore this version" loads it into the editor; nothing changes until you save.
 - **Sharing**: each note has its own 1200×630 preview image (title, tags, date; Vietnamese works), Open Graph/Twitter tags, JSON-LD
   `Article` data, canonical URL, and appears in `sitemap.xml`. Unlisted notes are `noindex`.
 - **Review reminders**: turn on "Remind me to read this again" in a post and it comes back under **Review** (badge in the admin menu) after

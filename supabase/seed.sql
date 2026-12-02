@@ -1,14 +1,14 @@
 -- Local development only (supabase db reset). A welcome note so the home page is not empty.
 insert into public.notes (slug, title, excerpt, status, tags, content_md) values (
-  'chao-mung-den-voi-devnotes',
-  'Chào mừng đến với DevNotes',
-  'Ghi chú và bài viết kỹ thuật, viết bằng Markdown.',
+  'welcome-to-devnotes',
+  'Welcome to DevNotes',
+  'Technical notes and posts, written in Markdown.',
   'published',
   array['devnotes', 'markdown'],
   $md$
-DevNotes lưu mọi thứ dưới dạng **Markdown**. Bạn có thể dán nội dung từ file `.md` vào trình soạn thảo, hoặc viết trực tiếp.
+DevNotes stores everything as **Markdown**. You can paste the contents of a `.md` file into the editor, or write directly.
 
-## Code có tô màu
+## Highlighted code
 
 ```ts
 type Note = { slug: string; title: string; tags: string[] };
@@ -22,20 +22,20 @@ export function byTag(notes: Note[], tag: string) {
 docker run --rm -p 8080:80 nginx:alpine
 ```
 
-## Bảng
+## Table
 
-| Trạng thái | Ai xem được |
+| Status | Who can see it |
 |---|---|
-| private | Chỉ bạn |
-| unlisted | Ai có link |
-| published | Mọi người |
+| private | Only you |
+| unlisted | Anyone with the link |
+| published | Everyone |
 
-## Danh sách
+## List
 
-- Gắn tag cho từng bài
-- Tìm kiếm toàn văn
+- Tag every post
+- Full-text search
 - Dark mode
 
-> Viết một lần, đọc ở mọi nơi.
+> Write once, read anywhere.
 $md$
 );

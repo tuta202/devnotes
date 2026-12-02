@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cn } from "@/lib/cn";
 import type { SeriesNote } from "@/lib/notes";
 
-/** "Bài 2/5" box with the whole series; the current note is marked. */
+/** "Post 2/5" box with the whole series; the current note is marked. */
 export function SeriesBox({ seriesSlug, title, notes, currentSlug }: { seriesSlug: string; title: string; notes: SeriesNote[]; currentSlug: string }) {
   const position = notes.findIndex((n) => n.slug === currentSlug) + 1;
   return (

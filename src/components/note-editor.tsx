@@ -8,7 +8,7 @@ import { MarkdownPreview } from "@/components/markdown-preview";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { IconClock, IconDownload, IconExternal, IconImage, IconTrash, IconUpload } from "@/components/ui/icons";
-import { Field, Input, Textarea, inputClass } from "@/components/ui/input";
+import { Field, Input, RequiredMark, Textarea, inputClass } from "@/components/ui/input";
 import { ReviewToggle } from "@/components/review-toggle";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -85,6 +85,9 @@ export function NoteEditor({
   const [historyBusy, setHistoryBusy] = useState(false);
   const [tab, setTab] = useState<"write" | "preview">("write");
   const [error, setError] = useState<string | null>(null);
+  // Shown under the title after a Save was tried without one; it goes away as soon as there is a title.
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [uploading, setUploading] = useState(0);
 
@@ -136,6 +139,12 @@ export function NoteEditor({
   function save() {
     if (pending) return;
     setError(null);
+    // The button stays usable so the person is told what is missing, instead of facing a button that does nothing.
+    if (!title.trim()) {
+      setTitleError("Enter a title to save the post.");
+      titleRef.current?.focus();
+      return;
+    }
     const order = seriesOrder.trim() === "" ? null : Number(seriesOrder);
     if (order !== null && !Number.isInteger(order)) {
       setError("The order in the series must be a whole number.");
@@ -338,6 +347,7 @@ export function NoteEditor({
     }
   }
 
+  const titleMessage = titleError && !title.trim() ? titleError : null;
   const slugChanged = Boolean(initial && status !== "private" && slug !== initial.slug);
 
   return (
@@ -375,7 +385,7 @@ export function NoteEditor({
               <IconTrash className="size-4" /> Delete
             </Button>
           )}
-          <Button type="button" size="sm" onClick={save} disabled={pending || !title.trim()}>
+          <Button type="button" size="sm" onClick={save} disabled={pending}>
             {pending ? "Saving…" : "Save (Ctrl+S)"}
           </Button>
         </div>
@@ -389,14 +399,34 @@ export function NoteEditor({
 
       {/* Details */}
       <div className="space-y-4">
-        <input
-          value={title}
-          onChange={(e) => onTitle(e.target.value)}
-          placeholder="Post title"
-          aria-label="Title"
-          maxLength={200}
-          className="w-full bg-transparent text-2xl font-semibold tracking-tight text-fg placeholder:text-fg-subtle focus-visible:outline-none sm:text-3xl"
-        />
+        <p className="text-label text-fg-muted">
+          <span aria-hidden className="text-danger-fg">
+            *
+          </span>{" "}
+          Required
+        </p>
+        <div className="space-y-1.5">
+          <label htmlFor="note-title" className="block text-meta font-medium text-fg">
+            Title <RequiredMark />
+          </label>
+          <input
+            id="note-title"
+            ref={titleRef}
+            value={title}
+            onChange={(e) => onTitle(e.target.value)}
+            placeholder="Post title"
+            required
+            aria-invalid={titleMessage ? true : undefined}
+            aria-describedby={titleMessage ? "note-title-error" : undefined}
+            maxLength={200}
+            className="w-full border-b-2 border-transparent bg-transparent pb-1 text-2xl font-semibold tracking-tight text-fg placeholder:text-fg-subtle focus-visible:outline-none aria-[invalid=true]:border-danger sm:text-3xl"
+          />
+          {titleMessage && (
+            <p id="note-title-error" role="alert" className="text-meta text-danger-fg">
+              {titleMessage}
+            </p>
+          )}
+        </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Address (slug)" hint={slugChanged ? "Changing the slug breaks the old link to this post." : `/p/${slug || "…"}`}>
             <Input
