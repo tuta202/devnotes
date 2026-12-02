@@ -3,9 +3,11 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { IconDownload, IconEdit, IconExternal, IconPlus } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
+import { Pagination } from "@/components/ui/pagination";
 import { cn } from "@/lib/cn";
 import { NOTE_STATUSES, STATUS_LABEL, type NoteStatus } from "@/lib/note-schema";
-import { listAllNotes } from "@/lib/notes";
+import { ADMIN_NOTES_PER_PAGE, countNotesByStatus, listAllNotes } from "@/lib/notes";
+import { clampPage, pageCount, parsePage } from "@/lib/paging";
 import { formatDate } from "@/lib/text";
 
 const TONE = { private: "neutral", unlisted: "warning", published: "success" } as const;
@@ -19,17 +21,29 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
   const statusParam = pick(sp.status);
   const status = NOTE_STATUSES.find((s) => s === statusParam) as NoteStatus | undefined;
   const q = pick(sp.q)?.slice(0, 100) ?? "";
-  const [notes, all] = await Promise.all([listAllNotes({ status, q }), listAllNotes()]);
+  const wanted = parsePage(pick(sp.page));
+  const [first, counts] = await Promise.all([listAllNotes({ status, q, page: wanted }), countNotesByStatus()]);
+  let { rows: notes, total } = first;
+  let page = wanted;
+  // A link to a page past the end (posts were deleted since) comes back empty and without a total: take the total from
+  // the first page and show the last page instead.
+  if (notes.length === 0 && wanted > 1) {
+    const head = await listAllNotes({ status, q, page: 1 });
+    page = clampPage(wanted, pageCount(head.total, ADMIN_NOTES_PER_PAGE));
+    ({ rows: notes, total } = page === 1 ? head : await listAllNotes({ status, q, page }));
+  }
+  const pages = pageCount(total, ADMIN_NOTES_PER_PAGE);
 
-  const count = (s?: NoteStatus) => (s ? all.filter((n) => n.status === s).length : all.length);
+  const count = (s?: NoteStatus) => (s ? counts[s] : counts.all);
   const filters: { key: NoteStatus | undefined; label: string }[] = [
     { key: undefined, label: "All" },
     ...NOTE_STATUSES.map((s) => ({ key: s, label: STATUS_LABEL[s] })),
   ];
-  const href = (s?: NoteStatus) => {
+  const href = (s?: NoteStatus, n = 1) => {
     const p = new URLSearchParams();
     if (s) p.set("status", s);
     if (q) p.set("q", q);
+    if (n > 1) p.set("page", String(n));
     const qs = p.toString();
     return qs ? `/admin?${qs}` : "/admin";
   };
@@ -38,10 +52,10 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
     <div className="space-y-6">
       <PageHeader
         title="Posts"
-        description={`${all.length} ${all.length === 1 ? "post" : "posts"}, ${count("published")} published.`}
+        description={`${counts.all} ${counts.all === 1 ? "post" : "posts"}, ${count("published")} published.`}
         actions={
           <>
-            {all.length > 0 && (
+            {counts.all > 0 && (
               // eslint-disable-next-line @next/next/no-html-link-for-pages -- a file download (route handler), not a page
               <a href="/admin/export" className={buttonClass({ variant: "secondary" })}>
                 <IconDownload className="size-4" /> Export all (.zip)
@@ -74,7 +88,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
 
       {notes.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-10 text-center text-fg-muted">
-          {all.length === 0 ? "No posts yet. Click “New post” to start." : "No posts match this filter."}
+          {counts.all === 0 ? "No posts yet. Click “New post” to start." : "No posts match this filter."}
         </p>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border">
@@ -104,6 +118,8 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
           ))}
         </ul>
       )}
+
+      <Pagination page={page} pages={pages} total={total} unit={total === 1 ? "post" : "posts"} label="Pages of posts" href={(n) => href(status, n)} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { NoteCard } from "@/components/note-card";
-import { listPublished, listTags } from "@/lib/notes";
+import { PostList } from "@/components/post-list";
+import { listPublishedPage, listTags } from "@/lib/notes";
 
 export const revalidate = 86400; // seconds; saving a note refreshes the pages right away
 
@@ -29,20 +29,17 @@ export async function generateMetadata({ params }: PageProps<"/tag/[tag]">): Pro
 
 export default async function TagPage({ params }: PageProps<"/tag/[tag]">) {
   const tag = decode((await params).tag);
-  const notes = await listPublished({ tag, limit: 100 });
-  if (notes.length === 0) notFound();
+  const { total } = await listPublishedPage({ tag, page: 1, pageSize: 1 });
+  if (total === 0) notFound();
+  const base = `/tag/${encodeURIComponent(tag)}`;
   return (
     <div className="space-y-6">
       <header className="space-y-1">
         <p className="text-label font-semibold uppercase tracking-wide text-fg-muted">Tag</p>
         <h1 className="text-3xl font-semibold tracking-tight text-fg">#{tag}</h1>
-        <p className="text-body text-fg-muted">{notes.length} posts</p>
+        <p className="text-body text-fg-muted">{total} {total === 1 ? "post" : "posts"}</p>
       </header>
-      <div className="grid gap-4">
-        {notes.map((n) => (
-          <NoteCard key={n.slug} note={n} />
-        ))}
-      </div>
+      <PostList tag={tag} page={1} hrefFor={(p) => (p === 1 ? base : `${base}/page/${p}`)} empty={null} />
     </div>
   );
 }

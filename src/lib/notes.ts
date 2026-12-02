@@ -1,7 +1,7 @@
 import "server-only";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
-import type { NoteStatus } from "@/lib/note-schema";
+import { NOTE_STATUSES, type NoteStatus } from "@/lib/note-schema";
 import { linksTo } from "@/lib/wikilinks";
 
 export type NoteSummary = {
@@ -47,6 +47,9 @@ function fail(what: string, message: string): never {
   throw new Error(`${what}: ${message}`);
 }
 
+/** PostgREST answers "range not satisfiable" (and no count) when a page starts past the last row: that page is simply empty. */
+const pastTheEnd = (error: { code?: string } | null) => error?.code === "PGRST103";
+
 /** Published notes, newest first. */
 export async function listPublished({ tag, limit = 30 }: { tag?: string; limit?: number } = {}): Promise<NoteSummary[]> {
   let q = createPublicClient().from("notes").select(SUMMARY).eq("status", "published").order("published_at", { ascending: false }).limit(limit);
@@ -54,6 +57,25 @@ export async function listPublished({ tag, limit = 30 }: { tag?: string; limit?:
   const { data, error } = await q;
   if (error) fail("Could not load notes", error.message);
   return data as NoteSummary[];
+}
+
+/** Notes shown on a public list page (home, a tag). */
+export const POSTS_PER_PAGE = 12;
+
+/** One page of published notes, newest first, with how many there are in all (for "Page 2 of 5"). */
+export async function listPublishedPage({ tag, page = 1, pageSize = POSTS_PER_PAGE }: { tag?: string; page?: number; pageSize?: number } = {}): Promise<{ items: NoteSummary[]; total: number }> {
+  const from = (page - 1) * pageSize;
+  let q = createPublicClient()
+    .from("notes")
+    .select(SUMMARY, { count: "exact" })
+    .eq("status", "published")
+    .order("published_at", { ascending: false })
+    .range(from, from + pageSize - 1);
+  if (tag) q = q.contains("tags", [tag]);
+  const { data, error, count } = await q;
+  if (pastTheEnd(error)) return { items: [], total: 0 };
+  if (error) fail("Could not load notes", error.message);
+  return { items: data as NoteSummary[], total: count ?? 0 };
 }
 
 /** Every published slug (for generateStaticParams and the sitemap). */
@@ -87,15 +109,38 @@ export async function searchNotes(query: string): Promise<NoteSummary[]> {
 
 /* ───────────── admin (uses the signed-in session; row level security lets only an admin through) ───────────── */
 
-export async function listAllNotes({ status, q }: { status?: NoteStatus; q?: string } = {}): Promise<AdminNoteRow[]> {
+/** Notes shown on a page of the admin list. */
+export const ADMIN_NOTES_PER_PAGE = 25;
+
+/** One page of the admin's note list (any status), newest edit first, with how many match in all. */
+export async function listAllNotes({ status, q, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; q?: string; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
   const supabase = await createClient();
-  let query = supabase.from("notes").select("id,slug,title,status,tags,updated_at,published_at").order("updated_at", { ascending: false }).limit(500);
+  const from = (page - 1) * pageSize;
+  let query = supabase
+    .from("notes")
+    .select("id,slug,title,status,tags,updated_at,published_at", { count: "exact" })
+    .order("updated_at", { ascending: false })
+    .range(from, from + pageSize - 1);
   if (status) query = query.eq("status", status);
   const term = q?.trim().replace(/[%_,()]/g, " ");
   if (term) query = query.or(`title.ilike.%${term}%,slug.ilike.%${term}%`);
-  const { data, error } = await query;
+  const { data, error, count } = await query;
+  if (pastTheEnd(error)) return { rows: [], total: 0 };
   if (error) fail("Could not load notes", error.message);
-  return data as AdminNoteRow[];
+  return { rows: data as AdminNoteRow[], total: count ?? 0 };
+}
+
+/** How many notes there are in each status (the numbers on the filter chips). Counts only: no rows are read. */
+export async function countNotesByStatus(): Promise<Record<NoteStatus | "all", number>> {
+  const supabase = await createClient();
+  const head = (status?: NoteStatus) => {
+    const q = supabase.from("notes").select("id", { count: "exact", head: true });
+    return status ? q.eq("status", status) : q;
+  };
+  const [all, ...rest] = await Promise.all([head(), ...NOTE_STATUSES.map((s) => head(s))]);
+  const failed = [all, ...rest].find((r) => r.error);
+  if (failed?.error) fail("Could not count notes", failed.error.message);
+  return { all: all.count ?? 0, ...(Object.fromEntries(NOTE_STATUSES.map((s, i) => [s, rest[i].count ?? 0])) as Record<NoteStatus, number>) };
 }
 
 export async function getNoteById(id: string): Promise<AdminNote | null> {

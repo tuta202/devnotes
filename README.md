@@ -8,6 +8,7 @@ The look comes from `cloud-cert-prep` (same design tokens, light/dark/system the
   server (Shiki code colours, table of contents, reading time) and cached (ISR); saving a note refreshes them.
 - **Paste or import a `.md` file**: paste a whole file into an empty note, drop it on the editor, or use "Import .md file".
   Front matter (`title`, `tags`, `description`, `slug`, `draft`/`status`) fills the fields; without it, a first `# Heading` becomes the title.
+- **Pages**: the home page and each tag list 12 posts at a time with Previous / Next (`/page/2`, `/tag/x/page/2`, cached like the rest); the admin list shows 25 per page and keeps the status filter. Search shows the 30 best matches.
 - **Three states**: `private` (only you), `unlisted` (anyone with the link, never listed, `noindex`), `published` (listed, searchable, in RSS and sitemap).
 - **Images**: paste a screenshot, drop image files, or use the "Image" button in the editor. They go to the public Storage bucket
   `note-images` (PNG, JPG, WebP, GIF, up to 5 MB; SVG is refused) and the Markdown gets `![alt](url)`.
@@ -111,7 +112,7 @@ Post titles appear in the e-mail, including private ones; the e-mail goes only t
 ```
 supabase/migrations   schema, RLS, search/tag/series functions, image bucket, revisions
 scripts               create-admin.mjs, import-notes.mts (folder import)
-src/app/(site)        public pages: home, /p/[slug], /tag/[tag], /tags, /search
+src/app/(site)        public pages: home, /page/[n], /p/[slug], /tag/[tag] (+ /page/[n]), /tags, /search
 src/app/admin         list, new, edit (server actions in actions.ts)
 src/components        editor, markdown renderers, UI kit (copied from cloud-cert-prep)
 src/lib               text helpers, front matter parser, [[wiki links]], table of contents, share-card renderer, Supabase clients, queries

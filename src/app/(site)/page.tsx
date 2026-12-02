@@ -1,12 +1,12 @@
-import { NoteCard } from "@/components/note-card";
+import { PostList } from "@/components/post-list";
 import { TagChip } from "@/components/tag-chip";
-import { listPublished, listTags } from "@/lib/notes";
+import { listTags } from "@/lib/notes";
 import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 
 export const revalidate = 86400; // seconds; saving a note refreshes the pages right away
 
 export default async function Home() {
-  const [notes, tags] = await Promise.all([listPublished(), listTags()]);
+  const tags = await listTags();
   return (
     <div className="space-y-8">
       <section className="space-y-3">
@@ -21,15 +21,11 @@ export default async function Home() {
         )}
       </section>
 
-      {notes.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center text-fg-muted">No posts have been published yet.</p>
-      ) : (
-        <div className="grid gap-4">
-          {notes.map((n) => (
-            <NoteCard key={n.slug} note={n} />
-          ))}
-        </div>
-      )}
+      <PostList
+        page={1}
+        hrefFor={(p) => (p === 1 ? "/" : `/page/${p}`)}
+        empty={<p className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center text-fg-muted">No posts have been published yet.</p>}
+      />
     </div>
   );
 }
