@@ -1,8 +1,9 @@
 import "server-only";
+import { cache } from "react";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { NOTE_STATUSES, type NoteStatus } from "@/lib/note-schema";
-import { linksTo } from "@/lib/wikilinks";
+import { linksTo, matchesNote } from "@/lib/wikilinks";
 
 export type NoteSummary = {
   slug: string;
@@ -85,13 +86,16 @@ export async function listPublishedSlugs(): Promise<{ slug: string; updated_at: 
   return data as { slug: string; updated_at: string }[];
 }
 
-/** One published or unlisted note by slug, or null. */
-export async function getPublicNote(slug: string): Promise<PublicNote | null> {
+/**
+ * One published or unlisted note by slug, or null. Wrapped in `cache` because the page and its metadata both ask for the
+ * same note while one page is being rendered: the second ask is answered from the first, not the database.
+ */
+export const getPublicNote = cache(async (slug: string): Promise<PublicNote | null> => {
   const { data, error } = await createPublicClient().rpc("get_public_note", { p_slug: slug });
   if (error) fail("Could not load the note", error.message);
   const row = (data as PublicNote[] | null)?.[0];
   return row ?? null;
-}
+});
 
 export async function listTags(): Promise<TagCount[]> {
   const { data, error } = await createPublicClient().rpc("list_tags");
@@ -172,19 +176,22 @@ export async function listNoteIndex(): Promise<{ slug: string; title: string }[]
   return data as { slug: string; title: string }[];
 }
 
-/** Published notes that contain a [[link]] to this note. */
+/**
+ * Published notes that contain a [[link]] to this note.
+ * The database only returns each note's link targets (a few bytes), which are matched here; the full text is read just for
+ * the notes that match, to ignore links inside code blocks, which the database cannot tell. Most pages read no text at all.
+ */
 export async function listBacklinks(note: { slug: string; title: string }): Promise<NoteSummary[]> {
-  const { data, error } = await createPublicClient()
-    .from("notes")
-    .select(`${SUMMARY},content_md`)
-    .eq("status", "published")
-    .neq("slug", note.slug)
-    .like("content_md", "%[[%")
-    .limit(200);
+  const db = createPublicClient();
+  const { data, error } = await db.rpc("list_wikilink_sources");
   if (error) fail("Could not load links", error.message);
-  return (data as (NoteSummary & { content_md: string })[])
-    .filter((n) => linksTo(n.content_md, note))
-    .map(({ slug, title, excerpt, tags, published_at }) => ({ slug, title, excerpt, tags, published_at }));
+  const candidates = (data as (NoteSummary & { links: string[] })[]).filter((n) => n.slug !== note.slug && n.links.some((t) => matchesNote(t, note)));
+  if (candidates.length === 0) return [];
+
+  const { data: texts, error: textError } = await db.from("notes").select("slug,content_md").eq("status", "published").in("slug", candidates.map((n) => n.slug));
+  if (textError) fail("Could not load links", textError.message);
+  const real = new Set((texts as { slug: string; content_md: string }[]).filter((t) => linksTo(t.content_md, note)).map((t) => t.slug));
+  return candidates.filter((n) => real.has(n.slug)).map(({ slug, title, excerpt, tags, published_at }) => ({ slug, title, excerpt, tags, published_at }));
 }
 
 /* ───────────── admin only ───────────── */

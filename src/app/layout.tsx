@@ -7,13 +7,17 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
-  subsets: ["latin", "latin-ext", "vietnamese"],
+  // The notes are in English and Vietnamese: "latin" and "vietnamese" cover them. (latin-ext is for other languages and was
+  // being downloaded in vain.)
+  subsets: ["latin", "vietnamese"],
   display: "swap",
 });
 
+// Only code blocks and the editor use it, so it is not preloaded on every page: the browser fetches it when text needs it.
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  preload: false,
 });
 
 export const metadata: Metadata = {

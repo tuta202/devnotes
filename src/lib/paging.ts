@@ -12,3 +12,23 @@ export const clampPage = (page: number, pages: number) => Math.min(Math.max(1, p
 
 /** Zero-based row offset for a page. */
 export const offsetOf = (page: number, size: number) => (page - 1) * size;
+
+/**
+ * The page numbers to show as links: the first, the last and the ones around the current page, with `null` where
+ * pages are left out ("…"). Up to 7 pages are all shown. A gap of a single page shows that page instead of "…".
+ */
+export function pageWindow(page: number, pages: number): (number | null)[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  const keep = new Set([1, pages, page - 1, page, page + 1]);
+  if (page <= 3) [2, 3, 4].forEach((n) => keep.add(n));
+  if (page >= pages - 2) [pages - 3, pages - 2, pages - 1].forEach((n) => keep.add(n));
+  const sorted = [...keep].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  const out: (number | null)[] = [];
+  sorted.forEach((n, i) => {
+    const prev = sorted[i - 1];
+    if (prev !== undefined && n - prev === 2) out.push(prev + 1);
+    else if (prev !== undefined && n - prev > 2) out.push(null);
+    out.push(n);
+  });
+  return out;
+}
