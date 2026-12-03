@@ -1,0 +1,90 @@
+# Mô hình dữ liệu
+
+Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 8 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
+
+## 1. Bảng
+
+```mermaid
+erDiagram
+  auth_users ||--o| admins : "là admin"
+  notes ||--o{ note_revisions : "lịch sử"
+  notes ||--o| note_reviews : "lịch ôn"
+```
+
+| Bảng | Nội dung | Ai đọc / ghi |
+|---|---|---|
+| `admins` | `user_id` của tài khoản admin. Thêm **bằng tay** (SQL editor hoặc `create-admin.mjs`), không từ app. | Không ai qua API (đã `revoke all`); chỉ `is_admin()` đọc. |
+| `notes` | Một bài: `slug` (duy nhất), `title`, `content_md` (nguồn sự thật), `excerpt`, `status` (`private` / `unlisted` / `published`), `tags text[]`, `search tsvector`, `created_at`, `updated_at`, `published_at` (đặt lần đầu bài được public), và 3 cột series. | `anon`/`authenticated` đọc bài `published`; admin đọc/ghi tất cả (policy `is_admin()`). Bài `unlisted` **không có policy SELECT**. |
+| `note_revisions` | Trạng thái của bài **trước** một lần đổi nội dung (tiêu đề, văn bản, tóm tắt, tag) cùng `content_length`. | Chỉ admin đọc; chỉ trigger ghi. |
+| `note_reviews` | Lịch ôn của một bài: `step` (0..20), `due_on`, `last_reviewed_on`, `review_count`. Khoá chính `note_id`, xoá theo bài. | Chỉ admin (cả đọc lẫn ghi); role `anon` không có quyền gì. |
+| `private_config` | Cặp khoá–giá trị bí mật của server (hiện chỉ `digest_token_sha256`: **băm SHA-256** của token cron). Bật RLS, **không có policy nào**. | Không ai qua API. |
+
+Ràng buộc đáng chú ý trên `notes`: `slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'` và ≤ 100 ký tự; tiêu đề 1..200; tóm tắt ≤ 500; **`content_md` ≤ 200.000 ký tự** (giữ vector tìm kiếm xa giới hạn 1 MB của `tsvector`); tối đa 10 thẻ; cột series hoặc có cả `series_title` và `series_slug` hoặc không có cái nào; `series_order` trong 0..9999. Luật ở form (`note-schema.ts`, zod) khớp với các ràng buộc này, nên lỗi hiện ra ở form trước khi DB phải từ chối.
+
+Chỉ mục: `notes(published_at desc) where status='published'` (trang chủ, RSS), `notes(updated_at desc)` (danh sách admin), GIN trên `tags` (trang thẻ) và trên `search` (tìm kiếm), `notes(series_slug, series_order) where series_slug is not null` (series), `note_revisions(note_id, created_at desc)`, `note_reviews(due_on)`.
+
+## 2. Hàm (RPC)
+
+| Hàm | Kiểu | Việc |
+|---|---|---|
+| `is_admin()` | security definer | Người gọi có trong `admins` không. Dùng trong policy (viết `(select public.is_admin())` để Postgres tính một lần). |
+| `get_public_note(slug)` | security definer | Một bài `published` hoặc `unlisted` theo slug. Security definer **vì bài unlisted không có policy SELECT**. |
+| `search_notes(query, limit)` | security invoker | Tìm toàn văn trong bài `published` (kể cả khi admin đang đăng nhập); `limit` kẹp 1..50. |
+| `list_tags()` | security invoker | Thẻ của bài public kèm số bài. |
+| `get_series(slug)`, `list_series()` | security invoker | Bài public của một series theo thứ tự đọc; mọi series có bài public. |
+| `list_wikilink_sources()` | security invoker | Mỗi bài public có `[[…]]` kèm **chỉ các đích liên kết** (mảng nhỏ), tối đa 2.000 dòng. Dùng cho "Mentioned in". |
+| `admin_series_summary()` | security invoker | Một dòng cho mỗi series (mọi trạng thái): số bài, số bài public, lần sửa gần nhất. **Rỗng nếu người gọi không phải admin.** |
+| `reorder_series(series_slug, ids[])` | security invoker | Đặt thứ tự một series (mục 5). Chỉ admin; trả về slug các bài public/unlisted. |
+| `review_digest(token, today)` | security definer | Danh sách bài đến hạn ôn cho email hằng ngày; **chỉ trả lời khi token đúng** (mục 6). |
+| `fold_accents(text)`, `notes_search_vector(...)` | hàm nội bộ | Tính vector tìm kiếm; `revoke` khỏi mọi role API. |
+
+Các hàm đọc dùng **security invoker** nên RLS vẫn quyết định thấy gì; chỉ những hàm buộc phải vượt RLS (bài unlisted, token cron) mới là security definer và chúng kiểm tra điều kiện bên trong.
+
+## 3. Trigger trên `notes`
+
+- **`notes_before_write`** (BEFORE INSERT OR UPDATE, security definer): đặt `updated_at = now()`, đặt `published_at` lần đầu bài thành `published`, và dựng lại `search`. **Trường hợp đặc biệt:** nếu một UPDATE chỉ đổi `series_order` (mọi cột khác y nguyên) thì giữ nguyên `updated_at` và `search` rồi thoát luôn. Lý do: dựng lại vector đọc toàn bộ văn bản (≤ 200.000 ký tự, hai lần vì bỏ dấu); đổi vị trí trong series không phải là sửa bài, không được làm "Edited" nhảy sang hôm nay (kể cả `lastmod` trong sitemap). Mọi cập nhật khác hành xử như cũ.
+- **`notes_snapshot`** (BEFORE UPDATE, security definer): khi **tiêu đề / văn bản / tóm tắt / tag** đổi và chưa có bản nào trong 5 phút gần nhất thì chép trạng thái cũ vào `note_revisions`, rồi chỉ giữ 50 bản mới nhất của bài. Nhờ vậy một loạt Ctrl+S liên tiếp giữ lại trạng thái *trước* loạt đó, và đổi thứ tự series không tạo bản lịch sử.
+
+## 4. Tìm kiếm không dấu
+
+Cấu hình `simple` của Postgres (không stemming) để chữ Việt và thuật ngữ code khớp đúng như viết. Vector của một bài = tiêu đề (trọng số A), thẻ (B), nội dung (C); **mỗi từ có dấu được lưu hai lần: nguyên dạng và đã bỏ dấu** (`unaccent`: ă â ê ô ơ ư và dấu thanh bị bỏ, `đ` thành `d`). Từ không dấu giống nhau ở hai dạng nên văn bản tiếng Anh không phình ra.
+
+| Truy vấn | Kết quả |
+|---|---|
+| `lap trinh` | khớp dạng bỏ dấu của "lập trình" |
+| `lập trình` | khớp dạng nguyên (và chỉ chữ đúng dấu đó) |
+| `lập trinh` | mỗi từ khớp một trong hai dạng |
+
+Việc nặng làm **lúc lưu**; `search_notes()` không đổi và vẫn là một lần quét chỉ mục GIN. Migration `20261205000100_search_without_accents.sql` cũng dựng lại vector của bài đã có, **tắt trigger đúng một câu lệnh đó** để không đụng `updated_at` và lịch sử.
+`fold_accents` gọi `unaccent` bằng dạng hai tham số (chỉ rõ từ điển) vì hàm chạy với `search_path` rỗng.
+
+## 5. Quản lý thứ tự series: `reorder_series`
+
+Đầu vào: slug series và **danh sách id của MỌI bài trong series**, từ đầu đến cuối. Thứ tự các bước (một giao dịch):
+
+1. Chỉ admin (`42501`); từ chối danh sách rỗng / quá 500 bài (`22023`) hoặc có id lặp.
+2. `perform 1 … for update`: **khoá mọi bài của series** (sắp theo `id` để tránh khoá chéo), nên hai lần lưu cùng lúc xếp hàng chứ không xen kẽ.
+3. Đếm: số bài của series phải **bằng** số id gửi lên và **mọi** id phải thuộc series. Sai một chút (thiếu, thừa, id lạ) là từ chối cả lần gọi với `the series has changed`, không ghi gì. Đây là hàng rào chống "trang cũ": một tab mở từ trước không thể làm xáo trộn series đã đổi từ chỗ khác.
+4. **Một câu `UPDATE … FROM unnest(ids) WITH ORDINALITY`** đặt `series_order = vị trí`, kèm `series_order is distinct from vị trí`: **chỉ ghi các dòng thật sự đổi chỗ** (đổi chỗ hai bài ghi hai dòng, không ghi cả series). Nhờ trigger ở mục 3, mỗi dòng ghi rất rẻ.
+5. Trả về mảng slug của các bài `published`/`unlisted` (các trang hiện hộp series) để app chỉ làm mới đúng chúng.
+
+Ứng dụng ánh xạ thông báo lỗi của DB sang câu cố định (`SERIES_ERRORS` trong `lib/series-order.ts`), không in nguyên văn lỗi.
+
+## 6. Lịch ôn và khoá cron
+
+`note_reviews` tách khỏi `notes` có chủ đích: lịch không đọc được qua API công khai và lưu một lần ôn không bao giờ làm đổi "updated" của bài. `private_config` giữ `digest_token_sha256`; hàm `review_digest` so **băm** của token người gọi với giá trị đó (và đòi token ≥ 16 ký tự). Token sai hay thiếu nhận về **kết quả rỗng, không phải lỗi**, để không dò ra được gì. Hàm chỉ trả `note_id`, tiêu đề, ngày đến hạn, tối đa 50 dòng.
+
+## 7. Lịch sử migration
+
+| Migration | Việc |
+|---|---|
+| `20261201000000_notes` | Bảng `notes`, `admins`, RLS, trigger, hàm đọc công khai |
+| `20261201000100_note_images` | Bucket `note-images` (PNG/JPG/WebP/GIF, ≤ 5 MB), quyền chỉ admin ghi |
+| `20261201000200_series_revisions` | Series (3 cột, `get_series`, `list_series`), `note_revisions` + trigger |
+| `20261201000300_note_reviews` | Bảng lịch ôn |
+| `20261202000100_review_digest` | `private_config`, `review_digest` |
+| `20261204000100_wikilink_sources` | `list_wikilink_sources` (backlinks nhẹ) |
+| `20261205000100_search_without_accents` | Tìm không dấu + dựng lại vector |
+| `20261206000100_series_admin` | Trigger bỏ qua đổi vị trí thuần, `admin_series_summary`, `reorder_series` |
+
+**Cả hai migration cuối chỉ thêm** (hoặc không đổi chữ ký hàm app đang gọi), nên áp lên cloud **trước** khi deploy code dùng chúng. Migration series giả định migration tìm không dấu đã có (trigger mới gọi `notes_search_vector`).

@@ -3,6 +3,9 @@
 Blog and notebook for technical notes. Next.js 16 · TypeScript · Tailwind v4 · Supabase (Auth + Postgres) · deploys to Vercel.
 The look comes from `cloud-cert-prep` (same design tokens, light/dark/system theme, Plus Jakarta Sans, navy admin rail).
 
+**Documentation** (in Vietnamese, technical terms kept): start at [`docs/README.md`](docs/README.md): architecture, data model, security,
+performance (what was optimised and how it was measured), operations.
+
 - **Write and edit on the site** (`/admin`): Markdown editor with live preview and a small toolbar.
 - **Notes are Markdown.** The source of truth is the `content_md` column; HTML is never stored. Public pages are rendered on the
   server (Shiki code colours, table of contents, reading time) and cached (ISR); saving a note refreshes them.
@@ -18,6 +21,9 @@ The look comes from `cloud-cert-prep` (same design tokens, light/dark/system the
 - **Bulk import** of a folder of `.md` files with the images next to them: `npm run import:notes` (below).
 - **Series**: give notes the same series name (the editor suggests existing ones) and a position; each note shows "post 2/5", the
   whole list and previous/next links, and `/series` lists every series. No position = put it last.
+  **Series page in the admin** (`/admin/series`): lists every series with how many posts are public; opening one shows all its posts, private and
+  unlisted ones too, to put in order by dragging or with the arrows, then one **Save order** (it renumbers 1, 2, 3...). Saving does not change a
+  post's "updated" date and does not re-index its text, and it refreshes only the pages that show that series.
 - **Links between notes**: write `[[Note title]]`, `[[note-slug]]` or `[[note-slug|text to show]]` (the "[[ ]]" button inserts it). Accents and
   case do not matter. A link to a note that is not published shows as plain text; the editor preview keeps it as typed so you can spot it.
   The linked note lists "Mentioned in" (backlinks).
@@ -130,10 +136,11 @@ The script never deletes old backups: remove old folders yourself. A weekly cron
 supabase/migrations   schema, RLS, search/tag/series functions, image bucket, revisions
 scripts               create-admin.mjs, import-notes.mts (folder import), backup.mts (data backup), check-ui-sync.mjs (UI kit shared with cloud-cert-prep)
 src/app/(site)        public pages: home, /page/[n], /p/[slug], /tag/[tag] (+ /page/[n]), /tags, /search
-src/app/admin         list, new, edit (server actions in actions.ts)
+src/app/admin         list, new, edit (server actions in actions.ts), series (put a series in order)
 src/components        editor, markdown renderers, UI kit (copied from cloud-cert-prep)
 src/lib               text helpers, front matter parser, [[wiki links]], table of contents, share-card renderer, Supabase clients, queries
 src/assets/fonts      Plus Jakarta Sans (OFL) for the share cards
+docs                  system documentation (Vietnamese): architecture, data model, security, performance, operations
 tests                 vitest: slugs, tags, front matter, images, wiki links, table of contents, editor drafts
 ```
 
