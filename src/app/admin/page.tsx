@@ -101,6 +101,11 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">
                   <Badge tone={TONE[n.status]}>{STATUS_LABEL[n.status]}</Badge>
                   <span>Edited {formatDate(n.updated_at)}</span>
+                  {n.series_slug && (
+                    <Link href={`/admin/series/${n.series_slug}`} className="truncate hover:text-fg hover:underline" title="Put the posts of this series in order">
+                      Series: {n.series_title}{n.series_order !== null && <> · #{n.series_order}</>}
+                    </Link>
+                  )}
                   {n.tags.length > 0 && <span className="truncate">{n.tags.map((t) => `#${t}`).join(" ")}</span>}
                 </p>
               </div>

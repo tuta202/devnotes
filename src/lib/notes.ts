@@ -3,6 +3,7 @@ import { cache } from "react";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { NOTE_STATUSES, type NoteStatus } from "@/lib/note-schema";
+import { MAX_SERIES_POSTS, type SeriesPost } from "@/lib/series-order";
 import { linksTo, matchesNote } from "@/lib/wikilinks";
 
 export type NoteSummary = {
@@ -36,9 +37,15 @@ export type AdminNoteRow = {
   tags: string[];
   updated_at: string;
   published_at: string | null;
+  series_slug: string | null;
+  series_title: string | null;
+  series_order: number | null;
 };
 
-export type AdminNote = AdminNoteRow & { content_md: string; excerpt: string; series_title: string | null; series_order: number | null };
+export type AdminNote = AdminNoteRow & { content_md: string; excerpt: string };
+
+/** One series with its sizes, any status (admin_series_summary). */
+export type AdminSeriesSummary = { series_slug: string; series_title: string; note_count: number; published_count: number; last_updated: string };
 
 export type TagCount = { tag: string; note_count: number };
 
@@ -122,7 +129,7 @@ export async function listAllNotes({ status, q, page = 1, pageSize = ADMIN_NOTES
   const from = (page - 1) * pageSize;
   let query = supabase
     .from("notes")
-    .select("id,slug,title,status,tags,updated_at,published_at", { count: "exact" })
+    .select("id,slug,title,status,tags,updated_at,published_at,series_slug,series_title,series_order", { count: "exact" })
     .order("updated_at", { ascending: false })
     .range(from, from + pageSize - 1);
   if (status) query = query.eq("status", status);
@@ -149,7 +156,7 @@ export async function countNotesByStatus(): Promise<Record<NoteStatus | "all", n
 
 export async function getNoteById(id: string): Promise<AdminNote | null> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("notes").select("id,slug,title,status,tags,updated_at,published_at,content_md,excerpt,series_title,series_order").eq("id", id).maybeSingle();
+  const { data, error } = await supabase.from("notes").select("id,slug,title,status,tags,updated_at,published_at,content_md,excerpt,series_slug,series_title,series_order").eq("id", id).maybeSingle();
   if (error) fail("Could not load the note", error.message);
   return data as AdminNote | null;
 }
@@ -196,12 +203,41 @@ export async function listBacklinks(note: { slug: string; title: string }): Prom
 
 /* ───────────── admin only ───────────── */
 
-/** Titles of the series that already exist (for the editor's suggestions). */
-export async function listSeriesTitles(): Promise<string[]> {
+/** Every series, whatever the status of its posts, most recently edited first. One row per series: the database does the counting. */
+export async function listAdminSeries(): Promise<AdminSeriesSummary[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("notes").select("series_title").not("series_title", "is", null).limit(1000);
+  const { data, error } = await supabase.rpc("admin_series_summary");
   if (error) fail("Could not load series", error.message);
-  return [...new Set((data as { series_title: string }[]).map((r) => r.series_title))].sort((a, b) => a.localeCompare(b, "vi"));
+  return (data as (Omit<AdminSeriesSummary, "note_count" | "published_count"> & { note_count: number | string; published_count: number | string })[]).map((s) => ({
+    ...s,
+    note_count: Number(s.note_count),
+    published_count: Number(s.published_count),
+  }));
+}
+
+/** Titles of the series that already exist (for the editor's suggestions): one row per series, not one per post. */
+export async function listSeriesTitles(): Promise<string[]> {
+  return (await listAdminSeries()).map((s) => s.series_title).sort((a, b) => a.localeCompare(b, "vi"));
+}
+
+/**
+ * The posts of one series in the order readers get them (position, then publication date, then slug: the order of get_series),
+ * but with every status, and without their text: only what the ordering page shows. Null when there is no such series.
+ */
+export async function getAdminSeries(slug: string): Promise<{ title: string; posts: SeriesPost[] } | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("notes")
+    .select("id,slug,title,status,updated_at,series_title")
+    .eq("series_slug", slug)
+    .order("series_order", { ascending: true, nullsFirst: false })
+    .order("published_at", { ascending: true, nullsFirst: false })
+    .order("slug", { ascending: true })
+    .limit(MAX_SERIES_POSTS);
+  if (error) fail("Could not load the series", error.message);
+  const rows = data as (SeriesPost & { series_title: string })[];
+  if (rows.length === 0) return null;
+  return { title: rows[0].series_title, posts: rows.map(({ id, slug, title, status, updated_at }) => ({ id, slug, title, status, updated_at })) };
 }
 
 export async function listRevisions(noteId: string): Promise<RevisionRow[]> {

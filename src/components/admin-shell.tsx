@@ -13,6 +13,16 @@ import { cn } from "@/lib/cn";
 
 type Variant = "rail" | "drawer";
 
+/** Numbered list: the series entry. Drawn here, not in the shared icon file, which is kept identical in both repositories. */
+function IconSeries({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
+      <path d="M10 6h10M10 12h10M10 18h10" />
+      <path d="M4 5.5l1.5-1V9M4 14.5c0-1 1.2-1.5 1.8-1 .6.5.2 1.3-.4 1.8L4 16.8h2M4 20h2.2" />
+    </svg>
+  );
+}
+
 function NavItem({
   href, label, active, icon, variant, onNavigate, external, badge,
 }: { href: string; label: string; active: boolean; icon: React.ReactNode; variant: Variant; onNavigate?: () => void; external?: boolean; badge?: number }) {
@@ -66,11 +76,13 @@ function NavList({ variant, onNavigate, dueCount }: { variant: Variant; onNaviga
   const pathname = usePathname();
   const onNew = pathname === "/admin/new";
   const onReview = pathname === "/admin/review" || pathname.startsWith("/admin/review/");
-  const onPosts = pathname === "/admin" || (pathname.startsWith("/admin/") && !onNew && !onReview && !pathname.startsWith("/admin/export"));
+  const onSeries = pathname === "/admin/series" || pathname.startsWith("/admin/series/");
+  const onPosts = pathname === "/admin" || (pathname.startsWith("/admin/") && !onNew && !onReview && !onSeries && !pathname.startsWith("/admin/export"));
   const drawer = variant === "drawer";
   return (
     <nav aria-label="Admin" className={cn("flex flex-col", drawer ? "gap-1" : "items-center gap-2")}>
       <NavItem href="/admin" label="Posts" active={onPosts} icon={<IconNote className="size-5" />} variant={variant} onNavigate={onNavigate} />
+      <NavItem href="/admin/series" label="Series" active={onSeries} icon={<IconSeries className="size-5" />} variant={variant} onNavigate={onNavigate} />
       <NavItem href="/admin/review" label="Review" active={onReview} badge={dueCount} icon={<IconClock className="size-5" />} variant={variant} onNavigate={onNavigate} />
       <NavItem href="/admin/new" label="New post" active={onNew} icon={<IconPlus className="size-5" />} variant={variant} onNavigate={onNavigate} />
       {drawer ? <span className="my-2 h-px bg-white/10" aria-hidden /> : <span className="my-1 h-px w-6 bg-white/10" aria-hidden />}
@@ -117,7 +129,7 @@ function Logo({ className, mark }: { className?: string; mark: string }) {
 function Breadcrumbs() {
   const pathname = usePathname();
   const crumbs: { label: string; href?: string }[] =
-    pathname === "/admin/review" ? [{ label: "Review" }] : pathname.startsWith("/admin/review/") ? [{ label: "Review", href: "/admin/review" }, { label: "Read again" }] : pathname === "/admin" ? [{ label: "Posts" }] : pathname === "/admin/new" ? [{ label: "Posts", href: "/admin" }, { label: "New post" }] : [{ label: "Posts", href: "/admin" }, { label: "Edit post" }];
+    pathname === "/admin/series" ? [{ label: "Series" }] : pathname.startsWith("/admin/series/") ? [{ label: "Series", href: "/admin/series" }, { label: "Order" }] : pathname === "/admin/review" ? [{ label: "Review" }] : pathname.startsWith("/admin/review/") ? [{ label: "Review", href: "/admin/review" }, { label: "Read again" }] : pathname === "/admin" ? [{ label: "Posts" }] : pathname === "/admin/new" ? [{ label: "Posts", href: "/admin" }, { label: "New post" }] : [{ label: "Posts", href: "/admin" }, { label: "Edit post" }];
   return (
     <nav aria-label="Breadcrumb" className="mb-4">
       <ol className="flex items-center gap-1.5 text-meta">

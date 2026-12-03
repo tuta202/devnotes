@@ -1,0 +1,177 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { saveSeriesOrder } from "@/app/admin/series/actions";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { IconChevronDown } from "@/components/ui/icons";
+import { useToast } from "@/components/ui/toast";
+import { cn } from "@/lib/cn";
+import { STATUS_LABEL } from "@/lib/note-schema";
+import { moveItem, readerPositions, sameOrder, type SeriesPost } from "@/lib/series-order";
+import { formatDate } from "@/lib/text";
+
+const TONE = { private: "neutral", unlisted: "warning", published: "success" } as const;
+
+/** Six dots: the handle to grab a post by. Drawn here, not in the shared icon file, which is kept identical in both repositories. */
+function Grip({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden className={className}>
+      {[7, 12, 17].flatMap((y) => [9, 15].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" />))}
+    </svg>
+  );
+}
+
+type Props = { slug: string; posts: SeriesPost[] };
+
+/**
+ * The posts of one series, one row each. A row is moved by dragging it or with its up / down buttons (which also work from the keyboard and on
+ * a phone, where dragging is awkward); nothing is written until "Save order", which sends the whole list in one request.
+ */
+export function SeriesOrderEditor({ slug, posts }: Props) {
+  const { toast } = useToast();
+  const [saved, setSaved] = useState(posts);
+  const [items, setItems] = useState(posts);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, startSaving] = useTransition();
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const focusAfterMove = useRef<string | null>(null);
+
+  const dirty = !sameOrder(items, saved);
+  const positions = useMemo(() => readerPositions(items), [items]);
+
+  // Moving a row re-inserts it in the list, which can drop keyboard focus: put it back on the button that was used.
+  useEffect(() => {
+    const id = focusAfterMove.current;
+    if (id) {
+      focusAfterMove.current = null;
+      buttons.current.get(id)?.focus();
+    }
+  }, [items]);
+
+  // Leaving with unsaved changes asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const move = (from: number, to: number, focusKey?: string) => {
+    if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return;
+    setItems(moveItem(items, from, to));
+    setAnnouncement(`Moved “${items[from].title}” to place ${to + 1} of ${items.length}.`);
+    if (focusKey) focusAfterMove.current = focusKey;
+    setError(null);
+  };
+
+  const endDrag = () => {
+    setDragId(null);
+    setOverId(null);
+  };
+
+  const save = () => {
+    setError(null);
+    startSaving(async () => {
+      const result = await saveSeriesOrder(slug, items.map((p) => p.id));
+      if (result.ok) {
+        setSaved(items);
+        toast("Order saved. Readers see it now.", "success");
+      } else {
+        setError(result.error);
+      }
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
+
+      <ol className="space-y-2" aria-label="Posts of the series, in order">
+        {items.map((post, i) => {
+          const place = positions[i];
+          const dragging = dragId === post.id;
+          const target = overId === post.id && dragId !== null && dragId !== post.id;
+          return (
+            <li
+              key={post.id}
+              draggable={!saving}
+              onDragStart={(e) => {
+                setDragId(post.id);
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", post.id);
+              }}
+              onDragOver={(e) => {
+                if (dragId === null) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (overId !== post.id) setOverId(post.id);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = items.findIndex((p) => p.id === dragId);
+                if (from >= 0 && from !== i) move(from, i);
+                endDrag();
+              }}
+              onDragEnd={endDrag}
+              className={cn(
+                "flex items-center gap-3 rounded-xl border bg-surface p-3 transition-[border-color,box-shadow,opacity] duration-150",
+                dragging && "opacity-40",
+                target ? "border-brand shadow-md" : "border-border",
+              )}
+            >
+              <span className="cursor-grab text-fg-subtle active:cursor-grabbing" aria-hidden title="Drag to move">
+                <Grip />
+              </span>
+              <span className="w-6 shrink-0 text-right text-meta font-semibold tabular-nums text-fg-muted" aria-hidden>{i + 1}</span>
+
+              <div className="min-w-0 flex-1">
+                <Link href={`/admin/${post.id}`} draggable={false} className="line-clamp-2 break-words font-medium text-fg hover:underline sm:line-clamp-1">
+                  {post.title}
+                </Link>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-label text-fg-muted">
+                  <Badge tone={TONE[post.status]}>{STATUS_LABEL[post.status]}</Badge>
+                  {place ? <span>Readers see: post {place.position}/{place.total}</span> : <span>Not in the public list</span>}
+                  <span className="hidden sm:inline">Edited {formatDate(post.updated_at)}</span>
+                </p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  variant="ghost" size="sm" disabled={i === 0 || saving}
+                  ref={(el: HTMLButtonElement | null) => { if (el) buttons.current.set(`${post.id}:up`, el); else buttons.current.delete(`${post.id}:up`); }}
+                  onClick={() => move(i, i - 1, `${post.id}:${i - 1 === 0 ? "down" : "up"}`)}
+                  aria-label={`Move “${post.title}” up`}
+                >
+                  <IconChevronDown className="size-4 rotate-180" />
+                </Button>
+                <Button
+                  variant="ghost" size="sm" disabled={i === items.length - 1 || saving}
+                  ref={(el: HTMLButtonElement | null) => { if (el) buttons.current.set(`${post.id}:down`, el); else buttons.current.delete(`${post.id}:down`); }}
+                  onClick={() => move(i, i + 1, `${post.id}:${i + 1 === items.length - 1 ? "up" : "down"}`)}
+                  aria-label={`Move “${post.title}” down`}
+                >
+                  <IconChevronDown className="size-4" />
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+
+      {error && <p role="alert" className="rounded-lg bg-danger-subtle px-3 py-2 text-meta text-danger-fg">{error}</p>}
+
+      <div className="sticky bottom-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 p-3 shadow-lg backdrop-blur">
+        <p className="text-meta text-fg-muted" aria-live="polite">{dirty ? "You have unsaved changes." : "The order is saved."}</p>
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={() => { setItems(saved); setError(null); }} disabled={!dirty || saving}>Reset</Button>
+          <Button onClick={save} disabled={!dirty || saving}>{saving ? "Saving…" : "Save order"}</Button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -31,7 +31,8 @@ export async function saveNote(input: NoteInput): Promise<SaveResult> {
     if (!seriesSlug) return { ok: false, error: "The series name needs at least one letter or digit." };
     let others = guard.supabase.from("notes").select("series_title,series_order").eq("series_slug", seriesSlug);
     if (id) others = others.neq("id", id);
-    const { data: peers } = await others.order("series_order", { ascending: false, nullsFirst: false });
+    // Only the last post matters (its title and position): the first row of this order, so one row is enough.
+    const { data: peers } = await others.order("series_order", { ascending: false, nullsFirst: false }).limit(1);
     const rows = (peers ?? []) as { series_title: string; series_order: number | null }[];
     seriesCols = {
       series_title: rows[0]?.series_title ?? series,
