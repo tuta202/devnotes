@@ -30,7 +30,7 @@ The look comes from `cloud-cert-prep` (same design tokens, light/dark/system the
   The schedule lives in the admin-only table `note_reviews`, so it is never public and never changes a post's "updated" date.
 - **Daily reminder e-mail** (optional, through Resend): every morning (about 08:00 Vietnam time) one e-mail lists the posts due that day, with links to the
   review page; nothing is sent when nothing is due. Setup is in "Review e-mail setup" below.
-- Tags, full-text search (`/search`), RSS (`/rss.xml`), sitemap, dark mode.
+- Tags, full-text search (`/search`), RSS (`/rss.xml`), sitemap, dark mode. Search works without accents: "lap trinh" finds "lập trình" (each word is indexed as written and without accents; an accented query still matches only the exact accents).
 
 ## Run locally (needs Docker)
 
