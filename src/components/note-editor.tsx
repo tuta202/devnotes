@@ -13,6 +13,7 @@ import { ReviewToggle } from "@/components/review-toggle";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { hasFrontmatter, parseMarkdownFile } from "@/lib/frontmatter";
+import { draftKey, fieldsKey, isWorthKeeping, readDraft, removeDraft, writeDraft, type DraftFields, type NoteDraft } from "@/lib/note-draft";
 import type { Revision, RevisionRow } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
 import { IMAGE_TYPES, MAX_INPUT_BYTES, altFromFileName, formatBytes, imageProblem, isImageType } from "@/lib/images";
@@ -33,6 +34,20 @@ export type EditorInitial = {
 };
 
 const MAX_IMPORT_BYTES = 1024 * 1024;
+/** Typing pauses this long before the unsaved text is copied to the browser's draft storage. */
+const DRAFT_DELAY_MS = 600;
+
+/** The editor's fields as they are when the post is opened. */
+const fieldsOf = (initial?: EditorInitial): DraftFields => ({
+  title: initial?.title ?? "",
+  slug: initial?.slug ?? "",
+  tags: (initial?.tags ?? []).join(", "),
+  excerpt: initial?.excerpt ?? "",
+  status: initial?.status ?? "private",
+  content: initial?.content_md ?? "",
+  series: initial?.series ?? "",
+  order: initial?.series_order == null ? "" : String(initial.series_order),
+});
 
 type ToolId = "wiki" | "h2" | "h3" | "bold" | "italic" | "code" | "block" | "link" | "list" | "quote";
 const TOOLS: { id: ToolId; label: string; title: string; className?: string }[] = [
@@ -91,22 +106,66 @@ export function NoteEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [uploading, setUploading] = useState(0);
 
-  const snapshot = (s: { title: string; slug: string; tags: string; excerpt: string; status: NoteStatus; content: string; series: string; order: string }) =>
-    JSON.stringify([s.title, s.slug, parseTags(s.tags), s.excerpt, s.status, s.content, s.series.trim(), s.order.trim()]);
-  const [saved, setSaved] = useState(() =>
-    snapshot({
-      title: initial?.title ?? "",
-      slug: initial?.slug ?? "",
-      tags: (initial?.tags ?? []).join(", "),
-      excerpt: initial?.excerpt ?? "",
-      status: initial?.status ?? "private",
-      content: initial?.content_md ?? "",
-      series: initial?.series ?? "",
-      order: initial?.series_order == null ? "" : String(initial.series_order),
-    }),
-  );
+  const snapshot = fieldsKey;
+  const [saved, setSaved] = useState(() => snapshot(fieldsOf(initial)));
   const current = { title, slug, tags, excerpt, status, content, series, order: seriesOrder };
   const dirty = snapshot(current) !== saved;
+
+  /* ───────────── draft: unsaved text is kept in this browser and offered back after a crash or a closed tab ───────────── */
+  const storageKey = draftKey(initial?.id);
+  const [draftOffer, setDraftOffer] = useState<NoteDraft | null>(null);
+  // false until the stored draft has been looked at, and while an offer waits for an answer: nothing is written or removed then.
+  const draftReady = useRef(false);
+  const draftChecked = useRef<string | null>(null);
+
+  // Browser storage does not exist on the server, so it is read after the first paint (in a timer: the answer comes from outside React).
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (draftChecked.current === storageKey) return; // once per post: a refresh after saving must not offer our own draft back
+      draftChecked.current = storageKey;
+      const draft = readDraft(storageKey, Date.now());
+      if (draft && isWorthKeeping(draft.fields, fieldsOf(initial))) {
+        setDraftOffer(draft);
+        return;
+      }
+      removeDraft(storageKey);
+      draftReady.current = true;
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [storageKey, initial]);
+
+  useEffect(() => {
+    if (!draftReady.current) return;
+    const timer = window.setTimeout(() => {
+      if (!draftReady.current) return;
+      if (dirty) writeDraft(storageKey, { title, slug, tags, excerpt, status, content, series, order: seriesOrder }, Date.now());
+      else removeDraft(storageKey);
+    }, DRAFT_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [dirty, storageKey, title, slug, tags, excerpt, status, content, series, seriesOrder]);
+
+  function restoreDraft() {
+    if (!draftOffer) return;
+    const f = draftOffer.fields;
+    setTitle(f.title);
+    setSlug(f.slug);
+    setSlugTouched(true);
+    setTags(f.tags);
+    setExcerpt(f.excerpt);
+    setStatus(f.status);
+    setContent(f.content);
+    setSeries(f.series);
+    setSeriesOrder(f.order);
+    draftReady.current = true;
+    setDraftOffer(null);
+    toast("Draft restored. Click Save to keep it.", "info");
+  }
+
+  function discardDraft() {
+    removeDraft(storageKey);
+    draftReady.current = true;
+    setDraftOffer(null);
+  }
 
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -160,6 +219,7 @@ export function NoteEditor({
       }
       setSlug(res.slug);
       setSaved(snapshot({ ...current, slug: res.slug }));
+      removeDraft(storageKey); // what the draft held is now in the database
       toast("Post saved.", "success");
       if (!id) {
         setId(res.id);
@@ -180,6 +240,7 @@ export function NoteEditor({
         return;
       }
       setSaved(snapshot(current)); // no "unsaved changes" warning on the way out
+      removeDraft(storageKey);
       router.replace("/admin");
       router.refresh();
     });
@@ -395,6 +456,20 @@ export function NoteEditor({
         <p role="alert" className="rounded-lg bg-danger-subtle px-3 py-2 text-meta text-danger-fg">
           {error}
         </p>
+      )}
+
+      {draftOffer && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-warning bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
+          <p className="min-w-0 flex-1">
+            Unsaved text from {new Date(draftOffer.savedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} was found in this browser. Restoring only loads it into the editor; nothing is saved until you click Save.
+          </p>
+          <Button type="button" size="sm" variant="secondary" onClick={restoreDraft}>
+            Restore draft
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={discardDraft}>
+            Discard
+          </Button>
+        </div>
       )}
 
       {/* Details */}

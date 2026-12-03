@@ -14,6 +14,7 @@ The look comes from `cloud-cert-prep` (same design tokens, light/dark/system the
   `note-images` (PNG, JPG, WebP, GIF, up to 5 MB; SVG is refused) and the Markdown gets `![alt](url)`.
 - **Export**: "Download .md" in the editor downloads one note with front matter; "Export all (.zip)" on the list downloads every note
   as `.md` files (images stay as links to the bucket). The files can be imported again, or used with Hugo, Astro, Obsidian.
+- **Drafts**: text you have not saved is copied to this browser (local storage) a moment after you stop typing. After a crash, a lost connection or a closed tab, opening the post again offers "Restore draft" or "Discard"; nothing is applied on its own and nothing is saved until you click Save. A draft is removed when the post is saved and dropped after 30 days.
 - **Bulk import** of a folder of `.md` files with the images next to them: `npm run import:notes` (below).
 - **Series**: give notes the same series name (the editor suggests existing ones) and a position; each note shows "post 2/5", the
   whole list and previous/next links, and `/series` lists every series. No position = put it last.
@@ -93,6 +94,22 @@ Vercel Cron calls `/api/cron/review-digest` once a day (`vercel.json`, 01:00 UTC
 The route never uses the service-role key: the due list comes from a database function that answers only to the secret (and returns titles and dates, nothing else).
 Post titles appear in the e-mail, including private ones; the e-mail goes only to `REVIEW_EMAIL_TO`.
 
+## Backup
+
+```bash
+npm run backup                  # backups/devnotes-<date-time>/ (git-ignored)
+npm run backup -- --images      # also download the pictures of the note-images bucket
+npm run backup -- --out <dir>   # write somewhere else
+```
+
+Needs `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` (it reads the project that `NEXT_PUBLIC_SUPABASE_URL` points to). You get every note, **private and unlisted ones included**, as
+`notes-md/<slug>.md` (importable again with `npm run import:notes`), one `<table>.jsonl.gz` per table (notes, history, review schedule, admins), the account in
+`auth-users.jsonl.gz` and a `manifest.json` with the row counts. The script exits with code 1 and names the part that failed if anything could not be read.
+Keep the result private. Not included: the password, the database objects (they are in `supabase/migrations`) and `private_config` (set the review e-mail secret again after a restore).
+`--images` needs Storage: the local stack in "Run locally" starts without it, so use it against the hosted project.
+For a full restore of the database use `pg_dump` (connection string in Supabase → Project Settings → Database) or Supabase's own backups.
+The script never deletes old backups: remove old folders yourself. A weekly cron line is enough: `0 9 * * 1 cd /path/to/devnotes && npm run backup -- --images`.
+
 ## Security model
 
 - Row level security on `notes`: the public (anon) sees `published` notes only; only an admin can read everything or write. Unlisted notes have no select
@@ -111,13 +128,13 @@ Post titles appear in the e-mail, including private ones; the e-mail goes only t
 
 ```
 supabase/migrations   schema, RLS, search/tag/series functions, image bucket, revisions
-scripts               create-admin.mjs, import-notes.mts (folder import)
+scripts               create-admin.mjs, import-notes.mts (folder import), backup.mts (data backup), check-ui-sync.mjs (UI kit shared with cloud-cert-prep)
 src/app/(site)        public pages: home, /page/[n], /p/[slug], /tag/[tag] (+ /page/[n]), /tags, /search
 src/app/admin         list, new, edit (server actions in actions.ts)
 src/components        editor, markdown renderers, UI kit (copied from cloud-cert-prep)
 src/lib               text helpers, front matter parser, [[wiki links]], table of contents, share-card renderer, Supabase clients, queries
 src/assets/fonts      Plus Jakarta Sans (OFL) for the share cards
-tests                 vitest: slugs, tags, front matter, images, wiki links, table of contents
+tests                 vitest: slugs, tags, front matter, images, wiki links, table of contents, editor drafts
 ```
 
-`npm test` · `npm run lint` · `npm run build`
+`npm test` · `npm run lint` · `npm run build` · `npm run check:ui-sync` (the UI kit must match cloud-cert-prep)

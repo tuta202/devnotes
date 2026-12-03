@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "import:notes": "tsx --env-file=.env.local scripts/import-notes.mts"
+    "import:notes": "tsx --env-file=.env.local scripts/import-notes.mts",
+    "check:ui-sync": "node scripts/check-ui-sync.mjs",
+    "backup": "tsx --env-file=.env.local scripts/backup.mts"
   },
   "dependencies": {
     "@shikijs/rehype": "^3.0.0",

@@ -14,8 +14,8 @@ export function Textarea({ className, ...props }: React.ComponentProps<"textarea
 }
 
 /**
- * Marks a field as required: a red asterisk for sighted people (not the only cue: the form says what it means) and the
- * words "(required)" for screen readers. Put it inside the label text.
+ * Marks a field as required: a red asterisk for sighted people (not the only cue: the form says what it means with
+ * `RequiredNote`) and the words "(required)" for screen readers. Put it inside the label text.
  */
 export function RequiredMark() {
   return (
@@ -28,8 +28,20 @@ export function RequiredMark() {
   );
 }
 
+/** The key to the asterisk. Put it at the top of a form that mixes required and optional fields. */
+export function RequiredNote({ className }: { className?: string }) {
+  return (
+    <p className={cn("text-label text-fg-muted", className)}>
+      <span aria-hidden className="text-danger-fg">
+        *
+      </span>{" "}
+      Required
+    </p>
+  );
+}
+
 /** Label + control + hint wrapper. The label wraps the control so it is always associated. */
-export function Field({ label, hint, children, className, group, required }: { label: string; hint?: string; children: React.ReactNode; className?: string; /** the field must be filled in: shows the required mark (the control itself should be `required`) */ required?: boolean; /** controls made of several buttons (select, stepper) take an aria-label instead of a wrapping <label> */ group?: boolean }) {
+export function Field({ label, hint, children, className, group, required }: { label: string; hint?: string; children: React.ReactNode; className?: string; /** the field must be filled in: shows the required mark (the control itself should be `required` too) */ required?: boolean; /** controls made of several buttons (select, stepper) take an aria-label instead of a wrapping <label> */ group?: boolean }) {
   const Tag = group ? "div" : "label";
   return (
     <Tag className={cn("block space-y-1.5", className)}>

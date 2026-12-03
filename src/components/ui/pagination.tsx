@@ -8,14 +8,14 @@ import { pageWindow } from "@/lib/paging";
  * Plain links (no client code), so pages stay server components and the browser's back button walks through them.
  * Renders nothing when there is only one page.
  */
-export function Pagination({ page, pages, total, unit, label, href }: { page: number; pages: number; total: number; /** what is counted, plural: "posts" */ unit: string; label: string; href: (page: number) => string }) {
+export function Pagination({ page, pages, total, unit, label, href }: { page: number; pages: number; total: number; /** what is counted, plural ("posts"); without it the count reads "N in total" */ unit?: string; label: string; href: (page: number) => string }) {
   if (pages <= 1) return null;
   const step = buttonClass({ variant: "secondary", size: "sm" });
   const number = "min-w-8 !px-2 tabular-nums";
   return (
     <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-meta text-fg-muted" aria-live="polite">
-        Page {page} of {pages} <span aria-hidden>·</span> <span className="tabular-nums">{total.toLocaleString("en-US")}</span> {unit}
+        Page {page} of {pages} <span aria-hidden>·</span> <span className="tabular-nums">{total.toLocaleString("en-US")}</span> {unit ?? "in total"}
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
         {page > 1 ? (
