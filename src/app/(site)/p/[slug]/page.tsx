@@ -7,6 +7,7 @@ import { TextSizeControl } from "@/components/text-size-control";
 import { Badge } from "@/components/ui/badge";
 import { IconArrowLeft } from "@/components/ui/icons";
 import { LinkPreviews } from "@/components/link-previews";
+import { FocusButton, PrintButton } from "@/components/article-actions";
 import { FocusMode } from "@/components/focus-mode";
 import { HighlightTools } from "@/components/highlight-tools";
 import { ReadingPrefsMenu } from "@/components/reading-prefs-menu";
@@ -114,6 +115,9 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
             {note.published_at && formatDate(note.updated_at) !== formatDate(note.published_at) && <span>Updated {formatDate(note.updated_at)}</span>}
             <div className="ml-auto flex items-center gap-2 print:hidden">
               <SaveButton slug={note.slug} title={note.title} />
+              <FocusButton />
+              <PrintButton />
+              <span aria-hidden className="mx-1 h-5 w-px bg-border max-sm:hidden" />
               <ReadingPrefsMenu />
               <TextSizeControl />
             </div>

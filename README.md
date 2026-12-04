@@ -22,9 +22,9 @@ performance (what was optimised and how it was measured), operations.
   marked on later visits (the quote is found again by its text and surrounding words; if the author rewrites that passage the mark just disappears); click a mark
   to remove it. The bookmark next to **Aa** adds the post to the reading list. `/saved` shows the reading list with how far you read each post, and every highlight
   with a "Copy as Markdown" button. Marks use the CSS Custom Highlight API (Chrome, Edge, Safari 17.2+, Firefox 140+); older browsers show no marks.
-- **Focus mode**: press `F` (or **Aa → Focus mode**) to hide the site header, contents, series box, related posts and footer and read in a narrow, calm column;
+- **Focus mode**: press `F` (or the corner-arrows button in the toolbar above the post) to hide the site header, contents, series box, related posts and footer and read in a narrow, calm column;
   `Esc` or the "Exit focus" button leaves it. It is not remembered: every post opens normally.
-- **Printing / PDF**: Ctrl/⌘+P (or **Aa → Print / save as PDF**) prints the article alone, black on white, with the address of external links written out, the post's
+- **Printing / PDF**: Ctrl/⌘+P (or the printer button in the toolbar, not shown on phones) prints the article alone, black on white, with the address of external links written out, the post's
   own address at the top, and code blocks wrapped instead of cut off.
 - **Offline reading and install** (`public/sw.js`, `src/app/manifest.ts`): in production the site can be installed on a phone or laptop, and posts you have opened
   stay readable without a connection (the last 60 pages; online you always get the fresh page). Only public pages are saved: admin, login, search and API are never
