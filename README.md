@@ -9,6 +9,8 @@ performance (what was optimised and how it was measured), operations.
 - **Write and edit on the site** (`/admin`): Markdown editor with live preview and a small toolbar.
 - **Notes are Markdown.** The source of truth is the `content_md` column; HTML is never stored. Public pages are rendered on the
   server (Shiki code colours, table of contents, reading time) and cached (ISR); saving a note refreshes them.
+- **Formulas** (KaTeX): `$2^{10}$` inline and `$$\frac{a}{b}$$` as a centred block, also when `$$` is written on one line or inside a
+  list item (pasted answers). A broken formula shows as red source text, it never breaks the page. Write `\$` for a literal dollar sign.
 - **Paste or import a `.md` file**: paste a whole file into an empty note, drop it on the editor, or use "Import .md file".
   Front matter (`title`, `tags`, `description`, `slug`, `draft`/`status`) fills the fields; without it, a first `# Heading` becomes the title.
 - **Pages**: the home page and each tag list 12 posts at a time with Previous / Next (`/page/2`, `/tag/x/page/2`, cached like the rest); the admin list shows 25 per page and keeps the status filter. Search shows the 30 best matches.
@@ -141,7 +143,7 @@ src/components        editor, markdown renderers, UI kit (copied from cloud-cert
 src/lib               text helpers, front matter parser, [[wiki links]], table of contents, share-card renderer, Supabase clients, queries
 src/assets/fonts      Plus Jakarta Sans (OFL) for the share cards
 docs                  system documentation (Vietnamese): architecture, data model, security, performance, operations
-tests                 vitest: slugs, tags, front matter, images, wiki links, table of contents, editor drafts
+tests                 vitest: slugs, tags, front matter, images, wiki links, table of contents, editor drafts, formulas
 ```
 
 `npm test` · `npm run lint` · `npm run build` · `npm run check:ui-sync` (the UI kit must match cloud-cert-prep)

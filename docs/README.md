@@ -37,7 +37,7 @@ khoản (admin)**; quyền đọc/ghi do RLS và các hàm trong database quyế
 
 ## Số liệu nhanh (thời điểm viết)
 
-- 8 migration SQL (`supabase/migrations/`); 94 unit test (Vitest, 12 tệp); lint, `tsc` và `next build` sạch.
+- 8 migration SQL (`supabase/migrations/`); 100 unit test (Vitest, 13 tệp); lint, `tsc` và `next build` sạch.
 - Một tài khoản admin; không có đăng ký công khai.
 
 ## Lưu ý cho người (hoặc AI) sửa code

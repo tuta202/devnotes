@@ -276,6 +276,10 @@
   --tw-prose-td-borders: var(--border-subtle);
 }
 
+/* Formulas ($$…$$): a wide one scrolls inside its own box instead of pushing the page sideways. Colour follows the text. */
+.prose .katex-display { overflow-x: auto; overflow-y: hidden; padding-block: 0.25rem; }
+.prose .katex { color: inherit; }
+
 /* Number inputs: hide the browser spinner (we draw − / + buttons); search: hide the native clear button. */
 .no-spin { appearance: textfield; -moz-appearance: textfield; }
 .no-spin::-webkit-outer-spin-button, .no-spin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
