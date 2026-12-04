@@ -337,3 +337,26 @@ html[data-read-width="narrow"] #note-article { width: 100%; max-width: 44rem; ma
 .prose .code-title + div :where(pre) { border-top-left-radius: 0; border-top-right-radius: 0; }
 .prose .shiki .line-highlight { display: inline-block; width: calc(100% + 2.286em); margin-inline: -1.143em; padding-inline: 1.143em; background: var(--info-subtle); box-shadow: inset 3px 0 0 var(--info); }
 
+/* Highlights the reader made (components/highlight-tools): painted with the CSS Custom Highlight API, the article's HTML is untouched. */
+::highlight(note-highlight) { background-color: color-mix(in srgb, var(--warning) 38%, transparent); }
+
+/* Printing / "save as PDF": the article alone, black on white, with the address of every external link spelled out. */
+@media print {
+  @page { margin: 16mm 14mm; }
+  html, body { background: #fff !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  #note-article { max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; }
+  #note-article, #note-article * { color: #000 !important; background-color: transparent !important; box-shadow: none !important; border-color: #9ca3af !important; }
+  #note-article :where(h1, h2, h3, h4) { break-after: avoid; }
+  .prose :where(pre, figure, table, blockquote, img, svg, .callout, .katex-display) { break-inside: avoid; }
+  .prose :where(pre) { border: 1px solid #9ca3af; white-space: pre-wrap; word-break: break-word; overflow: visible; }
+  .prose .shiki .line-highlight { box-shadow: inset 3px 0 0 #6b7280 !important; }
+  .prose :where(a) { text-decoration: underline; }
+  .prose :where(a[href^="http"])::after { content: " (" attr(href) ")"; font-size: 0.85em; word-break: break-all; }
+  .prose :where(h1, h2, h3, h4) a[href^="#"] { display: none; }
+}
+
+/* Focus mode (components/focus-mode): only the article stays; the column narrows and the card frame fades. Not remembered between pages. */
+html[data-focus] [data-focus-hide] { display: none !important; }
+html[data-focus] #note-layout { display: block; }
+html[data-focus] #note-article { width: 100%; max-width: 44rem; margin-inline: auto; border-color: transparent; background: transparent; }

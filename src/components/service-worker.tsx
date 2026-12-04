@@ -23,7 +23,7 @@ export function ServiceWorker() {
   }, []);
   if (online) return null;
   return (
-    <div role="status" className="fixed inset-x-0 bottom-4 z-50 mx-auto w-fit max-w-[calc(100%-2rem)] rounded-full border border-border bg-surface px-4 py-2 text-meta font-medium text-fg shadow-lg">
+    <div role="status" className="fixed inset-x-0 bottom-4 z-50 print:hidden mx-auto w-fit max-w-[calc(100%-2rem)] rounded-full border border-border bg-surface px-4 py-2 text-meta font-medium text-fg shadow-lg">
       Offline: you are reading what this device saved
     </div>
   );

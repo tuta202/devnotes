@@ -6,7 +6,7 @@ import type { SeriesNote } from "@/lib/notes";
 export function SeriesBox({ seriesSlug, title, notes, currentSlug }: { seriesSlug: string; title: string; notes: SeriesNote[]; currentSlug: string }) {
   const position = notes.findIndex((n) => n.slug === currentSlug) + 1;
   return (
-    <aside className="mt-6 rounded-xl bg-surface-2 p-4" aria-label={`Series ${title}`}>
+    <aside data-focus-hide className="mt-6 rounded-xl bg-surface-2 p-4" aria-label={`Series ${title}`}>
       <p className="text-label font-semibold uppercase tracking-wide text-fg-muted">
         Series{position > 0 && <span className="font-medium normal-case tracking-normal"> · post {position}/{notes.length}</span>}
       </p>
@@ -44,7 +44,7 @@ export function SeriesPager({ notes, currentSlug }: { notes: SeriesNote[]; curre
   if (!prev && !next) return null;
   const cell = "block rounded-xl border border-border p-4 transition-colors hover:border-fg-subtle";
   return (
-    <nav aria-label="Previous and next posts in the series" className="mt-10 grid gap-3 border-t border-border pt-6 sm:grid-cols-2">
+    <nav data-focus-hide aria-label="Previous and next posts in the series" className="mt-10 grid gap-3 border-t border-border pt-6 sm:grid-cols-2 print:hidden">
       {prev ? (
         <Link href={`/p/${prev.slug}`} className={cell}>
           <span className="block text-label text-fg-muted">← Previous</span>

@@ -81,8 +81,8 @@ describe("service worker", () => {
     expect(await res!.text()).toContain("You are offline");
   });
 
-  it("covers the home page, series, tags and paged lists", async () => {
-    for (const path of ["/", "/series", "/series/aws", "/tags", "/tag/aws", "/tag/aws/page/2", "/page/2"]) expect(await fire(w.listeners, nav(path)), path).not.toBeNull();
+  it("covers the home page, series, tags, saved and paged lists", async () => {
+    for (const path of ["/", "/series", "/series/aws", "/tags", "/saved", "/tag/aws", "/tag/aws/page/2", "/page/2"]) expect(await fire(w.listeners, nav(path)), path).not.toBeNull();
   });
 
   it("never touches admin, login, search, the API, Next's data requests, other methods or other sites", async () => {

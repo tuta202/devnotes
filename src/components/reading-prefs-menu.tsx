@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { DEFAULT_READ_PREFS, FONTS, LEADINGS, WIDTHS, isDefaultReadPrefs, type ReadPrefs } from "@/lib/reading-prefs";
+import { toggleFocusMode } from "@/lib/use-focus-mode";
 import { setReadPrefs, updateReadPrefs, useReadPrefs } from "@/lib/use-reading-prefs";
 
 const GROUPS: { key: keyof ReadPrefs; label: string; options: readonly string[]; names: Record<string, string> }[] = [
@@ -65,9 +66,32 @@ export function ReadingPrefsMenu({ className }: { className?: string }) {
               </div>
             </div>
           ))}
-          <button type="button" onClick={() => setReadPrefs(DEFAULT_READ_PREFS)} disabled={isDefaultReadPrefs(prefs)} className="text-meta font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline disabled:pointer-events-none disabled:opacity-40">
-            Reset
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              toggleFocusMode();
+            }}
+            className="flex h-9 w-full items-center justify-between rounded-lg bg-surface-2 px-3 text-meta font-medium text-fg hover:bg-border"
+          >
+            Focus mode <kbd className="font-sans text-label text-fg-subtle">F</kbd>
           </button>
+          <div className="flex items-center justify-between gap-3">
+            <button type="button" onClick={() => setReadPrefs(DEFAULT_READ_PREFS)} disabled={isDefaultReadPrefs(prefs)} className="text-meta font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline disabled:pointer-events-none disabled:opacity-40">
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                // let the panel close before the print dialog freezes the page
+                setTimeout(() => window.print(), 50);
+              }}
+              className="text-meta font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline"
+            >
+              Print / save as PDF
+            </button>
+          </div>
         </div>
       )}
     </div>

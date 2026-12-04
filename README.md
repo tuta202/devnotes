@@ -18,6 +18,14 @@ performance (what was optimised and how it was measured), operations.
 - **Reading**: "Keep reading" under a post (up to 3 posts that share tags, not the ones already linked on the page); hovering a link to another note shows its
   title, summary and tags (mouse only); the **Aa** menu sets font (sans/serif), column width and line spacing, next to the A− / A+ text size, kept on the device;
   `/` or Ctrl/⌘+K jumps to search. The reading position, progress bar and contents list were there before.
+- **Highlights and reading list** (kept in this browser only, not synced): select text in a post and press **Highlight** (or `H`) to mark it in yellow, it stays
+  marked on later visits (the quote is found again by its text and surrounding words; if the author rewrites that passage the mark just disappears); click a mark
+  to remove it. The bookmark next to **Aa** adds the post to the reading list. `/saved` shows the reading list with how far you read each post, and every highlight
+  with a "Copy as Markdown" button. Marks use the CSS Custom Highlight API (Chrome, Edge, Safari 17.2+, Firefox 140+); older browsers show no marks.
+- **Focus mode**: press `F` (or **Aa → Focus mode**) to hide the site header, contents, series box, related posts and footer and read in a narrow, calm column;
+  `Esc` or the "Exit focus" button leaves it. It is not remembered: every post opens normally.
+- **Printing / PDF**: Ctrl/⌘+P (or **Aa → Print / save as PDF**) prints the article alone, black on white, with the address of external links written out, the post's
+  own address at the top, and code blocks wrapped instead of cut off.
 - **Offline reading and install** (`public/sw.js`, `src/app/manifest.ts`): in production the site can be installed on a phone or laptop, and posts you have opened
   stay readable without a connection (the last 60 pages; online you always get the fresh page). Only public pages are saved: admin, login, search and API are never
   touched. To force a refresh of what is cached, change `VERSION` in `public/sw.js`.
@@ -158,7 +166,7 @@ src/components        editor, markdown renderers, UI kit (copied from cloud-cert
 src/lib               text helpers, front matter parser, [[wiki links]], table of contents, share-card renderer, Supabase clients, queries
 src/assets/fonts      Plus Jakarta Sans (OFL) for the share cards
 docs                  system documentation (Vietnamese): architecture, data model, security, performance, operations
-tests                 vitest: slugs, tags, front matter, images, wiki links, table of contents, editor drafts, formulas, callouts and code blocks, reading preferences, related posts, editor keys
+tests                 vitest: slugs, tags, front matter, images, wiki links, table of contents, editor drafts, formulas, callouts and code blocks, reading preferences, related posts, editor keys, highlights, saved list
 ```
 
 `npm test` · `npm run lint` · `npm run build` · `npm run check:ui-sync` (the UI kit must match cloud-cert-prep)

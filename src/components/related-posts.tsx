@@ -6,7 +6,7 @@ import { formatDate } from "@/lib/text";
 export function RelatedPosts({ notes }: { notes: NoteSummary[] }) {
   if (notes.length === 0) return null;
   return (
-    <section aria-labelledby="related" className="mt-10 border-t border-border pt-6">
+    <section data-focus-hide aria-labelledby="related" className="mt-10 border-t border-border pt-6 print:hidden">
       <h2 id="related" className="text-label font-semibold uppercase tracking-wide text-fg-muted">
         Keep reading
       </h2>

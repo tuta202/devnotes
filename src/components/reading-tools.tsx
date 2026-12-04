@@ -2,38 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconArrowLeft, IconClose } from "@/components/ui/icons";
+import { MIN_PROGRESS, readPosition, savePosition } from "@/lib/read-progress";
 
-const KEY = (slug: string) => `devnotes:read:${slug}`;
-const MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 /** Only articles at least this many screens long offer to resume. */
 const LONG_SCREENS = 2.5;
-/** Positions this close to the start or end are not worth remembering. */
-const MIN = 0.05;
-const MAX = 0.95;
-
-function readSaved(slug: string): number | null {
-  try {
-    const raw = localStorage.getItem(KEY(slug));
-    if (!raw) return null;
-    const { r, t } = JSON.parse(raw) as { r?: unknown; t?: unknown };
-    if (typeof r !== "number" || typeof t !== "number" || Date.now() - t > MAX_AGE_MS) {
-      localStorage.removeItem(KEY(slug));
-      return null;
-    }
-    return r > MIN && r < MAX ? r : null;
-  } catch {
-    return null;
-  }
-}
-
-function save(slug: string, r: number) {
-  try {
-    if (r > MIN && r < MAX) localStorage.setItem(KEY(slug), JSON.stringify({ r, t: Date.now() }));
-    else localStorage.removeItem(KEY(slug));
-  } catch {
-    /* storage blocked or full: reading still works, the position is just not kept */
-  }
-}
+const MIN = MIN_PROGRESS;
 
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -66,7 +39,7 @@ export function ReadingTools({ slug, articleId }: { slug: string; articleId: str
       if (bar.current) bar.current.style.transform = `scaleX(${p})`;
       setShowTop(window.scrollY > 900);
       if (pending.current) {
-        const saved = readSaved(slug);
+        const saved = readPosition(slug);
         if (saved === null || p >= saved - MIN) {
           pending.current = false;
           setResume(null);
@@ -74,7 +47,7 @@ export function ReadingTools({ slug, articleId }: { slug: string; articleId: str
         return;
       }
       clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => save(slug, progress()), 500);
+      saveTimer.current = setTimeout(() => savePosition(slug, progress()), 500);
     }
     function onScroll() {
       if (!frame) frame = requestAnimationFrame(update);
@@ -83,7 +56,7 @@ export function ReadingTools({ slug, articleId }: { slug: string; articleId: str
     // Decide about the offer once the page has settled (the browser may restore the scroll position by itself).
     const start = setTimeout(() => {
       const el = document.getElementById(articleId);
-      const saved = readSaved(slug);
+      const saved = readPosition(slug);
       const long = el ? el.offsetHeight > window.innerHeight * LONG_SCREENS : false;
       if (saved !== null && long && !location.hash && progress() < saved - MIN) {
         pending.current = true;
@@ -125,14 +98,14 @@ export function ReadingTools({ slug, articleId }: { slug: string; articleId: str
 
   return (
     <>
-      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[3px] bg-transparent">
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[3px] bg-transparent print:hidden">
         <div ref={bar} className="h-full origin-left bg-brand" style={{ transform: "scaleX(0)" }} />
       </div>
 
       {resume !== null && (
         <div
           role="status"
-          className="fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-surface p-3 pl-4 text-meta shadow-xl animate-slide-up"
+          className="fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-surface p-3 pl-4 text-meta shadow-xl animate-slide-up print:hidden"
         >
           <p className="min-w-0 flex-1 text-fg">
             Pick up where you left off <span className="text-fg-muted">({Math.round(resume * 100)}%)</span>
@@ -160,7 +133,7 @@ export function ReadingTools({ slug, articleId }: { slug: string; articleId: str
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" })}
           aria-label="Back to top"
-          className="fixed bottom-4 right-4 z-40 flex size-11 items-center justify-center rounded-full border border-border bg-surface text-fg-muted shadow-lg hover:text-fg animate-fade-in"
+          className="fixed bottom-4 right-4 z-40 flex size-11 items-center justify-center rounded-full border border-border bg-surface text-fg-muted shadow-lg hover:text-fg animate-fade-in print:hidden"
         >
           <IconArrowLeft className="size-5 rotate-90" />
         </button>

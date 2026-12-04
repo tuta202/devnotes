@@ -18,6 +18,7 @@ export function HeadingAnchor({ id }: { id: string }) {
   return (
     <a
       href={`#${id}`}
+      data-hl-skip
       onClick={copy}
       aria-label={done ? "Link copied" : "Copy link to this section"}
       title={done ? "Link copied" : "Copy link to this section"}

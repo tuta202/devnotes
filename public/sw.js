@@ -2,7 +2,7 @@
  * Service worker: reading offline.
  *
  *   - /_next/static/*  (scripts, styles, fonts: their file names change when the content does)  cache first
- *   - public pages     (home, /p/<note>, series, tags)                                         network first, the copy of the last
+ *   - public pages     (home, /p/<note>, series, tags, saved)                                       network first, the copy of the last
  *                                                                                              visit when the network fails
  *   - everything else  (admin, login, search, API, images of other sites...)                    never touched: the browser does it
  *
@@ -15,7 +15,7 @@ const PAGES = `devnotes-pages-${VERSION}`;
 const MAX_PAGES = 60;
 const NETWORK_WAIT_MS = 4000; // with a saved copy at hand, a slow network is not waited for longer than this
 
-const PUBLIC_PAGES = [/^\/$/, /^\/p\/[^/]+$/, /^\/series(\/[^/]+)?$/, /^\/tags$/, /^\/tag\/[^/]+(\/page\/\d+)?$/, /^\/page\/\d+$/];
+const PUBLIC_PAGES = [/^\/$/, /^\/p\/[^/]+$/, /^\/series(\/[^/]+)?$/, /^\/tags$/, /^\/saved$/, /^\/tag\/[^/]+(\/page\/\d+)?$/, /^\/page\/\d+$/];
 
 const OFFLINE_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;padding:1.5rem;background:#fff;color:#0f172a}

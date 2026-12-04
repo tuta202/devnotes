@@ -7,9 +7,12 @@ import { TextSizeControl } from "@/components/text-size-control";
 import { Badge } from "@/components/ui/badge";
 import { IconArrowLeft } from "@/components/ui/icons";
 import { LinkPreviews } from "@/components/link-previews";
+import { FocusMode } from "@/components/focus-mode";
+import { HighlightTools } from "@/components/highlight-tools";
 import { ReadingPrefsMenu } from "@/components/reading-prefs-menu";
 import { ReadingTools } from "@/components/reading-tools";
 import { RelatedPosts } from "@/components/related-posts";
+import { SaveButton } from "@/components/save-button";
 import { SeriesBox, SeriesPager } from "@/components/series-box";
 import { TocNav } from "@/components/toc-nav";
 import { getNotePreviews, getPublicNote, getSeries, listBacklinks, listNoteIndex, listPublishedSlugs, listRelatedNotes } from "@/lib/notes";
@@ -83,11 +86,13 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
         }
       : null;
   return (
-    <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8 2xl:grid-cols-[minmax(0,56rem)_16rem] 2xl:justify-center">
+    <div id="note-layout" className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8 2xl:grid-cols-[minmax(0,56rem)_16rem] 2xl:justify-center print:block">
+      <FocusMode />
       <ReadingTools slug={note.slug} articleId="note-article" />
       <LinkPreviews articleId="note-article" previews={previews} />
+      <HighlightTools slug={note.slug} title={note.title} articleId="note-article" />
       <article id="note-article" className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-10">
-        <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-meta font-medium text-fg-muted hover:text-fg">
+        <Link href="/" data-focus-hide className="mb-6 inline-flex items-center gap-1.5 print:hidden text-meta font-medium text-fg-muted hover:text-fg">
           <IconArrowLeft className="size-4" /> All posts
         </Link>
 
@@ -99,6 +104,7 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
               ))}
             </div>
           )}
+          <p className="hidden text-meta text-fg-muted print:block">{`${SITE_URL}/p/${note.slug}`}</p>
           <h1 className="text-balance text-3xl font-semibold leading-tight tracking-tight text-fg sm:text-4xl">{note.title}</h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-fg-muted">
             {note.status === "unlisted" && <Badge tone="warning">Anyone with the link</Badge>}
@@ -106,7 +112,8 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
             {note.published_at && <time dateTime={note.published_at}>{formatDate(note.published_at)}</time>}
             <span>{readingMinutes(note.content_md)} min read</span>
             {note.published_at && formatDate(note.updated_at) !== formatDate(note.published_at) && <span>Updated {formatDate(note.updated_at)}</span>}
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-2 print:hidden">
+              <SaveButton slug={note.slug} title={note.title} />
               <ReadingPrefsMenu />
               <TextSizeControl />
             </div>
@@ -116,7 +123,7 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
         {inSeries && note.series_slug && note.series_title && <SeriesBox seriesSlug={note.series_slug} title={note.series_title} notes={series} currentSlug={note.slug} />}
 
         {toc.length >= 3 && (
-          <details className="mt-6 rounded-xl bg-surface-2 p-4 xl:hidden">
+          <details data-focus-hide className="mt-6 rounded-xl bg-surface-2 p-4 xl:hidden print:hidden">
             <summary className="cursor-pointer text-meta font-semibold text-fg">Contents</summary>
             <div className="mt-3">
               <TocNav items={toc} />
@@ -129,7 +136,7 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
         {inSeries && <SeriesPager notes={series} currentSlug={note.slug} />}
 
         {backlinks.length > 0 && (
-          <section aria-labelledby="backlinks" className="mt-10 border-t border-border pt-6">
+          <section data-focus-hide aria-labelledby="backlinks" className="mt-10 border-t border-border pt-6 print:hidden">
             <h2 id="backlinks" className="text-label font-semibold uppercase tracking-wide text-fg-muted">
               Mentioned in
             </h2>
@@ -151,7 +158,7 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
       </article>
 
       {toc.length >= 3 && (
-        <aside className="hidden xl:block">
+        <aside data-focus-hide className="hidden xl:block print:hidden">
           <nav aria-label="Contents" className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-2xl border border-border bg-surface p-5">
             <p className="mb-3 text-label font-semibold uppercase tracking-wide text-fg-muted">Contents</p>
             <TocNav items={toc} follow />
