@@ -11,6 +11,21 @@ performance (what was optimised and how it was measured), operations.
   server (Shiki code colours, table of contents, reading time) and cached (ISR); saving a note refreshes them.
 - **Formulas** (KaTeX): `$2^{10}$` inline and `$$\frac{a}{b}$$` as a centred block, also when `$$` is written on one line or inside a
   list item (pasted answers). A broken formula shows as red source text, it never breaks the page. Write `\$` for a literal dollar sign.
+- **Callouts, code titles, diagrams** in a note: `> [!TIP]`, `> [!NOTE]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]` (optionally `> [!TIP] Own title`) make a coloured box;
+  ```` ```ts title="app/page.tsx" {2,4-6} ```` shows a file name above the code and highlights lines 2 and 4 to 6 (the editor preview shows the title, the
+  line colours only on the site); a ```` ```mermaid ```` block is drawn as a diagram in the reader's browser (the library is downloaded only by pages that have one;
+  the source text shows until it is ready, and a mistake in it shows as an error plus the source).
+- **Reading**: "Keep reading" under a post (up to 3 posts that share tags, not the ones already linked on the page); hovering a link to another note shows its
+  title, summary and tags (mouse only); the **Aa** menu sets font (sans/serif), column width and line spacing, next to the A− / A+ text size, kept on the device;
+  `/` or Ctrl/⌘+K jumps to search. The reading position, progress bar and contents list were there before.
+- **Offline reading and install** (`public/sw.js`, `src/app/manifest.ts`): in production the site can be installed on a phone or laptop, and posts you have opened
+  stay readable without a connection (the last 60 pages; online you always get the fresh page). Only public pages are saved: admin, login, search and API are never
+  touched. To force a refresh of what is cached, change `VERSION` in `public/sw.js`.
+- **Writing aids** in the editor: Enter continues a list, number, checkbox or quote (Enter on an empty item ends it); Tab / Shift+Tab indent list items or selected
+  lines (elsewhere Tab still moves focus); brackets, backticks and quotes close themselves and typing over a selection wraps it (`*`, `_`, `$`, `~` too); typing
+  `[[` lists your published posts to pick from; Ctrl+K makes a link, and pasting an address over selected text turns it into one; buttons for task list, callout,
+  table and diagram; a word count and reading time under the text. Accent composition (Telex, VNI) is never interrupted, and the edits go through the browser's own
+  editing command, so Ctrl+Z undoes them step by step.
 - **Paste or import a `.md` file**: paste a whole file into an empty note, drop it on the editor, or use "Import .md file".
   Front matter (`title`, `tags`, `description`, `slug`, `draft`/`status`) fills the fields; without it, a first `# Heading` becomes the title.
 - **Pages**: the home page and each tag list 12 posts at a time with Previous / Next (`/page/2`, `/tag/x/page/2`, cached like the rest); the admin list shows 25 per page and keeps the status filter. Search shows the 30 best matches.
@@ -143,7 +158,7 @@ src/components        editor, markdown renderers, UI kit (copied from cloud-cert
 src/lib               text helpers, front matter parser, [[wiki links]], table of contents, share-card renderer, Supabase clients, queries
 src/assets/fonts      Plus Jakarta Sans (OFL) for the share cards
 docs                  system documentation (Vietnamese): architecture, data model, security, performance, operations
-tests                 vitest: slugs, tags, front matter, images, wiki links, table of contents, editor drafts, formulas
+tests                 vitest: slugs, tags, front matter, images, wiki links, table of contents, editor drafts, formulas, callouts and code blocks, reading preferences, related posts, editor keys
 ```
 
 `npm test` · `npm run lint` · `npm run build` · `npm run check:ui-sync` (the UI kit must match cloud-cert-prep)

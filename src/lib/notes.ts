@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { NOTE_STATUSES, type NoteStatus } from "@/lib/note-schema";
 import { MAX_SERIES_POSTS, type SeriesPost } from "@/lib/series-order";
 import { linksTo, matchesNote } from "@/lib/wikilinks";
+import { rankRelated } from "@/lib/related";
 
 export type NoteSummary = {
   slug: string;
@@ -199,6 +200,36 @@ export async function listBacklinks(note: { slug: string; title: string }): Prom
   if (textError) fail("Could not load links", textError.message);
   const real = new Set((texts as { slug: string; content_md: string }[]).filter((t) => linksTo(t.content_md, note)).map((t) => t.slug));
   return candidates.filter((n) => real.has(n.slug)).map(({ slug, title, excerpt, tags, published_at }) => ({ slug, title, excerpt, tags, published_at }));
+}
+
+/**
+ * Up to `limit` published notes that share tags with this one, for "Keep reading". One query on the tags column, ranked here;
+ * notes in `exclude` (the ones the page already links to, such as the rest of the series) are left out.
+ */
+export async function listRelatedNotes(note: { slug: string; tags: string[] }, { limit = 3, exclude = [] }: { limit?: number; exclude?: string[] } = {}): Promise<NoteSummary[]> {
+  if (note.tags.length === 0) return [];
+  try {
+    const { data, error } = await createPublicClient().from("notes").select(SUMMARY).eq("status", "published").overlaps("tags", note.tags).order("published_at", { ascending: false }).limit(40);
+    if (error) throw new Error(error.message);
+    return rankRelated(note, data as NoteSummary[], { limit, exclude });
+  } catch (e) {
+    // Only an extra at the end of the page: if it cannot be loaded, the post itself must still show.
+    console.error("Could not load related notes:", e instanceof Error ? e.message : e);
+    return [];
+  }
+}
+
+/** Title, summary and tags of the published notes with these slugs, for the hover preview of links between notes. */
+export async function getNotePreviews(slugs: string[]): Promise<Record<string, Pick<NoteSummary, "title" | "excerpt" | "tags">>> {
+  if (slugs.length === 0) return {};
+  try {
+    const { data, error } = await createPublicClient().from("notes").select("slug,title,excerpt,tags").eq("status", "published").in("slug", slugs);
+    if (error) throw new Error(error.message);
+    return Object.fromEntries((data as Pick<NoteSummary, "slug" | "title" | "excerpt" | "tags">[]).map((n) => [n.slug, { title: n.title, excerpt: n.excerpt, tags: n.tags }]));
+  } catch (e) {
+    console.error("Could not load previews:", e instanceof Error ? e.message : e);
+    return {}; // the links still work, they just show no card on hover
+  }
 }
 
 /* ───────────── admin only ───────────── */

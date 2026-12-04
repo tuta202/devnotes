@@ -12,6 +12,7 @@ import { Field, Input, RequiredMark, Textarea, inputClass } from "@/components/u
 import { ReviewToggle } from "@/components/review-toggle";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
+import { acceptWiki, backspacePair, calloutEdit, continueList, countWords, diagramEdit, filterNotes, indentLines, linkEdit, pasteUrlOverSelection, tableEdit, typeChar, wikiQuery, type Edit, type WikiQuery } from "@/lib/editor-keys";
 import { hasFrontmatter, parseMarkdownFile } from "@/lib/frontmatter";
 import { draftKey, fieldsKey, isWorthKeeping, readDraft, removeDraft, writeDraft, type DraftFields, type NoteDraft } from "@/lib/note-draft";
 import type { Revision, RevisionRow } from "@/lib/notes";
@@ -49,7 +50,7 @@ const fieldsOf = (initial?: EditorInitial): DraftFields => ({
   order: initial?.series_order == null ? "" : String(initial.series_order),
 });
 
-type ToolId = "wiki" | "h2" | "h3" | "bold" | "italic" | "code" | "block" | "link" | "list" | "quote";
+type ToolId = "wiki" | "h2" | "h3" | "bold" | "italic" | "code" | "block" | "link" | "list" | "task" | "quote" | "callout" | "table" | "diagram";
 const TOOLS: { id: ToolId; label: string; title: string; className?: string }[] = [
   { id: "h2", label: "H2", title: "Large heading" },
   { id: "h3", label: "H3", title: "Small heading" },
@@ -57,13 +58,15 @@ const TOOLS: { id: ToolId; label: string; title: string; className?: string }[] 
   { id: "italic", label: "I", title: "Italic (Ctrl+I)", className: "italic" },
   { id: "code", label: "`code`", title: "Inline code", className: "font-mono" },
   { id: "block", label: "{ }", title: "Code block", className: "font-mono" },
-  { id: "link", label: "Link", title: "Insert link" },
+  { id: "link", label: "Link", title: "Insert link (Ctrl+K)" },
   { id: "wiki", label: "[[ ]]", title: "Link to another post on this blog", className: "font-mono" },
   { id: "list", label: "• List", title: "List" },
+  { id: "task", label: "☑ Tasks", title: "Task list" },
   { id: "quote", label: "❝ Quote", title: "Quote" },
+  { id: "callout", label: "Callout", title: "Callout box: Note, Tip, Important, Warning or Caution" },
+  { id: "table", label: "Table", title: "Table" },
+  { id: "diagram", label: "Diagram", title: "Diagram (Mermaid)" },
 ];
-
-type Selection = { value: string; start: number; end: number };
 
 /** Markdown editor: write on the left, live preview on the right (tabs on a phone). The note is saved as plain Markdown. */
 export function NoteEditor({
@@ -171,6 +174,10 @@ export function NoteEditor({
   const fileRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
   const pendingSelection = useRef<[number, number] | null>(null);
+  // "[[" autocomplete: where the typed title starts and what was typed, the highlighted row, and the position the reader dismissed.
+  const [wiki, setWiki] = useState<WikiQuery | null>(null);
+  const [wikiRow, setWikiRow] = useState(0);
+  const wikiDismissed = useRef<number | null>(null);
 
   // Put the cursor back after a toolbar button changed the text.
   useLayoutEffect(() => {
@@ -338,6 +345,13 @@ export function NoteEditor({
       return;
     }
     const text = e.clipboardData.getData("text/plain");
+    const ta = e.currentTarget;
+    const linked = pasteUrlOverSelection(ta.value, ta.selectionStart, ta.selectionEnd, text);
+    if (linked) {
+      e.preventDefault();
+      applyEdit(ta, linked);
+      return;
+    }
     if (!content.trim() && !title.trim() && text && (hasFrontmatter(text) || /^\s*#\s+\S/.test(text))) {
       e.preventDefault();
       applyImport(text);
@@ -345,13 +359,49 @@ export function NoteEditor({
   }
 
   /* ───────────── toolbar ───────────── */
-  function edit(fn: (value: string, start: number, end: number) => Selection) {
-    const ta = taRef.current;
-    if (!ta) return;
-    const r = fn(content, ta.selectionStart, ta.selectionEnd);
+  /**
+   * Puts an edit into the textarea through the browser's own editing command, so Ctrl+Z still undoes it step by step. Only the part that
+   * changed is replaced. If the browser refuses (or the textarea is hidden on a phone's Preview tab) the text is set directly instead.
+   */
+  function applyEdit(ta: HTMLTextAreaElement, r: Edit) {
+    const old = ta.value;
+    const max = Math.min(old.length, r.value.length);
+    let p = 0;
+    while (p < max && old[p] === r.value[p]) p++;
+    let so = old.length;
+    let sn = r.value.length;
+    while (so > p && sn > p && old[so - 1] === r.value[sn - 1]) {
+      so--;
+      sn--;
+    }
+    // Never cut an emoji in half.
+    if (p > 0 && /[\uD800-\uDBFF]/.test(old[p - 1])) p--;
+    if (so < old.length && /[\uDC00-\uDFFF]/.test(old[so])) {
+      so++;
+      sn++;
+    }
+    let done = false;
+    try {
+      ta.focus();
+      ta.setSelectionRange(p, so);
+      const inserted = r.value.slice(p, sn);
+      done = inserted ? document.execCommand("insertText", false, inserted) : document.execCommand("delete");
+    } catch {
+      done = false;
+    }
+    if (done && ta.value === r.value) {
+      ta.setSelectionRange(r.start, r.end);
+      return;
+    }
     pendingSelection.current = [r.start, r.end];
     setContent(r.value);
+  }
+
+  function edit(fn: (value: string, start: number, end: number) => Edit) {
+    const ta = taRef.current;
+    if (!ta) return;
     setTab("write");
+    applyEdit(ta, fn(ta.value, ta.selectionStart, ta.selectionEnd));
   }
   const wrap = (before: string, after: string, placeholder: string) =>
     edit((v, s, e) => {
@@ -371,12 +421,7 @@ export function NoteEditor({
       const block = `${lead}\`\`\`\n${sel}\n\`\`\`\n`;
       return { value: v.slice(0, s) + block + v.slice(e), start: s + lead.length + 4, end: s + lead.length + 4 + sel.length };
     });
-  const link = () =>
-    edit((v, s, e) => {
-      const sel = v.slice(s, e) || "text";
-      const start = s + sel.length + 3; // inside the ( )
-      return { value: v.slice(0, s) + `[${sel}](url)` + v.slice(e), start, end: start + 3 };
-    });
+  const link = () => edit(linkEdit);
 
   function runTool(id: ToolId) {
     switch (id) {
@@ -389,7 +434,68 @@ export function NoteEditor({
       case "link": return link();
       case "wiki": return wrap("[[", "]]", "post title");
       case "list": return prefixLines("- ");
+      case "task": return prefixLines("- [ ] ");
       case "quote": return prefixLines("> ");
+      case "callout": return edit(calloutEdit);
+      case "table": return edit(tableEdit);
+      case "diagram": return edit(diagramEdit);
+    }
+  }
+
+  /* ───────────── typing aids in the textarea ───────────── */
+  const words = countWords(content);
+  const wikiMatches = wiki ? filterNotes(noteIndex, wiki.query) : [];
+  const wikiOpen = wiki !== null && wikiMatches.length > 0;
+
+  /** Opens, updates or closes the "[[" list from where the caret is now. */
+  function syncWiki(ta: HTMLTextAreaElement) {
+    const q = ta.selectionStart === ta.selectionEnd ? wikiQuery(ta.value, ta.selectionStart) : null;
+    if (q && wikiDismissed.current === q.from) return setWiki(null);
+    if (!q) wikiDismissed.current = null;
+    if (wiki?.from === q?.from && wiki?.query === q?.query) return;
+    setWikiRow(0);
+    setWiki(q);
+  }
+
+  function acceptNote(ta: HTMLTextAreaElement, note: { slug: string; title: string }) {
+    if (!wiki) return;
+    applyEdit(ta, acceptWiki(ta.value, ta.selectionStart, wiki.from, note));
+    setWiki(null);
+  }
+
+  function onEditorKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    // While an accent or a Vietnamese tone is being composed (Telex, VNI) the keys are not ours.
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey) return;
+    const ta = e.currentTarget;
+
+    if (wikiOpen) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setWikiRow((r) => (r + (e.key === "ArrowDown" ? 1 : wikiMatches.length - 1)) % wikiMatches.length);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        acceptNote(ta, wikiMatches[Math.min(wikiRow, wikiMatches.length - 1)]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        wikiDismissed.current = wiki?.from ?? null;
+        setWiki(null);
+        return;
+      }
+    }
+
+    const { value, selectionStart: s, selectionEnd: en } = ta;
+    let r: Edit | null = null;
+    if (e.key === "Enter" && !e.shiftKey) r = continueList(value, s, en);
+    else if (e.key === "Tab") r = indentLines(value, s, en, e.shiftKey);
+    else if (e.key === "Backspace") r = backspacePair(value, s, en);
+    else r = typeChar(value, s, en, e.key);
+    if (r) {
+      e.preventDefault();
+      applyEdit(ta, r);
     }
   }
 
@@ -405,6 +511,9 @@ export function NoteEditor({
     } else if (k === "i" && e.target === taRef.current) {
       e.preventDefault();
       wrap("*", "*", "italic");
+    } else if (k === "k" && e.target === taRef.current) {
+      e.preventDefault();
+      link();
     }
   }
 
@@ -596,11 +705,18 @@ export function NoteEditor({
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className={cn(tab === "write" ? "block" : "hidden", "lg:block")}>
+          <div className={cn(tab === "write" ? "block" : "hidden", "relative lg:block")}>
             <textarea
               ref={taRef}
               value={content}
-              onChange={(e) => setContent(e.target.value)}
+              onChange={(e) => {
+                setContent(e.target.value);
+                syncWiki(e.target);
+              }}
+              onKeyDown={onEditorKey}
+              onKeyUp={(e) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key) && syncWiki(e.currentTarget)}
+              onClick={(e) => syncWiki(e.currentTarget)}
+              onBlur={() => setWiki(null)}
               onPaste={onPaste}
               onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
               onDrop={(e) => {
@@ -619,6 +735,28 @@ export function NoteEditor({
               spellCheck={false}
               className={cn(inputClass, "h-[70dvh] min-h-80 resize-none py-3 font-mono text-meta leading-6")}
             />
+            {wikiOpen && (
+              <ul role="listbox" aria-label="Link to a post" className="absolute bottom-10 left-3 z-20 w-72 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-border bg-surface p-1 shadow-lg">
+                {wikiMatches.map((n, i) => (
+                  <li key={n.slug} role="option" aria-selected={i === wikiRow}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()} // keep the caret in the textarea
+                      onClick={() => taRef.current && acceptNote(taRef.current, n)}
+                      className={cn("block w-full truncate rounded-lg px-2.5 py-2 text-left text-meta", i === wikiRow ? "bg-surface-2 font-medium text-fg" : "text-fg-muted hover:bg-surface-2")}
+                    >
+                      {n.title}
+                    </button>
+                  </li>
+                ))}
+                <li aria-hidden className="px-2.5 pb-1 pt-1.5 text-label text-fg-subtle">
+                  ↑ ↓ choose · Enter insert · Esc close
+                </li>
+              </ul>
+            )}
+            <p className="mt-1.5 text-label text-fg-muted" aria-live="off">
+              {words.toLocaleString("en-US")} {words === 1 ? "word" : "words"} · {readingMinutes(content)} min read
+            </p>
           </div>
           <div className={cn(tab === "preview" ? "block" : "hidden", "lg:block")}>
             <div className="h-[70dvh] min-h-80 overflow-y-auto rounded-lg border border-border bg-surface p-5" aria-label="Preview">

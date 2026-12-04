@@ -4,6 +4,8 @@ import rehypeShiki from "@shikijs/rehype";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { rehypeCodeBlocksAfter, rehypeCodeBlocksBefore } from "@/lib/rehype-code-blocks";
+import { remarkCallouts } from "@/lib/remark-callouts";
 import { remarkDisplayMath } from "@/lib/remark-display-math";
 import "katex/dist/katex.min.css";
 import { cn } from "@/lib/cn";
@@ -21,11 +23,13 @@ export function Markdown({ children, className }: { children: string; className?
   return (
     <div className={cn(PROSE, className)}>
       <MarkdownAsync
-        remarkPlugins={[remarkGfm, remarkMath, remarkDisplayMath]}
+        remarkPlugins={[remarkGfm, remarkMath, remarkDisplayMath, remarkCallouts]}
         rehypePlugins={[
           rehypeSlug,
           [rehypeKatex, KATEX],
+          rehypeCodeBlocksBefore,
           [rehypeShiki, { themes: { light: "github-light", dark: "github-dark" }, defaultColor: false, fallbackLanguage: "text" }],
+          rehypeCodeBlocksAfter,
         ]}
         components={markdownComponents}
       >

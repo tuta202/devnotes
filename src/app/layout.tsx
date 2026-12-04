@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Geist_Mono, Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
+import { readPrefsInitScript } from "@/lib/reading-prefs";
 import { textScaleInitScript } from "@/lib/text-size";
 import { themeInitScript } from "@/lib/theme-init";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -20,19 +21,28 @@ const geistMono = Geist_Mono({
   preload: false,
 });
 
+// The serif option of the reading preferences ("Aa" menu): not preloaded, the browser fetches it only for readers who pick it.
+const sourceSerif = Source_Serif_4({
+  variable: "--font-serif",
+  subsets: ["latin", "vietnamese"],
+  display: "swap",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
   description: SITE_DESCRIPTION,
   openGraph: { siteName: SITE_NAME, type: "website", locale: "en_US" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // suppressHydrationWarning: the script below may set data-theme and --read-scale on <html> before React starts.
-    <html lang="en" className={`${jakarta.variable} ${geistMono.variable} h-full antialiased`} suppressHydrationWarning>
+    // suppressHydrationWarning: the script below may set data-theme, --read-scale and data-read-* on <html> before React starts.
+    <html lang="en" className={`${jakarta.variable} ${geistMono.variable} ${sourceSerif.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript + textScaleInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript + textScaleInitScript + readPrefsInitScript }} />
       </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>

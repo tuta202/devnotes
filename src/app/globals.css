@@ -315,3 +315,25 @@ input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webki
 .prose :where(blockquote) { font-style: normal; font-weight: 450; }
 .prose :where(blockquote p:first-of-type)::before, .prose :where(blockquote p:last-of-type)::after { content: none; }
 .prose :where(table) { font-size: 0.9375rem; }
+/* Reading preferences (the "Aa" menu): data-read-* on <html>, set before the first paint by lib/reading-prefs. Headings stay sans. */
+html[data-read-font="serif"] .prose.read-scale :where(p, li, blockquote, td, th) { font-family: var(--font-serif), Georgia, "Times New Roman", serif; }
+html[data-read-leading="relaxed"] .prose.read-scale :where(p, li) { line-height: 1.95; }
+html[data-read-width="narrow"] #note-article { width: 100%; max-width: 44rem; margin-inline: auto; }
+
+/* Callouts ("> [!TIP]", see lib/remark-callouts): a coloured box per kind, colours come from the status tokens so dark mode follows. */
+.prose .callout { --c: var(--info); --c-bg: var(--info-subtle); --c-fg: var(--info-fg); margin: 1.5em 0; padding: 0.75rem 1rem; border-left: 4px solid var(--c); border-radius: 0.75rem; background: var(--c-bg); }
+.prose .callout-tip { --c: var(--success); --c-bg: var(--success-subtle); --c-fg: var(--success-fg); }
+.prose .callout-important { --c: var(--brand); --c-bg: var(--brand-subtle); --c-fg: var(--brand-fg); }
+.prose .callout-warning { --c: var(--warning); --c-bg: var(--warning-subtle); --c-fg: var(--warning-fg); }
+.prose .callout-caution { --c: var(--danger); --c-bg: var(--danger-subtle); --c-fg: var(--danger-fg); }
+.prose .callout > :first-child { margin-top: 0; }
+.prose .callout > :last-child { margin-bottom: 0; }
+.prose .callout .callout-title { margin: 0 0 0.25rem; font-size: 0.875em; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c-fg); }
+
+/* Code block with a title ("```ts title=app.ts") and highlighted lines ("{2,4-6}"). */
+.prose .code-figure { margin: 1.7em 0; }
+.prose .code-figure :where(pre) { margin: 0; }
+.prose .code-title { padding: 0.5rem 1.143em; border: 1px solid var(--border); border-bottom: 0; border-radius: 0.75rem 0.75rem 0 0; background: var(--surface); color: var(--fg-muted); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 0.8125em; }
+.prose .code-title + div :where(pre) { border-top-left-radius: 0; border-top-right-radius: 0; }
+.prose .shiki .line-highlight { display: inline-block; width: calc(100% + 2.286em); margin-inline: -1.143em; padding-inline: 1.143em; background: var(--info-subtle); box-shadow: inset 3px 0 0 var(--info); }
+

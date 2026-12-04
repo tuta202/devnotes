@@ -1,6 +1,7 @@
 import type { Components } from "react-markdown";
 import { CopyButton } from "@/components/copy-button";
 import { HeadingAnchor } from "@/components/heading-anchor";
+import { MermaidDiagram } from "@/components/mermaid-diagram";
 import { ZoomImage } from "@/components/zoom-image";
 
 type HastNode = { type: string; value?: string; children?: HastNode[] };
@@ -40,6 +41,19 @@ export const markdownComponents: Components = {
       <CopyButton text={node ? textOf(node as unknown as HastNode).replace(/\n$/, "") : ""} />
     </div>
   ),
+  // Made by rehype-code-blocks: a ```mermaid block (drawn as a diagram) or a code block with a title and/or highlighted lines.
+  figure: ({ node: _node, children, ...props }) => {
+    void _node;
+    const attrs = props as Record<string, unknown>;
+    if (typeof attrs["data-mermaid"] === "string") return <MermaidDiagram source={attrs["data-mermaid"]} />;
+    const title = attrs["data-code-title"];
+    return (
+      <div className="code-figure">
+        {typeof title === "string" && <div className="code-title">{title}</div>}
+        {children}
+      </div>
+    );
+  },
   table: ({ node: _node, children, ...props }) => {
     void _node;
     return (

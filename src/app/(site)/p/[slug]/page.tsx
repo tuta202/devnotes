@@ -6,10 +6,14 @@ import { TagChip } from "@/components/tag-chip";
 import { TextSizeControl } from "@/components/text-size-control";
 import { Badge } from "@/components/ui/badge";
 import { IconArrowLeft } from "@/components/ui/icons";
+import { LinkPreviews } from "@/components/link-previews";
+import { ReadingPrefsMenu } from "@/components/reading-prefs-menu";
 import { ReadingTools } from "@/components/reading-tools";
+import { RelatedPosts } from "@/components/related-posts";
 import { SeriesBox, SeriesPager } from "@/components/series-box";
 import { TocNav } from "@/components/toc-nav";
-import { getPublicNote, getSeries, listBacklinks, listNoteIndex, listPublishedSlugs } from "@/lib/notes";
+import { getNotePreviews, getPublicNote, getSeries, listBacklinks, listNoteIndex, listPublishedSlugs, listRelatedNotes } from "@/lib/notes";
+import { internalNoteSlugs } from "@/lib/related";
 import { formatDate, readingMinutes } from "@/lib/text";
 import { SITE_AUTHOR, SITE_NAME, SITE_URL } from "@/lib/site";
 import { extractToc } from "@/lib/toc";
@@ -56,6 +60,11 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
   const md = resolveWikilinks(note.content_md, index);
   const toc = extractToc(md);
   const inSeries = series.some((n) => n.slug === note.slug);
+  // "Keep reading" skips what the page already points at (the rest of the series, the notes that mention this one).
+  const [related, previews] = await Promise.all([
+    note.status === "published" ? listRelatedNotes(note, { exclude: [...series.map((n) => n.slug), ...backlinks.map((b) => b.slug)] }) : Promise.resolve([]),
+    getNotePreviews(internalNoteSlugs(md).filter((s) => s !== note.slug)),
+  ]);
 
   const jsonLd =
     note.status === "published"
@@ -76,6 +85,7 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
   return (
     <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8 2xl:grid-cols-[minmax(0,56rem)_16rem] 2xl:justify-center">
       <ReadingTools slug={note.slug} articleId="note-article" />
+      <LinkPreviews articleId="note-article" previews={previews} />
       <article id="note-article" className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-10">
         <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-meta font-medium text-fg-muted hover:text-fg">
           <IconArrowLeft className="size-4" /> All posts
@@ -96,7 +106,10 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
             {note.published_at && <time dateTime={note.published_at}>{formatDate(note.published_at)}</time>}
             <span>{readingMinutes(note.content_md)} min read</span>
             {note.published_at && formatDate(note.updated_at) !== formatDate(note.published_at) && <span>Updated {formatDate(note.updated_at)}</span>}
-            <TextSizeControl className="ml-auto" />
+            <div className="ml-auto flex items-center gap-2">
+              <ReadingPrefsMenu />
+              <TextSizeControl />
+            </div>
           </div>
         </header>
 
@@ -131,6 +144,8 @@ export default async function NotePage({ params }: PageProps<"/p/[slug]">) {
             </ul>
           </section>
         )}
+
+        <RelatedPosts notes={related} />
 
         {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />}
       </article>
