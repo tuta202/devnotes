@@ -43,22 +43,6 @@ khoản (admin)**; quyền đọc/ghi do RLS và các hàm trong database quyế
 | 9 | **Tính năng AI có người duyệt, không tự lưu:** *Restructure* biến chữ dán thô thành bài chuẩn (chỉ sắp xếp, không thêm/sửa sự thật, có kiểm tra mất code/link/ảnh và lịch sử để hoàn tác), *Suggest details* đề xuất tiêu đề/tóm tắt/tag/series, *Quiz me* hỏi lại chính ghi chú: bộ câu hỏi viết **một lần** rồi dùng lại (bắt đầu quiz không tốn token), có chế độ tự chấm miễn phí. Chỉ chạy khi bấm nút. | [ai/README.md](ai/README.md) |
 | 10 | **Sao lưu đầy đủ một lệnh:** `npm run backup` xuất mọi bài (kể cả private/unlisted) ra `.md`, mọi bảng ra `.jsonl.gz`, tài khoản và manifest; lệnh lỗi thì thoát mã 1 và nêu phần nào hỏng. | [operations.md](operations.md) |
 
-## Mục lục
-
-| Tệp | Nội dung |
-|---|---|
-| [getting-started.md](getting-started.md) | Cài đặt, chạy ở máy cá nhân, biến môi trường |
-| [features.md](features.md) | Danh sách đầy đủ tính năng, gom theo việc người dùng làm |
-| [architecture.md](architecture.md) | Kiến trúc, chiến lược render/cache, các trang, cấu trúc thư mục, trình soạn thảo |
-| [data-model.md](data-model.md) | Bảng, trigger, hàm RPC, tìm kiếm không dấu, series, lịch sử, nhắc ôn, lịch sử migration |
-| [security.md](security.md) | Mô hình mối đe doạ, RLS, ranh giới admin, các quyết định bảo mật và cách kiểm chứng |
-| [performance.md](performance.md) | Những gì đã tối ưu (kèm số đo khi có), cách đo lại, việc còn mở |
-| [ai/README.md](ai/README.md) | Tổng quan ba tính năng AI: nguyên tắc, kỹ thuật dùng chung, cấu hình, bảo mật, bảng lỗi |
-| [ai/restructure-and-suggest.md](ai/restructure-and-suggest.md) | Restructure with AI và Suggest details: nghiệp vụ và kỹ thuật |
-| [ai/quiz.md](ai/quiz.md) | Quiz me: nghiệp vụ kèm ví dụ, rồi kỹ thuật (chia nhóm, đoạn nguồn, chọn câu, chấm, cảnh báo khi bài đổi) |
-| [operations.md](operations.md) | Deploy đúng thứ tự, email nhắc ôn, tính năng AI trên production, nhập hàng loạt, sao lưu, việc tiếp theo |
-| [development.md](development.md) | Kiểm thử, bộ UI dùng chung, bẫy khi sửa code, quy ước migration |
-
 ## Số liệu nhanh (thời điểm viết)
 
 - Một tài khoản admin; không có đăng ký công khai.
