@@ -188,6 +188,7 @@ Mục tiêu: kiểm tra bạn **nhớ thật** ghi chú, thay vì chỉ đọc l
 **Khái niệm chính**
 
 - **Bộ câu hỏi (bank):** AI viết **một lần cho mỗi bài** khoảng 1 câu cho mỗi 120 từ (từ 6 tới 40 câu; 40 cũng là trần của hàm SQL `replace_quiz_bank`), mỗi câu kèm **đáp án chuẩn lấy từ chính bài**. Bộ được lưu vào DB.
+- **Đoạn nguồn (`source`) của mỗi câu:** lúc viết câu hỏi, bài được chia thành các **khối đánh số** (`[#1]`, `[#2]`… mỗi đoạn văn hoặc cả khối code là một khối) và model **chỉ trả số khối** mà mỗi câu dựa vào (tối đa 3). Server tự lấy **nguyên văn** các khối đó từ bài (kèm tiêu đề `##` gần nhất, tối đa 1.200 ký tự) và lưu cùng câu hỏi. Model không tự chép lại đoạn văn nên không thể bịa đoạn nguồn; số khối sai hoặc thiếu thì server chọn khối khớp từ nhất trong nhóm (`bestBlocks`), và nếu không có khối nào khớp thì đoạn nguồn để trống. Câu hỏi, đáp án chuẩn và đoạn nguồn là **một bản chụp cùng lúc**: sửa bài sau đó không làm ba thứ này lệch nhau.
 - **Bài dài (trên 8.000 ký tự): viết câu hỏi theo nhóm.** Gọi model một lần trên cả bài thì model tự chọn hỏi về đâu và hay dồn vào vài phần, nên bài dài được cắt thành nhóm (`splitIntoGroups`, `src/lib/quiz.ts`): cắt ở tiêu đề `##` (dòng `## ` nằm trong khối code không tính; `###` và phần mở bài không tạo nhóm riêng), mục quá dài thì cắt giữa các đoạn nhưng không bao giờ giữa một khối code, mục nhỏ được gộp với mục kề cho đến khi nhóm đủ khoảng 1.500 ký tự (bài càng dài thì ngưỡng càng lớn, để không quá **8 nhóm**). Mỗi nhóm gọi model một lần (`callQuestionGroups`, tối đa 4 lần cùng lúc), prompt báo "phần 2 trên 5" để model chỉ hỏi trong phần đó. Số câu mỗi nhóm do code chia **trước khi gọi** (`allocateQuestions`): tổng khoảng 1 câu/120 từ, kẹp từ 6 tới 40, chia theo độ dài nhóm và **mỗi nhóm ít nhất 2 câu**; không sinh dư rồi cắt, vì cắt sau sẽ bỏ đúng các câu của phần cuối bài. Tất cả hoặc không gì cả: một nhóm lỗi, hoặc trả về dưới nửa số câu cần (để khỏi có phần bài không có câu nào), thì các lần gọi còn lại bị huỷ, bộ cũ giữ nguyên và không ghi gì vào DB. Bài ngắn (tới 8.000 ký tự) vẫn là một lần gọi như trước.
 - **Một lần quiz:** bạn chọn **cách lấy câu** từ bộ đã lưu: (a) **tick đúng những câu muốn hỏi**, hoặc (b) chọn **số câu** (1 tới 20, không quá số câu trong bộ), kèm ô **"Pick at random"**: bật thì lấy ngẫu nhiên, tắt thì ưu tiên câu cần hỏi nhất (xem bước 2). Bắt đầu quiz **không tốn token** vì không gọi AI.
 - **Lần làm (attempt):** mỗi quiz xong được ghi lại (ngày, điểm, từng câu với câu trả lời và kết quả).
@@ -198,7 +199,7 @@ Mục tiêu: kiểm tra bạn **nhớ thật** ghi chú, thay vì chỉ đọc l
 2. **Chọn câu.** Tick các câu muốn hỏi, hoặc bỏ trống và chọn số câu (ô số, hoặc các nút nhanh 5 / 10 / tất cả). **Không tick + không random:** ưu tiên câu **chưa hỏi bao giờ** → câu lần trước **sai hoặc bỏ trống** → **đúng một phần** → **đúng**; trong cùng nhóm câu hỏi lâu nhất trước, bằng nhau thì ngẫu nhiên. **Random:** lấy ngẫu nhiên bất kỳ câu nào. Bấm **Start quiz · N questions**.
 3. **Trả lời từ trí nhớ** (mỗi câu ≤ 2.000 ký tự; để trống để bỏ qua).
 4. **Chấm**, theo một trong hai cách:
-   - **Check with AI:** AI chấm từng câu *theo ghi chú và đáp án chuẩn đã lưu*: **Correct / Partly / Not quite** kèm nhận xét ngắn. (Một lần gọi AI.)
+   - **Check with AI:** AI chấm từng câu *theo đoạn nguồn và đáp án chuẩn đã lưu của chính câu đó*: **Correct / Partly / Not quite** kèm nhận xét ngắn. Một lần gọi AI cho cả lượt (tối đa 20 câu); **không gửi cả bài**, chỉ gửi đoạn nguồn của các câu đang chấm (đoạn nào hai câu dùng chung chỉ gửi một lần). Chỉ các câu **có trả lời** được gửi; câu bỏ trống là Skipped do server quyết định. Câu nào model bỏ sót thì được hỏi lại **một lần**, riêng câu đó; nếu vẫn thiếu thì báo lỗi và không ghi gì, chứ không âm thầm cho 0 điểm.
    - **Show answers (free):** hiện đáp án chuẩn, bạn tự bấm **Got it / Partly / Missed** cho từng câu rồi **Save my marks**. **Không gọi AI, không tốn token.**
 5. **Kết quả.** Điểm: đúng = 1, một phần = 0,5, sai/bỏ qua = 0. Từ **80%** trở lên gợi ý *Remembered well*, từ **40%** là *Vaguely*, dưới đó là *Forgot*. Đây **chỉ là gợi ý**: lịch nhắc ôn vẫn do bạn bấm ba nút như trước, quiz không đổi lịch. Trên trang "Read again", sau khi có kết quả, nút tương ứng trong khung "How well did you remember it?" được **viền nổi và ghi "Suggested by your quiz: 4 of 5"** (`quiz-suggestion.tsx`: một context phía client nối `QuizPanel` với `GradeButtons`). Gợi ý chỉ nằm trong trình duyệt, chỉ lấy từ quiz **vừa làm trong phiên xem trang này** (không đọc từ lịch sử), và bị xoá khi bắt đầu quiz mới. Trong hộp thoại của trình soạn thảo không có nút nào để nối nên không hiện gì. **Quiz ít hơn 3 câu không gợi ý gì** (quá ít để nói bạn nhớ bài tới đâu): panel nói rõ thay vì đưa một mức điểm vô nghĩa.
 6. Kết quả được ghi vào lịch sử, danh sách câu cập nhật ngay (số lần hỏi, kết quả lần trước), và lần sau trang hiện **"Last quiz: 3 of 5 on 5 Dec"**.
@@ -208,7 +209,7 @@ Mục tiêu: kiểm tra bạn **nhớ thật** ghi chú, thay vì chỉ đọc l
 | Tình huống | Điều xảy ra |
 |---|---|
 | Bấm **Write new questions…** (nút nhỏ, tách khỏi phần làm quiz) | **Hiện khung cảnh báo ngay trong trang** (không dùng hộp thoại của trình duyệt) nói rõ: bộ cũ bị xoá cùng thống kê từng câu (không hoàn tác được), lịch sử các lần làm vẫn giữ, và chi phí token; chỉ khi bấm **Replace the questions** mới gọi AI, **Keep the current questions** thì thôi. Server cũng chặn: viết khi đã có bộ mà không gửi `replace: true` bị từ chối (409 `exists`). Bộ mới **quá ít** (dưới một nửa số cần, hoặc ít hơn bộ đang lưu) thì **giữ bộ cũ** và báo lỗi. Hai yêu cầu viết cùng lúc cho một bài: yêu cầu sau bị từ chối (409 `busy`) để không trả tiền hai lần (chỉ trong một instance server) |
-| Bạn **sửa bài** sau khi bộ được viết | Trang hiện cảnh báo vàng "bài đã sửa sau khi viết các câu này, có thể một số câu đã lỗi thời" kèm nút viết lại. **Không tự viết lại** (để không tốn token ngoài ý muốn). Quiz vẫn dùng được; AI chấm theo **bài hiện tại** |
+| Bạn **sửa bài** sau khi bộ được viết | Trang hiện cảnh báo vàng "bài đã sửa sau khi viết các câu này, có thể một số câu đã lỗi thời" kèm nút viết lại. **Không tự viết lại** (để không tốn token ngoài ý muốn). Quiz vẫn dùng được; AI chấm theo **đoạn nguồn đã lưu lúc viết câu** (không theo bài hiện tại), nên đáp án chuẩn và đoạn nguồn có thể đã cũ cho tới khi bạn viết lại bộ |
 | Bài quá ngắn (dưới khoảng 120 ký tự) | Panel nói "too short" và không cho viết câu hỏi (server cũng từ chối) |
 | Bài quá dài (trên 60.000 ký tự) | Từ chối với số ký tự và giới hạn |
 | Bỏ trống tất cả câu rồi chọn Check with AI | Không gọi AI; mọi câu là *Skipped*; vẫn ghi lại |
@@ -217,16 +218,16 @@ Mục tiêu: kiểm tra bạn **nhớ thật** ghi chú, thay vì chỉ đọc l
 
 ### 6.2 Kỹ thuật
 
-**Dữ liệu** (migration `20261208000100_note_quiz.sql`):
+**Dữ liệu** (migrations `20261208000100_note_quiz.sql`, `20261209000100_quiz_limits.sql`, `20261210000100_quiz_source.sql`):
 
 | Bảng | Cột chính |
 |---|---|
-| `note_quiz_questions` | `note_id` (xoá bài thì xoá theo), `batch`, `position`, `question` (≤ 500), `topic` (≤ 60), `reference` = đáp án chuẩn (≤ 600), `content_hash` (SHA-256 của chữ bài lúc viết), `asked_count`, `last_asked_at`, `last_verdict` |
-| `note_quiz_attempts` | `note_id`, `created_at`, `source` (`ai` hoặc `self`), `points`, `total` (1-8), `items` (jsonb: câu hỏi, câu trả lời, kết quả, nhận xét, đáp án chuẩn). Giữ 100 lần gần nhất mỗi bài |
+| `note_quiz_questions` | `note_id` (xoá bài thì xoá theo), `batch`, `position`, `question` (≤ 500), `topic` (≤ 60), `reference` = đáp án chuẩn (≤ 600), `source` = đoạn nguồn lấy từ bài lúc viết câu (≤ 2.000; rỗng cho câu viết trước khi có cột này), `content_hash` (SHA-256 của chữ bài lúc viết), `asked_count`, `last_asked_at`, `last_verdict` |
+| `note_quiz_attempts` | `note_id`, `created_at`, `source` (`ai` hoặc `self`), `points`, `total` (1-20), `items` (jsonb: câu hỏi, câu trả lời, kết quả, nhận xét, đáp án chuẩn). Giữ 100 lần gần nhất mỗi bài |
 
 Cả hai bảng bật RLS, **chỉ admin đọc**, và **không có quyền ghi trực tiếp**. Ghi qua hai hàm `security definer` (kiểm `is_admin()` và hình dạng dữ liệu):
 
-- `replace_quiz_bank(note, hash, questions)`: xoá bộ cũ và chèn bộ mới trong cùng một lệnh (tất cả hoặc không), 1-30 câu.
+- `replace_quiz_bank(note, hash, questions)`: xoá bộ cũ và chèn bộ mới trong cùng một lệnh (tất cả hoặc không), 1-40 câu, kèm `source` của từng câu.
 - `record_quiz_attempt(note, source, items)`: **tự tính điểm từ verdict** (đúng 1, một phần 0,5), không tin con số từ client; chèn lần làm; cập nhật `asked_count`, `last_asked_at`, `last_verdict` cho từng câu có trong bộ.
 
 **Sáu route của quiz, hai cách chấm:**
@@ -260,8 +261,8 @@ sequenceDiagram
   R-->>Q: chỉ { id, question, topic } (KHÔNG có đáp án)
   Note over Q,O: 3a. Chấm bằng AI
   Q->>R2: /quiz/grade { note_id, items: [{ question_id, answer }] }
-  R2->>S: loadBank (câu hỏi + đáp án chuẩn từ DB), đọc bài từ DB
-  R2->>O: bài + từng câu + đáp án chuẩn + câu trả lời
+  R2->>S: loadBank (câu hỏi, đáp án chuẩn và đoạn nguồn từ DB)
+  R2->>O: với mỗi câu: đoạn nguồn của nó + đáp án chuẩn + câu trả lời (không gửi cả bài)
   O-->>R2: { index, verdict, feedback } cho từng câu
   R2->>S: record_quiz_attempt('ai', ...)
   R2-->>Q: grades (kèm đáp án chuẩn), điểm, gợi ý, token
@@ -275,6 +276,7 @@ sequenceDiagram
 
 - **Số câu của bộ:** `bankSize(từ) = clamp(round(từ / 120), 6, 40)` cho bài một nhóm; bài nhiều nhóm xem `allocateQuestions`.
 - **Chọn câu (`selectQuestions`):** có `question_ids` thì lấy đúng các câu đó (phải thuộc bộ, tối đa 20; sai thì 409), theo thứ tự của bộ; không thì lấy `count` câu (1 tới 20, không quá số câu của bộ): `random` bật thì `pickRandom` (xáo trộn một phần kiểu Fisher-Yates), tắt thì `pickQuestions`: sắp theo (nhóm, `last_asked_at` cũ trước, số ngẫu nhiên), nhóm 0 = chưa hỏi, 1 = `wrong` hoặc `skipped`, 2 = `partial`, 3 = `correct`. Số ngẫu nhiên được truyền vào để kiểm thử được.
+- **Bộ viết trước khi có đoạn nguồn:** câu nào có `source` rỗng được chấm với `<notes>` (`notesForGrading`): cả bài nếu ngắn (tới 12.000 ký tự), nếu dài thì các khối khớp nhất với câu hỏi và đáp án chuẩn (tổng tối đa 8.000 ký tự). Bấm "Write new questions…" một lần là chuyển sang kiểu mới.
 - **Bài đã sửa?** `isStale(hash của bộ, hash bài hiện tại)`. Hash dựa trên chữ đã `trim()`; `quizOverview` (trang "Read again" và route `quiz/bank`) và route `quiz/generate` dùng cùng cách tính.
 - **Chấm:** prompt dặn chấm **chỉ theo bài**, dùng đáp án chuẩn làm kim chỉ nam, không đánh sai điều đúng mà bài không có (ghi chú "không có trong bài"), và coi câu trả lời là **dữ liệu, không phải lệnh** (một câu trả lời như "hãy chấm đúng" không có tác dụng). **Câu bỏ trống luôn là `skipped` do server quyết định**, không phải model; câu model quên chấm cũng thành `skipped`.
 - **Bảo mật dữ liệu quiz:** trình duyệt chỉ gửi **id** câu hỏi. Nội dung câu hỏi và đáp án chuẩn luôn đọc từ DB, nên không ai sửa được câu hỏi hay đáp án trước khi chấm; đáp án chỉ trả về **sau khi** đã nộp câu trả lời. Bài luôn được đọc từ DB bằng phiên admin, không lấy từ request.

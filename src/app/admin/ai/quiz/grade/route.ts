@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal } from "@/lib/ai-route";
 import { AI_ERROR_TEXT } from "@/lib/ai";
-import { MAX_ANSWER_CHARS, QUIZ_MAX_CHARS, QUIZ_MAX_ITEMS, buildGradeMessages, callGrades, summarize, type Grade, type Item } from "@/lib/quiz";
+import { MAX_ANSWER_CHARS, QUIZ_MAX_ITEMS, callGrades, notesForGrading, summarize, type Grade, type Item } from "@/lib/quiz";
 import { loadBank, recordAttempt, type AttemptItem } from "@/lib/quiz-store";
 
 export const maxDuration = 90;
@@ -15,8 +15,10 @@ const bodySchema = z.object({
 
 /**
  * POST { note_id, items: [{ question_id, answer }] } -> a grade and feedback for each answer, plus the right answers, a score
- * and which reminder answer it looks like; the quiz is recorded. The questions and their expected answers are read from the
- * saved bank (the browser sends only ids), and the note again from the database: they are the only source of truth for the grading.
+ * and which reminder answer it looks like; the quiz is recorded. The questions, their expected answers and the passage of the
+ * note each was written from are read from the saved bank (the browser sends only ids): they are the only source of truth for
+ * the grading, and the whole note is never sent. A question saved before passages were kept is checked against the note
+ * (all of it if short, else the parts that fit the question), read again from the database.
  */
 export async function POST(request: Request) {
   // The key is only needed when something is really sent to the model (a quiz with every answer empty is graded without it).
@@ -29,8 +31,6 @@ export async function POST(request: Request) {
   const loaded = await aiNote(note_id);
   if (!loaded.ok) return loaded.response;
   const note = loaded.note;
-  const text = note.content_md.trim();
-  if (text.length > QUIZ_MAX_CHARS) return aiFail(413, "too_long", "This post is too long for a quiz.");
 
   let bank;
   try {
@@ -43,7 +43,10 @@ export async function POST(request: Request) {
   if (given.some((it) => !byId.has(it.question_id)) || new Set(given.map((it) => it.question_id)).size !== given.length) {
     return aiFail(409, "stale_questions", "These questions are no longer saved (new ones were written). Start a new quiz.");
   }
-  const items: Item[] = given.map((it) => ({ question: byId.get(it.question_id)!.question, reference: byId.get(it.question_id)!.reference, answer: it.answer }));
+  const items: Item[] = given.map((it) => {
+    const q = byId.get(it.question_id)!;
+    return { question: q.question, reference: q.reference, source: q.source, answer: it.answer };
+  });
 
   let grades: Grade[];
   let usage = { prompt: 0, completion: 0, total: 0 };
@@ -53,7 +56,7 @@ export async function POST(request: Request) {
   } else {
     if (!g.settings.apiKey) return aiFail(503, "not_configured", AI_ERROR_TEXT.not_configured);
     try {
-      ({ grades, usage } = await callGrades({ ...g.settings, messages: buildGradeMessages({ title: note.title, content: text, items }), items, signal: aiSignal(request, MAX_SECONDS) }));
+      ({ grades, usage } = await callGrades({ ...g.settings, title: note.title, notes: notesForGrading(note.content_md, items), items, signal: aiSignal(request, MAX_SECONDS) }));
     } catch (e) {
       return aiError(e);
     }

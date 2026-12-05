@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
-import { QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, splitIntoGroups, type BankQuestion, type QuizQuestion, type Verdict } from "@/lib/quiz";
+import { QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, splitIntoGroups, type BankQuestion, type StoredQuestion, type Verdict } from "@/lib/quiz";
 import { wordCount } from "@/lib/restructure";
 
 /**
@@ -24,7 +24,7 @@ export async function loadBank(noteId: string): Promise<BankRow[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("note_quiz_questions")
-    .select("id,question,topic,reference,asked_count,last_asked_at,last_verdict,content_hash,created_at")
+    .select("id,question,topic,reference,source,asked_count,last_asked_at,last_verdict,content_hash,created_at")
     .eq("note_id", noteId)
     .order("position", { ascending: true });
   if (error) fail("load questions", error.message);
@@ -32,7 +32,7 @@ export async function loadBank(noteId: string): Promise<BankRow[]> {
 }
 
 /** Replace the note's questions with new ones, written from the text whose hash is given. All or nothing. */
-export async function replaceBank(noteId: string, hash: string, questions: QuizQuestion[]): Promise<void> {
+export async function replaceBank(noteId: string, hash: string, questions: StoredQuestion[]): Promise<void> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("replace_quiz_bank", { p_note_id: noteId, p_hash: hash, p_questions: questions });
   if (error) fail("replace questions", error.message);
