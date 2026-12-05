@@ -237,16 +237,18 @@ export function pickRandom(bank: BankQuestion[], count: number, random: () => nu
 /**
  * The questions of one quiz, as the person asked for them:
  *  - `ids`: exactly those (all must be in the bank, at most QUIZ_MAX_ITEMS), in the order of the bank; null when one is not there
- *  - otherwise `count` (at least 1, at most QUIZ_MAX_ITEMS and the bank), chosen `random`ly, or the ones that most need asking first.
+ *  - otherwise `count` (at least 1, at most QUIZ_MAX_ITEMS and what is left of the bank), chosen `random`ly, or the ones that most need
+ *    asking first; the questions in `skip` (the ones whose passage has changed) are left out, unless the person ticked them.
  */
-export function selectQuestions(bank: BankQuestion[], o: { count?: number; random?: boolean; ids?: string[] }, random: () => number = Math.random): BankQuestion[] | null {
+export function selectQuestions(bank: BankQuestion[], o: { count?: number; random?: boolean; ids?: string[]; skip?: ReadonlySet<string> }, random: () => number = Math.random): BankQuestion[] | null {
   if (o.ids && o.ids.length > 0) {
     const want = new Set(o.ids);
     const picked = bank.filter((q) => want.has(q.id));
     return picked.length === want.size && want.size <= QUIZ_MAX_ITEMS ? picked : null;
   }
-  const count = Math.min(QUIZ_MAX_ITEMS, Math.max(1, Math.floor(o.count ?? 5)), bank.length);
-  return o.random ? pickRandom(bank, count, random) : pickQuestions(bank, count, random);
+  const pool = o.skip && o.skip.size > 0 ? bank.filter((q) => !o.skip!.has(q.id)) : bank;
+  const count = Math.min(QUIZ_MAX_ITEMS, Math.max(1, Math.floor(o.count ?? 5)), pool.length);
+  return o.random ? pickRandom(pool, count, random) : pickQuestions(pool, count, random);
 }
 
 /** Is the bank older than the note? (`bankHash` is the text's hash when the questions were written.) */
@@ -448,6 +450,34 @@ export function withSource(q: QuizQuestion, l: Labeled): StoredQuestion {
   const named = sourceFor(l, q.source);
   const guessed = named ?? sourceFor(l, bestBlocks(l.blocks, `${q.question} ${q.reference} ${q.topic}`, 2).map((i) => i + 1));
   return { question: q.question, topic: q.topic, reference: q.reference, source: guessed ?? "" };
+}
+
+const normText = (s: string) => s.replace(/\s+/g, " ").trim();
+const HEADING_LINE = /^##(?!#)[ \t]/;
+
+/**
+ * For each saved question (given as its passage): has the text it was written from changed? true = a passage is gone or was
+ * edited, false = every block of it is still in the note, null = not known (no passage was kept, for questions saved before that).
+ * Each block of the passage is looked up in the note with the spaces and line breaks made equal, so moving a paragraph or
+ * reflowing the text changes nothing, but any edit inside a block does (a fixed typo too: only the questions on that block are
+ * marked, never the whole bank). The "##" heading kept with the passage is context, not content, so renaming it changes nothing.
+ * A passage cut at the size limit ends with "…", which is not in the note: its last block is compared without it.
+ * What this cannot see is text added to the note that no question covers.
+ */
+export function outdatedFlags(sources: string[], noteText: string): (boolean | null)[] {
+  const hay = normText(noteText);
+  return sources.map((src) => {
+    if (!src.trim()) return null;
+    const blocks = blocksOf(src).map((b) => b.text);
+    const content = blocks.filter((b) => !(HEADING_LINE.test(b) && !b.includes("\n")));
+    const checks = content.length > 0 ? content : blocks;
+    const intact = checks.every((b, i) => {
+      const n = normText(b);
+      if (hay.includes(n)) return true;
+      return i === checks.length - 1 && n.endsWith("…") && hay.includes(normText(n.slice(0, -1)));
+    });
+    return !intact;
+  });
 }
 
 /**

@@ -917,6 +917,11 @@ export function NoteEditor({
                 Close
               </Button>
             </div>
+            {dirty && (
+              <p role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
+                You have changes that are not saved. The quiz uses the saved version of this post; save first if the questions should follow your edits.
+              </p>
+            )}
             {quizOpen && <QuizPanel key={`q${quizRun}`} noteId={id} />}
           </div>
         </Dialog>

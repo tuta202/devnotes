@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
-import { QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, splitIntoGroups, type BankQuestion, type StoredQuestion, type Verdict } from "@/lib/quiz";
+import { QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, outdatedFlags, splitIntoGroups, type BankQuestion, type StoredQuestion, type Verdict } from "@/lib/quiz";
 import { wordCount } from "@/lib/restructure";
 
 /**
@@ -48,7 +48,16 @@ export async function recordAttempt(noteId: string, source: "ai" | "self", items
 }
 
 /** A saved question as the person sees it before answering: no reference answer (that appears only after they have answered). */
-export type BankView = { id: string; question: string; topic: string; asked_count: number; last_asked_at: string | null; last_verdict: Verdict | null };
+export type BankView = {
+  id: string;
+  question: string;
+  topic: string;
+  asked_count: number;
+  last_asked_at: string | null;
+  last_verdict: Verdict | null;
+  /** The text the question was written from has changed (true), is as it was (false), or is not known (null: saved before passages were kept). */
+  outdated: boolean | null;
+};
 
 export type QuizOverview = {
   /** Questions saved for the note (0: none yet) */
@@ -73,12 +82,13 @@ export async function quizOverview(noteId: string, noteText: string): Promise<Qu
   const text = noteText.trim();
   const hash = contentHash(text);
   const row = last.data as { points: number | string; total: number; created_at: string; source: "ai" | "self" } | null;
+  const flags = outdatedFlags(bank.map((q) => q.source), text);
   const groups = text.length >= QUIZ_MIN_CHARS && text.length <= QUIZ_MAX_CHARS ? splitIntoGroups(text) : [];
   return {
     size: bank.length,
     stale: bank.length > 0 && bank[0].content_hash !== hash,
     createdAt: bank[0]?.created_at ?? null,
-    questions: bank.map((q) => ({ id: q.id, question: q.question, topic: q.topic, asked_count: q.asked_count, last_asked_at: q.last_asked_at, last_verdict: q.last_verdict })),
+    questions: bank.map((q, i) => ({ id: q.id, question: q.question, topic: q.topic, asked_count: q.asked_count, last_asked_at: q.last_asked_at, last_verdict: q.last_verdict, outdated: flags[i] })),
     last: row ? { points: Number(row.points), total: row.total, at: row.created_at, source: row.source } : null,
     plan: {
       questions: allocateQuestions(groups.map(wordCount)).reduce((n, c) => n + c, 0),

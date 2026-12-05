@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { aiFail, aiGuard, aiReply } from "@/lib/ai-route";
-import { QUIZ_MAX_ITEMS, selectQuestions } from "@/lib/quiz";
+import { aiFail, aiGuard, aiNote, aiReply } from "@/lib/ai-route";
+import { QUIZ_MAX_ITEMS, outdatedFlags, selectQuestions } from "@/lib/quiz";
 import { loadBank } from "@/lib/quiz-store";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,7 +16,8 @@ const bodySchema = z.object({
  * needed and nothing is written: starting a quiz is free.
  *  - `question_ids`: exactly those questions (the person ticked them);
  *  - otherwise `count` of them (default 5): at random when `random` is true, else the ones that most need asking first
- *    (never asked, then went badly, then partly right, then right).
+ *    (never asked, then went badly, then partly right, then right). Questions whose passage of the note has changed since they were
+ *    written are left out of these automatic choices (they are still there to tick), and each question says whether it is out of date.
  * Only the questions go back: the right answers appear after the person has answered.
  */
 export async function POST(request: Request) {
@@ -33,7 +34,13 @@ export async function POST(request: Request) {
   if (!bank) return aiFail(500, "store", "Could not read the questions. Please try again.");
   if (bank.length === 0) return aiFail(409, "no_questions", "No questions are saved for this post yet. Write them first.");
 
-  const picked = selectQuestions(bank, { count, random, ids: question_ids });
+  const loaded = await aiNote(note_id);
+  if (!loaded.ok) return loaded.response;
+  const flags = outdatedFlags(bank.map((q) => q.source), loaded.note.content_md.trim());
+  const outdated = new Set(bank.filter((_, i) => flags[i] === true).map((q) => q.id));
+
+  const picked = selectQuestions(bank, { count, random, ids: question_ids, skip: outdated });
   if (!picked) return aiFail(409, "stale_questions", "Some of those questions are no longer saved (new ones were written). Reload and choose again.");
-  return aiReply(200, { ok: true, questions: picked.map((q) => ({ id: q.id, question: q.question, topic: q.topic })) });
+  if (picked.length === 0) return aiFail(409, "all_outdated", "Every question was written from text that has changed since. Write new questions, or tick some to use anyway.");
+  return aiReply(200, { ok: true, questions: picked.map((q) => ({ id: q.id, question: q.question, topic: q.topic, outdated: outdated.has(q.id) })) });
 }

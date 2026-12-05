@@ -12,7 +12,7 @@ import type { QuizOverview } from "@/lib/quiz-store";
 import type { Usage } from "@/lib/ai";
 
 type Summary = { points: number; total: number; percent: number; suggestion: ReviewGrade | null };
-type Asked = { id: string; question: string; topic: string };
+type Asked = { id: string; question: string; topic: string; /** the text it was written from has changed since */ outdated?: boolean };
 type Phase = "loading" | "loadfailed" | "home" | "writing" | "starting" | "answering" | "grading" | "revealing" | "selfcheck" | "saving" | "done";
 
 const VERDICT: Record<Verdict, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
@@ -111,7 +111,11 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
   }, [initial, noteId]);
 
   const size = overview?.size ?? 0;
-  const maxCount = Math.min(size, QUIZ_MAX_ITEMS);
+  // Questions whose passage of the note has changed are left out of automatic choices (they can still be ticked).
+  const outdatedN = overview?.questions.filter((q) => q.outdated === true).length ?? 0;
+  const unknownN = overview?.questions.filter((q) => q.outdated === null).length ?? 0;
+  const usable = size - outdatedN;
+  const maxCount = Math.min(usable, QUIZ_MAX_ITEMS);
   const parsedCount = Number.parseInt(countText, 10);
   const count = Number.isFinite(parsedCount) ? Math.min(maxCount, Math.max(1, parsedCount)) : Math.min(5, maxCount);
   const picking = selected.size > 0;
@@ -291,7 +295,11 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
 
               {overview.stale && (
                 <div role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
-                  This post was edited after these questions were written, so some may be out of date. You can still use them; or write new ones below.
+                  {outdatedN > 0
+                    ? `This post was edited. ${plural(outdatedN, "question")} of ${size} ${outdatedN === 1 ? "was" : "were"} written from text that has changed (marked “Out of date” below); ${size - outdatedN === 0 ? "none is left that still matches" : `the other ${size - outdatedN} still match`}. Out-of-date questions are skipped when you choose a number; tick them to use them anyway.`
+                    : unknownN === size
+                      ? "This post was edited after these questions were written, so some may be out of date. You can still use them; or write new ones below."
+                      : "This post was edited, but the text behind every question is unchanged. New text may not have any questions yet: write new questions to cover it."}
                 </div>
               )}
 
@@ -327,6 +335,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
                             </span>
                             <span className="flex flex-wrap items-center gap-1.5 text-label text-fg-muted">
                               {q.topic && <Badge>{q.topic}</Badge>}
+                              {q.outdated === true && <Badge tone="warning">Out of date</Badge>}
                               {q.asked_count === 0 || !v ? (
                                 <Badge tone="info">Not asked yet</Badge>
                               ) : (
@@ -368,7 +377,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
                           onBlur={() => setCountText(String(count))}
                           className="h-9 w-16 rounded-lg border border-border bg-surface px-2 text-center text-meta text-fg"
                         />
-                        <span className="text-fg-muted">of {size}</span>
+                        <span className="text-fg-muted">of {usable}{outdatedN > 0 ? ` (${outdatedN} out of date skipped)` : ""}</span>
                       </label>
                       <div className="flex items-center gap-1.5" role="group" aria-label="Quick choices">
                         {[5, 10].filter((n) => n < maxCount).map((n) => (
@@ -377,7 +386,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
                           </button>
                         ))}
                         <button type="button" onClick={() => setCountText(String(maxCount))} className={`rounded-full px-3 py-1 text-label font-medium transition-colors ${count === maxCount ? "bg-brand text-on-brand" : "bg-surface text-fg-muted hover:text-fg"}`}>
-                          {maxCount === size ? "All" : `Most (${maxCount})`}
+                          {maxCount === usable ? "All" : `Most (${maxCount})`}
                         </button>
                       </div>
                     </div>
@@ -385,7 +394,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
                       <input type="checkbox" checked={random} onChange={(e) => setRandom(e.target.checked)} className="mt-1 size-4 accent-brand" />
                       <span>
                         Pick at random
-                        <span className="block text-label text-fg-muted">{random ? "Any of the questions, in any order." : "Not asked yet or answered badly last time come first."}</span>
+                        <span className="block text-label text-fg-muted">{random ? "Any of the questions that are up to date, in any order." : "Not asked yet or answered badly last time come first."}</span>
                       </span>
                     </label>
                   </div>
@@ -421,7 +430,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
                   <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmReplace(true)} disabled={busy || plan.tooShort || plan.tooLong}>
                     Write new questions…
                   </Button>
-                  <span>{overview.stale ? "Recommended: the post changed." : "Only if these no longer fit the post."}</span>
+                  <span>{outdatedN > 0 ? `Recommended: ${plural(outdatedN, "question")} out of date.` : overview.stale ? "The post changed; the questions still match its text." : "Only if these no longer fit the post."}</span>
                 </div>
               )}
             </>
@@ -464,6 +473,11 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
 
       {(phase === "answering" || phase === "grading" || phase === "revealing") && (
         <div className="space-y-4">
+          {questions.some((q) => q.outdated) && (
+            <p role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
+              {plural(questions.filter((q) => q.outdated).length, "question")} here {questions.filter((q) => q.outdated).length === 1 ? "was" : "were"} written from text of the post that has since changed. The right answers shown afterwards come from the earlier text, so check them against the post.
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-meta text-fg-muted">Answer from memory, in your own words. Leave one empty to skip it.</p>
             <Button type="button" variant="ghost" size="sm" onClick={() => setPhase("home")} disabled={busy}>
@@ -475,6 +489,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
               <li key={q.id} className="space-y-1.5">
                 <p className="text-meta font-medium text-fg">
                   {i + 1}. {q.question} {q.topic && <Badge className="ml-1 align-middle">{q.topic}</Badge>}
+                  {q.outdated && <Badge tone="warning" className="ml-1 align-middle">Out of date</Badge>}
                 </p>
                 <Textarea
                   value={answers[i] ?? ""}
@@ -506,14 +521,14 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
             {questions.map((q, i) => (
               <li key={q.id} className="space-y-1.5 rounded-xl border border-border p-3 text-meta">
                 <p className="font-medium text-fg">
-                  {i + 1}. {q.question}
+                  {i + 1}. {q.question} {q.outdated && <Badge tone="warning" className="ml-1 align-middle">Out of date</Badge>}
                 </p>
                 <p className="whitespace-pre-wrap break-words text-fg-muted">
                   <span className="font-medium">You: </span>
                   {answered(i) ? answers[i] : "(no answer)"}
                 </p>
                 <p className="rounded-lg bg-surface-2 px-2.5 py-2 text-fg-muted">
-                  <span className="font-medium text-fg">From your note: </span>
+                  <span className="font-medium text-fg">From your note{q.outdated ? " (as it was)" : ""}: </span>
                   {references[i] || "(no saved answer)"}
                 </p>
                 <div role="group" aria-label={`How did you do on question ${i + 1}?`} className="flex flex-wrap gap-1.5 pt-0.5">
@@ -562,6 +577,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
                       {i + 1}. {q.question}
                     </span>
                     <Badge tone={VERDICT[g.verdict].tone}>{VERDICT[g.verdict].label}</Badge>
+                    {q.outdated && <Badge tone="warning">Out of date</Badge>}
                   </p>
                   <p className="whitespace-pre-wrap break-words text-fg-muted">
                     <span className="font-medium">You: </span>
@@ -570,7 +586,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
                   {g.feedback && <p className="text-fg">{g.feedback}</p>}
                   {g.reference && (
                     <p className="rounded-lg bg-surface-2 px-2.5 py-2 text-fg-muted">
-                      <span className="font-medium text-fg">From your note: </span>
+                      <span className="font-medium text-fg">From your note{q.outdated ? " (as it was)" : ""}: </span>
                       {g.reference}
                     </p>
                   )}

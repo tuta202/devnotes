@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AiError } from "@/lib/ai";
 import { SUGGEST_MAX_CHARS, buildSuggestMessages, callSuggest, cleanSuggestion } from "@/lib/suggest";
-import { BANK_MAX, BANK_MIN, FALLBACK_EXCERPT_CHARS, SOURCE_MAX_CHARS, bestBlocks, labelBlocks, notesForGrading, sourceFor, withSource, type Item, GROUP_MAX_CHARS, GROUP_MIN_CHARS, MAX_GROUPS, allocateQuestions, bankSize, splitIntoGroups, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, callQuestionGroups, cleanQuestions, isStale, pickQuestions, summarize, worthReplacing, pickRandom, selectQuestions, QUIZ_MAX_ITEMS, MIN_QUESTIONS_TO_SUGGEST, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
+import { outdatedFlags, BANK_MAX, BANK_MIN, FALLBACK_EXCERPT_CHARS, SOURCE_MAX_CHARS, bestBlocks, labelBlocks, notesForGrading, sourceFor, withSource, type Item, GROUP_MAX_CHARS, GROUP_MIN_CHARS, MAX_GROUPS, allocateQuestions, bankSize, splitIntoGroups, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, callQuestionGroups, cleanQuestions, isStale, pickQuestions, summarize, worthReplacing, pickRandom, selectQuestions, QUIZ_MAX_ITEMS, MIN_QUESTIONS_TO_SUGGEST, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const ok = (content: unknown) => reply({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 5, completion_tokens: 7, total_tokens: 12 } });
@@ -492,5 +492,66 @@ describe("callQuestionGroups stores the passages", () => {
     expect(seen[0]).toContain("[#1]\n## A\n\n[#2]\nfirst para about apples\n\n[#3]\nsecond para about pears");
     expect(r.questions[0].source).toBe("## A\n\nfirst para about apples");
     expect(typeof r.questions[1].source).toBe("string");
+  });
+});
+
+/* ───────────── has the text of a question changed? ───────────── */
+
+describe("outdatedFlags", () => {
+  const note = "## Bridge\n\nBridge is the default network.\n\nIt has no DNS between containers.\n\n## Host\n\nHost shares the stack of the machine.\n\n```sh\ndocker run --network host x\n\ndocker ps\n```";
+  const l = labelBlocks(note);
+  const src = (...n: number[]) => sourceFor(l, n) ?? "";
+  const flag = (source: string, text: string) => outdatedFlags([source], text)[0];
+
+  it("is false while every block of the passage is still in the note", () => {
+    expect(flag(src(2, 3), note)).toBe(false);
+    expect(flag(src(5, 6), note)).toBe(false);
+  });
+  it("is true when a block was edited, even by one word, or deleted", () => {
+    expect(flag(src(2, 3), note.replace("no DNS", "its own DNS"))).toBe(true);
+    expect(flag(src(2), note.replace("Bridge is the default network.\n\n", ""))).toBe(true);
+    expect(flag(src(6), note.replace("docker ps", "docker ps -a"))).toBe(true);
+  });
+  it("ignores spaces and line breaks, and where the block is", () => {
+    expect(flag(src(3), note.replace("It has no DNS between containers.", "It has   no DNS\nbetween containers."))).toBe(false);
+    const moved = "## Host\n\nHost shares the stack of the machine.\n\n## Bridge\n\nIt has no DNS between containers.\n\nBridge is the default network.";
+    expect(flag(src(2, 3), moved)).toBe(false);
+  });
+  it("ignores the heading kept with the passage, and text added elsewhere", () => {
+    expect(flag(src(2), note.replace("## Bridge", "## The bridge network"))).toBe(false);
+    expect(flag(src(2), `${note}\n\n## New\n\nA whole new section.`)).toBe(false);
+  });
+  it("is true for a heading-only passage whose heading was renamed", () => {
+    expect(flag("## Bridge", note.replace("## Bridge", "## Other"))).toBe(true);
+    expect(flag("## Bridge", note)).toBe(false);
+  });
+  it("treats a passage cut at the limit as intact when what is left is still there", () => {
+    const long = `## T\n\n${Array.from({ length: 300 }, (_, i) => `word${i}`).join(" ")}`;
+    const cut = sourceFor(labelBlocks(long), [2]) ?? "";
+    expect(cut.endsWith("…")).toBe(true);
+    expect(flag(cut, long)).toBe(false);
+    expect(flag(cut, long.replace("word3 word4", "word3 edited"))).toBe(true);
+  });
+  it("is null when no passage was kept, and answers one flag per question in order", () => {
+    expect(outdatedFlags(["", "  "], note)).toEqual([null, null]);
+    expect(outdatedFlags([src(2), "", src(3)], note.replace("no DNS", "DNS"))).toEqual([false, null, true]);
+  });
+});
+
+describe("selectQuestions leaves out the questions whose text changed, unless they are ticked", () => {
+  const q = (id: string): BankQuestion => ({ id, question: id, topic: "", reference: "r", source: "", asked_count: 0, last_asked_at: null, last_verdict: null });
+  const bank = ["a", "b", "c", "d", "e", "f"].map(q);
+  const skip = new Set(["a", "b"]);
+  const ids = (r: BankQuestion[] | null) => (r ?? []).map((x) => x.id).sort();
+  it("picks only among the others, by number or at random", () => {
+    expect(ids(selectQuestions(bank, { count: 6, skip }))).toEqual(["c", "d", "e", "f"]);
+    expect(ids(selectQuestions(bank, { count: 6, random: true, skip }))).toEqual(["c", "d", "e", "f"]);
+    expect(selectQuestions(bank, { count: 3, skip })).toHaveLength(3);
+  });
+  it("gives nothing when every question is skipped", () => {
+    expect(selectQuestions(bank, { count: 3, skip: new Set(bank.map((x) => x.id)) })).toEqual([]);
+  });
+  it("still takes a ticked question that is skipped", () => {
+    expect(ids(selectQuestions(bank, { ids: ["a", "c"], skip }))).toEqual(["a", "c"]);
   });
 });
