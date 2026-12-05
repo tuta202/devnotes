@@ -24,6 +24,8 @@ Needs Node.js and Docker. The short version is in the [README](README.md#quick-s
 4. Add or update tests for logic that can be tested without a browser (`tests/`, Vitest).
 5. Update the documentation under `docs/` and add a line to [CHANGELOG.md](CHANGELOG.md) under "Unreleased" when behaviour changes.
 
+Continuous integration (`.github/workflows/ci.yml`) runs lint, a type check and the unit tests on every pull request and every push to `main`; a pull request should be green before it is merged. It does not run `build`, `check:security` or `check:ui-sync`, so run those yourself when they apply.
+
 Before you open a pull request, run:
 
 ```bash

@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added
+- GitHub Actions CI (`.github/workflows/ci.yml`): lint, type check and unit tests on every push to `main` and every pull request.
+
 ### Changed
 - Documentation reorganised: a short `README.md`; `docs/` split into getting started, features, development, operations and a `docs/ai/` folder; community files added (`LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, this changelog, GitHub issue and pull request templates).
 

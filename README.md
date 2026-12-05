@@ -1,5 +1,6 @@
 # DevNotes
 
+[![CI](https://github.com/tuta202/devnotes/actions/workflows/ci.yml/badge.svg)](https://github.com/tuta202/devnotes/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A blog and notebook for technical notes. Write in Markdown on the site, publish a note as public, unlisted or private,

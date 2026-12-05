@@ -38,3 +38,11 @@ Hai dự án **sao chép tay** một bộ UI nhỏ. `scripts/check-ui-sync.mjs` 
 - Bảng mới bật RLS. Hàm mới: `set search_path`, `revoke execute … from public, anon` rồi `grant` đúng role, và tự kiểm `is_admin()` nếu là hàm quản trị.
 - Đặt tên tệp `YYYYMMDDHHMMSS_mo_ta.sql` (xem thư mục `supabase/migrations/`), một tệp một thay đổi dễ hiểu, có chú thích đầu tệp nói vì sao.
 - Sau khi thêm migration: ghi vào bảng lịch sử ở [data-model.md](data-model.md) mục 7 và `CHANGELOG.md`.
+
+## 5. Tích hợp liên tục (CI)
+
+`.github/workflows/ci.yml` chạy trên mọi push vào `main` và mọi pull request, một job duy nhất, ba bước sau `npm ci`: `npm run lint`, `npx next typegen && npx tsc --noEmit`, `npm test`. Không cần khoá hay database: unit test không nói chuyện với Supabase.
+
+- **Vì sao có `next typegen`:** kiểu `PageProps` và `LayoutProps` do Next.js sinh ra (xem bẫy "`.next/types` cũ" ở mục 3). Trên máy sạch không có thư mục `.next`, nên thiếu bước này `tsc` báo "Cannot find name 'PageProps'".
+- **Chạy lại đúng như CI ở máy bạn:** clone sạch rồi `npm ci && npm run lint && npx next typegen && npx tsc --noEmit && npm test`.
+- **CI không chạy:** `npm run build`, `npm run check:ui-sync` (cần repo kia nằm cạnh; thiếu thì script bỏ qua). Hai việc đó tự chạy tay khi đổi route, cấu hình hay bộ UI dùng chung.
