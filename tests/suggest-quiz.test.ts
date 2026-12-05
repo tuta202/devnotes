@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AiError } from "@/lib/ai";
 import { SUGGEST_MAX_CHARS, buildSuggestMessages, callSuggest, cleanSuggestion } from "@/lib/suggest";
-import { BANK_MAX, BANK_MIN, bankSize, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, cleanQuestions, isStale, pickQuestions, summarize, worthReplacing, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
+import { BANK_MAX, BANK_MIN, GROUP_MAX_CHARS, GROUP_MIN_CHARS, MAX_GROUPS, allocateQuestions, bankSize, splitIntoGroups, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, callQuestionGroups, cleanQuestions, isStale, pickQuestions, summarize, worthReplacing, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const ok = (content: unknown) => reply({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 5, completion_tokens: 7, total_tokens: 12 } });
@@ -46,7 +46,7 @@ describe("quiz questions", () => {
     expect(m[1].content.match(/<\/notes>/gi)).toHaveLength(1);
     expect(m[0].content).toContain('"reference"');
   });
-  it("writes about one question per 120 words, between 6 and 15", () => {
+  it("writes about one question per 120 words, between 6 and 30", () => {
     expect(bankSize(50)).toBe(BANK_MIN);
     expect(bankSize(600)).toBe(5 > BANK_MIN ? 5 : BANK_MIN);
     expect(bankSize(1200)).toBe(10);
@@ -171,5 +171,128 @@ describe("quiz grading", () => {
     const f = async () => ok({ grades: [{ index: 0, verdict: "partial", feedback: "f" }] });
     const r = await callGrades({ ...base, messages: [], items: [{ question: "Q", reference: "R", answer: "a" }], fetchImpl: f as unknown as typeof fetch });
     expect(r.grades).toEqual([{ verdict: "partial", feedback: "f", reference: "R" }]);
+  });
+});
+
+/* ───────────── long notes ───────────── */
+
+const section = (n: number, chars: number) => `## Section ${n}\n\n${"word ".repeat(Math.ceil(chars / 5)).trim()}`;
+
+describe("splitIntoGroups", () => {
+  it("keeps a short note whole", () => {
+    expect(splitIntoGroups("## A\n\ntext\n\n## B\n\nmore")).toEqual(["## A\n\ntext\n\n## B\n\nmore"]);
+  });
+  it("cuts a long note at its ## headings, each group holding whole sections", () => {
+    const note = [1, 2, 3, 4].map((n) => section(n, 4_000)).join("\n\n");
+    const groups = splitIntoGroups(note);
+    expect(groups.length).toBeGreaterThan(1);
+    for (const g of groups) expect(g.startsWith("## Section")).toBe(true);
+    expect(groups.join("\n\n")).toBe(note);
+  });
+  it("joins small sections to their neighbours instead of giving each its own group", () => {
+    const note = [section(1, 300), section(2, 300), section(3, 300), section(4, 9_000), section(5, 200)].join("\n\n");
+    const groups = splitIntoGroups(note);
+    for (const g of groups) expect(g.length).toBeGreaterThanOrEqual(GROUP_MIN_CHARS);
+    expect(groups[0]).toContain("## Section 1");
+    expect(groups[0]).toContain("## Section 2");
+    expect(groups[groups.length - 1]).toContain("## Section 5");
+  });
+  it("splits a section longer than the limit between paragraphs, and never inside a code block", () => {
+    const code = "```sh\n## not a heading\n" + "echo hi\n".repeat(300) + "```";
+    const note = `## Big\n\n${"para para para.\n\n".repeat(600)}${code}\n\n${"tail tail.\n\n".repeat(50)}`;
+    const groups = splitIntoGroups(note);
+    expect(groups.length).toBeGreaterThan(1);
+    expect(groups.filter((g) => g.includes("```sh"))).toHaveLength(1);
+    const inCode = groups.find((g) => g.includes("```sh"))!;
+    expect(inCode.match(/```/g)).toHaveLength(2);
+    expect(inCode).toContain("## not a heading");
+  });
+  it("makes at most MAX_GROUPS groups however many sections there are", () => {
+    const note = Array.from({ length: 80 }, (_, i) => section(i + 1, 700)).join("\n\n");
+    const groups = splitIntoGroups(note);
+    expect(groups.length).toBeLessThanOrEqual(MAX_GROUPS);
+    expect(groups.length).toBeGreaterThan(1);
+  });
+  it("does not treat ### or text starting with ## but no space as a section", () => {
+    const note = `${section(1, 5_000)}\n\n### Sub\n\n${"x ".repeat(2_000)}\n\n##nospace\n\n${"y ".repeat(1_000)}`;
+    expect(splitIntoGroups(note).join("\n\n")).toBe(note.trim());
+    expect(splitIntoGroups(note).length).toBeLessThanOrEqual(3);
+    expect(GROUP_MAX_CHARS).toBeGreaterThan(GROUP_MIN_CHARS);
+  });
+});
+
+describe("allocateQuestions", () => {
+  const sum = (a: number[]) => a.reduce((n, x) => n + x, 0);
+  it("is the short-note rule for a single group", () => {
+    expect(allocateQuestions([1200])).toEqual([10]);
+    expect(allocateQuestions([50])).toEqual([BANK_MIN]);
+    expect(allocateQuestions([])).toEqual([]);
+  });
+  it("is about one per 120 words over several groups when that is under the cap", () => {
+    expect(allocateQuestions([600, 600])).toEqual([5, 5]);
+  });
+  it("shares a total over the cap by size, never above BANK_MAX, and keeps every group at two or more", () => {
+    const a = allocateQuestions([1400, 1200, 1000, 600]);
+    expect(sum(a)).toBe(BANK_MAX);
+    expect(a).toEqual([10, 8, 7, 5]);
+    const tiny = allocateQuestions([5000, 50, 50]);
+    expect(sum(tiny)).toBe(BANK_MAX);
+    expect(Math.min(...tiny)).toBeGreaterThanOrEqual(2);
+  });
+  it("never goes below the floor for the whole note", () => {
+    expect(sum(allocateQuestions([100, 100]))).toBe(BANK_MIN);
+    expect(allocateQuestions(Array.from({ length: 15 }, () => 200))).toEqual(Array.from({ length: 15 }, () => 2));
+  });
+});
+
+describe("callQuestionGroups", () => {
+  const qs = (n: number, tag: string) => ({ questions: Array.from({ length: n }, (_, i) => ({ question: `${tag}-${i}`, topic: "t", reference: "r" })) });
+  const bodyOf = (init: RequestInit) => JSON.parse(String(init.body)) as { messages: { content: string }[] };
+  const tagOf = (b: { messages: { content: string }[] }) => /<notes>\n(\w+)/.exec(b.messages[1].content)![1];
+
+  it("makes one call per group, tells each which part it is, and joins the answers in order with the usage added", async () => {
+    const f = vi.fn(async (_u: string, init: RequestInit) => {
+      const b = bodyOf(init);
+      return ok(qs(2, tagOf(b)));
+    });
+    const r = await callQuestionGroups({ ...base, title: "T", groups: ["aaa", "bbb", "ccc"], counts: [2, 2, 2], fetchImpl: f as unknown as typeof fetch });
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(r.questions.map((q) => q.question)).toEqual(["aaa-0", "aaa-1", "bbb-0", "bbb-1", "ccc-0", "ccc-1"]);
+    expect(r.usage.total).toBe(36);
+    const parts = f.mock.calls.map((c) => /<part>(.*)<\/part>/.exec(bodyOf(c[1]).messages[1].content)?.[1]).sort();
+    expect(parts).toEqual(["1 of 3", "2 of 3", "3 of 3"]);
+    expect(bodyOf(f.mock.calls[0][1]).messages[0].content).toContain("<part>");
+  });
+  it("does not say it is a part when the note is one group", async () => {
+    const f = vi.fn(async () => ok(qs(2, "x")));
+    await callQuestionGroups({ ...base, title: "T", groups: ["only"], counts: [2], fetchImpl: f as unknown as typeof fetch });
+    expect(bodyOf((f.mock.calls[0] as unknown as [string, RequestInit])[1]).messages[1].content).not.toContain("<part>");
+  });
+  it("runs only a few calls at a time", async () => {
+    let running = 0;
+    let peak = 0;
+    const f = async () => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((r) => setTimeout(r, 5));
+      running -= 1;
+      return ok(qs(2, "x"));
+    };
+    await callQuestionGroups({ ...base, title: "T", groups: Array.from({ length: 7 }, () => "g"), counts: Array.from({ length: 7 }, () => 2), concurrency: 3, fetchImpl: f as unknown as typeof fetch });
+    expect(peak).toBe(3);
+  });
+  it("fails as a whole, with the first error, and stops starting new calls, when one group fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let calls = 0;
+    const f = async (_u: string, init: RequestInit) => {
+      calls += 1;
+      return tagOf(bodyOf(init)) === "bad" ? reply({ error: "x" }, 429) : ok(qs(2, "x"));
+    };
+    await expect(callQuestionGroups({ ...base, title: "T", groups: ["bad", "g", "g", "g", "g", "g"], counts: [2, 2, 2, 2, 2, 2], concurrency: 1, fetchImpl: f as unknown as typeof fetch })).rejects.toMatchObject({ code: "rate_limited" });
+    expect(calls).toBe(1);
+  });
+  it("rejects a group that came back nearly empty, so no part of the note is left without questions", async () => {
+    const f = async (_u: string, init: RequestInit) => ok(qs(tagOf(bodyOf(init)) === "thin" ? 1 : 4, "x"));
+    await expect(callQuestionGroups({ ...base, title: "T", groups: ["fine", "thin"], counts: [4, 4], fetchImpl: f as unknown as typeof fetch })).rejects.toMatchObject({ code: "bad_output" });
   });
 });

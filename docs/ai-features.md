@@ -187,7 +187,8 @@ Mục tiêu: kiểm tra bạn **nhớ thật** ghi chú, thay vì chỉ đọc l
 
 **Khái niệm chính**
 
-- **Bộ câu hỏi (bank):** AI viết **một lần cho mỗi bài** khoảng 1 câu cho mỗi 120 từ (từ 6 tới 15 câu), mỗi câu kèm **đáp án chuẩn lấy từ chính bài**. Bộ được lưu vào DB.
+- **Bộ câu hỏi (bank):** AI viết **một lần cho mỗi bài** khoảng 1 câu cho mỗi 120 từ (từ 6 tới 30 câu; 30 cũng là trần của hàm SQL `replace_quiz_bank`), mỗi câu kèm **đáp án chuẩn lấy từ chính bài**. Bộ được lưu vào DB.
+- **Bài dài (trên 8.000 ký tự): viết câu hỏi theo nhóm.** Gọi model một lần trên cả bài thì model tự chọn hỏi về đâu và hay dồn vào vài phần, nên bài dài được cắt thành nhóm (`splitIntoGroups`, `src/lib/quiz.ts`): cắt ở tiêu đề `##` (dòng `## ` nằm trong khối code không tính; `###` và phần mở bài không tạo nhóm riêng), mục quá dài thì cắt giữa các đoạn nhưng không bao giờ giữa một khối code, mục nhỏ được gộp với mục kề cho đến khi nhóm đủ khoảng 1.500 ký tự (bài càng dài thì ngưỡng càng lớn, để không quá **8 nhóm**). Mỗi nhóm gọi model một lần (`callQuestionGroups`, tối đa 4 lần cùng lúc), prompt báo "phần 2 trên 5" để model chỉ hỏi trong phần đó. Số câu mỗi nhóm do code chia **trước khi gọi** (`allocateQuestions`): tổng khoảng 1 câu/120 từ, kẹp từ 6 tới 30, chia theo độ dài nhóm và **mỗi nhóm ít nhất 2 câu**; không sinh dư rồi cắt, vì cắt sau sẽ bỏ đúng các câu của phần cuối bài. Tất cả hoặc không gì cả: một nhóm lỗi, hoặc trả về dưới nửa số câu cần (để khỏi có phần bài không có câu nào), thì các lần gọi còn lại bị huỷ, bộ cũ giữ nguyên và không ghi gì vào DB. Bài ngắn (tới 8.000 ký tự) vẫn là một lần gọi như trước.
 - **Một lần quiz:** chọn **3, 5 hoặc 8** câu từ bộ đã lưu. Bắt đầu quiz **không tốn token** vì không gọi AI.
 - **Lần làm (attempt):** mỗi quiz xong được ghi lại (ngày, điểm, từng câu với câu trả lời và kết quả).
 
@@ -209,7 +210,7 @@ Mục tiêu: kiểm tra bạn **nhớ thật** ghi chú, thay vì chỉ đọc l
 | Bấm **Write new questions** | Hỏi xác nhận trước (vì bộ cũ và thống kê từng câu sẽ mất). AI viết lại cả bộ, **thay** bộ cũ (thống kê từng câu về 0); các lần làm cũ vẫn giữ trong lịch sử. Nếu bộ mới **quá ít** (dưới một nửa số cần, hoặc ít hơn bộ đang lưu) thì **giữ bộ cũ** và báo lỗi. Hai yêu cầu viết cùng lúc cho một bài: yêu cầu sau bị từ chối (409 `busy`) để không trả tiền hai lần (chỉ trong một instance server) |
 | Bạn **sửa bài** sau khi bộ được viết | Trang hiện cảnh báo vàng "bài đã sửa sau khi viết các câu này, có thể một số câu đã lỗi thời" kèm nút viết lại. **Không tự viết lại** (để không tốn token ngoài ý muốn). Quiz vẫn dùng được; AI chấm theo **bài hiện tại** |
 | Bài quá ngắn (dưới khoảng 120 ký tự) | Từ chối: "bài quá ngắn để hỏi" |
-| Bài quá dài (trên 30.000 ký tự) | Từ chối với số ký tự và giới hạn |
+| Bài quá dài (trên 60.000 ký tự) | Từ chối với số ký tự và giới hạn |
 | Bỏ trống tất cả câu rồi chọn Check with AI | Không gọi AI; mọi câu là *Skipped*; vẫn ghi lại |
 | Bộ vừa bị thay (ở tab khác) trong lúc bạn đang trả lời | Chấm báo "những câu này không còn được lưu, hãy bắt đầu quiz mới" (mã 409) |
 | Ghi kết quả vào DB lỗi sau khi AI đã chấm | Vẫn hiện kết quả, kèm dòng "kết quả chưa lưu nên không tính cho lần sau" |
@@ -291,8 +292,8 @@ sequenceDiagram
 |---|---|
 | Restructure: chữ vào | ≤ 30.000 ký tự (dài hơn bị từ chối); yêu cầu thêm ≤ 300 ký tự |
 | Suggest: chữ gửi đi | 12.000 ký tự đầu |
-| Quiz: bài | từ khoảng 120 tới 30.000 ký tự |
-| Quiz: bộ câu hỏi / mỗi lần hỏi | 6-15 câu / 3, 5 hoặc 8 câu |
+| Quiz: bài | từ khoảng 120 tới 60.000 ký tự (bài trên 8.000 ký tự được viết câu hỏi theo nhóm, xem "Bài dài") |
+| Quiz: bộ câu hỏi / mỗi lần hỏi | 6-30 câu / 3, 5 hoặc 8 câu |
 | Quiz: câu trả lời | ≤ 2.000 ký tự mỗi câu |
 | Quiz: lịch sử | 100 lần gần nhất mỗi bài |
 | Thời gian một lần gọi | Mỗi route tự cắt cuộc gọi tới model **10 giây trước** `maxDuration` của chính nó (Restructure 120 s → 110 s, Quiz 90 s → 80 s, Suggest 60 s → 50 s), để người dùng nhận câu "took too long" thay vì lỗi trống của nền tảng; **gói Vercel có thể giới hạn thấp hơn** |

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal } from "@/lib/ai-route";
-import { QUIZ_COUNTS, QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, bankSize, buildQuestionMessages, callQuestions, isStale, pickQuestions, worthReplacing } from "@/lib/quiz";
+import { QUIZ_COUNTS, QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, callQuestionGroups, isStale, pickQuestions, splitIntoGroups, worthReplacing } from "@/lib/quiz";
 import { contentHash, loadBank, replaceBank } from "@/lib/quiz-store";
 import { wordCount } from "@/lib/restructure";
 
@@ -25,7 +25,8 @@ const storeError = (e: unknown) => {
 /**
  * POST { note_id, count?, regenerate? } -> `count` questions for that note, picked from its saved bank.
  *
- * The bank is written by the AI once (about one question per 120 words, with the right answer from the note) and kept; later
+ * The bank is written by the AI once (about one question per 120 words, with the right answer from the note; a long note in
+ * several calls, one per group of "##" sections, so every part gets questions) and kept; later
  * quizzes pick from it without calling the model. It is written again only when there is none yet or `regenerate` is true,
  * and a new set that is much smaller than what is saved is refused (the saved questions, with their history, stay).
  * The note is read from the database with the administrator's own session (the text is never taken from the request), and only
@@ -56,8 +57,11 @@ export async function POST(request: Request) {
       if (writing.has(note.id)) return aiFail(409, "busy", "The questions for this post are already being written. Wait a moment, then try again.");
       writing.add(note.id);
       try {
-        const want = bankSize(wordCount(text));
-        const made = await callQuestions({ ...g.settings, messages: buildQuestionMessages({ title: note.title, content: text, count: want }), count: want, signal: aiSignal(request, MAX_SECONDS) });
+        // A short note is one call; a long one is cut at its "##" headings and every group gets its share of the questions.
+        const groups = splitIntoGroups(text);
+        const counts = allocateQuestions(groups.map(wordCount));
+        const want = counts.reduce((n, c) => n + c, 0);
+        const made = await callQuestionGroups({ ...g.settings, title: note.title, groups, counts, signal: aiSignal(request, MAX_SECONDS) });
         usage = made.usage;
         if (made.questions.length === 0) return aiFail(502, "bad_output", "The AI did not produce any questions. Please try again.");
         if (!worthReplacing(made.questions.length, want, bank.length)) {
