@@ -1,0 +1,118 @@
+import type { z } from "zod";
+
+/**
+ * The part every AI feature shares: one call to the model that must answer with JSON of a given shape, and the errors it
+ * can end in. It reads no environment (the key and the model come in as arguments), so it can be tested without a network.
+ * The features that use it: restructure.ts ("Restructure with AI"), suggest.ts (title, summary, tags) and quiz.ts ("Quiz me").
+ */
+
+export type Message = { role: "system" | "user"; content: string };
+export type Usage = { prompt: number; completion: number; total: number };
+
+export type AiErrorCode = "not_configured" | "upstream" | "timeout" | "cancelled" | "refused" | "too_long_output" | "bad_output" | "rate_limited" | "auth";
+
+export class AiError extends Error {
+  constructor(public code: AiErrorCode, message: string) {
+    super(message);
+  }
+}
+
+/** One sentence per failure, for the person; never the API's own text (it may echo the request). */
+export const AI_ERROR_TEXT: Record<AiErrorCode, string> = {
+  not_configured: "AI is not set up on this server (OPENAI_API_KEY is missing).",
+  upstream: "The AI service could not be reached or returned an error. Please try again.",
+  timeout: "The AI took too long. Try again, or with a shorter note.",
+  cancelled: "Cancelled.",
+  refused: "The AI declined to process this text.",
+  too_long_output: "The result did not fit in one answer. Split the note into two and try again.",
+  bad_output: "The AI returned an answer that could not be used. Please try again.",
+  rate_limited: "The AI service says there were too many requests or the account has no credit left. Try again later.",
+  auth: "The AI service rejected the API key. Check OPENAI_API_KEY.",
+};
+
+export type StructuredCall<T> = {
+  apiKey: string;
+  model: string;
+  baseUrl?: string;
+  /** "minimal" | "low" | "medium" | "high"; sent only when set. A model that refuses the field gets the call again without it. */
+  reasoningEffort?: string;
+  messages: Message[];
+  /** Name of the answer's shape, and the same shape as a strict JSON Schema (every field required, nothing extra). */
+  schemaName: string;
+  jsonSchema: object;
+  /** Checks what came back; anything that does not fit is a "bad_output". */
+  schema: z.ZodType<T>;
+  maxCompletionTokens?: number;
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+};
+
+/** Ask the model for JSON of a given shape (OpenAI Chat Completions with a strict JSON schema). Throws AiError. */
+export async function callStructured<T>(o: StructuredCall<T>): Promise<{ data: T; usage: Usage }> {
+  const doFetch = o.fetchImpl ?? fetch;
+  const body: Record<string, unknown> = {
+    model: o.model,
+    messages: o.messages,
+    max_completion_tokens: o.maxCompletionTokens ?? 20_000,
+    response_format: { type: "json_schema", json_schema: { name: o.schemaName, strict: true, schema: o.jsonSchema } },
+  };
+  if (o.reasoningEffort) body.reasoning_effort = o.reasoningEffort;
+
+  const send = async () => {
+    try {
+      return await doFetch(`${(o.baseUrl ?? "https://api.openai.com/v1").replace(/\/+$/, "")}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${o.apiKey}` },
+        body: JSON.stringify(body),
+        signal: o.signal,
+      });
+    } catch (e) {
+      if (e instanceof Error && e.name === "TimeoutError") throw new AiError("timeout", "timeout");
+      if (e instanceof Error && e.name === "AbortError") throw new AiError("cancelled", "cancelled");
+      throw new AiError("upstream", "network error");
+    }
+  };
+
+  let res = await send();
+  // A model without reasoning refuses the field with a 400 that names it: ask again without it rather than fail every time.
+  if (res.status === 400 && body.reasoning_effort !== undefined) {
+    const detail = await res.clone().text().catch(() => "");
+    if (/reasoning/i.test(detail)) {
+      delete body.reasoning_effort;
+      res = await send();
+    }
+  }
+
+  if (!res.ok) {
+    // The body is for the server log only; it can contain part of the request.
+    const detail = await res.text().catch(() => "");
+    console.error(`ai (${o.schemaName}): API answered`, res.status, detail.slice(0, 500));
+    if (res.status === 401 || res.status === 403) throw new AiError("auth", "auth");
+    if (res.status === 429) throw new AiError("rate_limited", "rate limited");
+    throw new AiError("upstream", `status ${res.status}`);
+  }
+
+  let json: { choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } };
+  try {
+    json = await res.json();
+  } catch {
+    throw new AiError("bad_output", "not json");
+  }
+  const choice = json.choices?.[0];
+  if (choice?.message?.refusal) throw new AiError("refused", "refused");
+  if (choice?.finish_reason === "length") throw new AiError("too_long_output", "length");
+  const content = choice?.message?.content;
+  if (!content) throw new AiError("bad_output", "empty");
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    throw new AiError("bad_output", "answer is not json");
+  }
+  const ok = o.schema.safeParse(parsed);
+  if (!ok.success) throw new AiError("bad_output", "answer has the wrong shape");
+
+  const u = json.usage;
+  return { data: ok.data, usage: { prompt: u?.prompt_tokens ?? 0, completion: u?.completion_tokens ?? 0, total: u?.total_tokens ?? 0 } };
+}

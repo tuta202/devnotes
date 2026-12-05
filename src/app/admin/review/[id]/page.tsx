@@ -3,12 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { gradeReview } from "@/app/admin/actions";
 import { Markdown } from "@/components/markdown";
+import { QuizPanel } from "@/components/quiz-panel";
 import { TextSizeControl } from "@/components/text-size-control";
 import { TagChip } from "@/components/tag-chip";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { IconArrowLeft, IconEdit } from "@/components/ui/icons";
+import { aiConfigured } from "@/lib/ai-route";
 import { getNoteById, listNoteIndex } from "@/lib/notes";
+import { quizStatus } from "@/lib/quiz-store";
 import { GRADE_LABEL, REVIEW_GRADES, daysBetween, describeDays, nextReview, todayLocal, type ReviewGrade } from "@/lib/review";
 import { getReview } from "@/lib/reviews";
 import { STATUS_LABEL } from "@/lib/note-schema";
@@ -34,6 +37,8 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
   const today = todayLocal();
   const overdue = daysBetween(review.due_on, today);
   const md = resolveWikilinks(note.content_md, index);
+  // How many questions are saved for this note, whether it was edited since, and the last quiz: from the database only, no AI call.
+  const quiz = aiConfigured() ? await quizStatus(note.id, note.content_md).catch(() => undefined) : undefined;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -45,6 +50,18 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
         <p role="alert" className="rounded-xl bg-danger-subtle p-4 text-meta font-medium text-danger-fg">
           Could not save your answer. Please try again.
         </p>
+      )}
+
+      {aiConfigured() && (
+        <section aria-labelledby="quiz-title" className="space-y-3 rounded-2xl border border-border bg-surface p-5 sm:p-6">
+          <div className="space-y-1">
+            <h2 id="quiz-title" className="text-card font-semibold">
+              Test yourself
+            </h2>
+            <p className="text-meta text-fg-muted">Reading again is easy to mistake for remembering. Try the questions first, from memory, then read the note below to see what you missed.</p>
+          </div>
+          <QuizPanel noteId={note.id} showReminderHint initial={quiz} />
+        </section>
       )}
 
       <article className="rounded-2xl border border-border bg-surface p-5 sm:p-8">

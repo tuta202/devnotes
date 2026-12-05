@@ -9,13 +9,16 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { IconClock, IconDownload, IconExternal, IconImage, IconTrash, IconUpload } from "@/components/ui/icons";
 import { Field, Input, RequiredMark, Textarea, inputClass } from "@/components/ui/input";
-import { RestructureDialog, IconSparkle, type ApplyChoice } from "@/components/restructure-dialog";
+import { RestructureDialog, IconSparkle } from "@/components/restructure-dialog";
+import { QuizPanel } from "@/components/quiz-panel";
 import { ReviewToggle } from "@/components/review-toggle";
+import { SuggestDialog, type SuggestPick } from "@/components/suggest-dialog";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { acceptWiki, backspacePair, calloutEdit, continueList, countWords, diagramEdit, filterNotes, indentLines, linkEdit, pasteUrlOverSelection, tableEdit, typeChar, wikiQuery, type Edit, type WikiQuery } from "@/lib/editor-keys";
 import { hasFrontmatter, parseMarkdownFile } from "@/lib/frontmatter";
 import type { RestructureResult } from "@/lib/restructure";
+import type { Suggestion } from "@/lib/suggest";
 import { draftKey, fieldsKey, isWorthKeeping, readDraft, removeDraft, writeDraft, type DraftFields, type NoteDraft } from "@/lib/note-draft";
 import type { Revision, RevisionRow } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
@@ -105,8 +108,12 @@ export function NoteEditor({
   const [aiOpen, setAiOpen] = useState(false);
   // Each time the dialog is opened it starts fresh (a new key), so an old answer never sits next to text that has changed since.
   const [aiRun, setAiRun] = useState(0);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [suggestRun, setSuggestRun] = useState(0);
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [quizRun, setQuizRun] = useState(0);
   // What the fields held just before the AI version went in: "Undo AI" puts it back, until the next save.
-  const [aiUndo, setAiUndo] = useState<{ title: string; slug: string; slugTouched: boolean; excerpt: string; tags: string; content: string } | null>(null);
+  const [aiUndo, setAiUndo] = useState<{ title: string; slug: string; slugTouched: boolean; excerpt: string; tags: string; content: string; series: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [revisions, setRevisions] = useState<RevisionRow[] | null>(null);
   const [revision, setRevision] = useState<Revision | null>(null);
@@ -265,7 +272,7 @@ export function NoteEditor({
   }
 
   /* ───────────── restructure with AI ───────────── */
-  async function applyAi(r: RestructureResult, pick: ApplyChoice) {
+  async function applyAi(r: RestructureResult) {
     // A saved note: keep the text being replaced in its history first (the history only keeps one version per 5 minutes).
     if (id) {
       const kept = await snapshotNote(id);
@@ -274,13 +281,30 @@ export function NoteEditor({
         return;
       }
     }
-    setAiUndo({ title, slug, slugTouched, excerpt, tags, content });
+    setAiUndo({ title, slug, slugTouched, excerpt, tags, content, series });
     setContent(r.content_md);
-    if (pick.title && r.title) onTitle(r.title);
-    if (pick.excerpt && r.excerpt) setExcerpt(r.excerpt);
-    if (pick.tags && r.tags.length > 0) setTags(r.tags.join(", "));
     setAiOpen(false);
-    toast("The restructured text is in the editor. Read it through, then Save. “Undo AI” brings your text back.", "success");
+    // A post that still lacks its title, summary or tags is next in line for "Suggest details": open it, ready to click.
+    // (Nothing is sent until the person clicks "Suggest" there.)
+    const missing = title.trim() === "" || excerpt.trim() === "" || parseTags(tags).length === 0;
+    if (missing) {
+      setSuggestRun((n) => n + 1);
+      setSuggestOpen(true);
+      toast("The restructured text is in the editor. Next: suggest the missing details.", "success");
+    } else {
+      toast("The restructured text is in the editor. Read it through, then Save. “Undo AI” brings your text back.", "success");
+    }
+  }
+
+  /** Fill in the fields the person ticked in "Suggest details". The text of the post is not touched. */
+  function applySuggestion(s: Suggestion, pick: SuggestPick) {
+    setAiUndo((u) => u ?? { title, slug, slugTouched, excerpt, tags, content, series });
+    if (pick.title && s.title) onTitle(s.title);
+    if (pick.excerpt && s.excerpt) setExcerpt(s.excerpt);
+    if (pick.tags && s.tags.length > 0) setTags(s.tags.join(", "));
+    if (pick.series && s.series) setSeries(s.series);
+    setSuggestOpen(false);
+    toast("Details filled in. Check them, then Save. “Undo AI” puts the old ones back.", "success");
   }
 
   function undoAi() {
@@ -290,6 +314,7 @@ export function NoteEditor({
     setSlugTouched(aiUndo.slugTouched);
     setExcerpt(aiUndo.excerpt);
     setTags(aiUndo.tags);
+    setSeries(aiUndo.series);
     setContent(aiUndo.content);
     setAiUndo(null);
   }
@@ -589,6 +614,34 @@ export function NoteEditor({
           >
             <IconSparkle className="size-4" /> Restructure with AI
           </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setSuggestRun((n) => n + 1);
+              setSuggestOpen(true);
+            }}
+            disabled={!aiEnabled || content.trim() === ""}
+            title={!aiEnabled ? "AI is not set up on this server (OPENAI_API_KEY)" : content.trim() === "" ? "Write or paste some text first" : "Suggest a title, summary, tags and series"}
+          >
+            <IconSparkle className="size-4" /> Suggest details
+          </Button>
+          {id && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setQuizRun((n) => n + 1);
+                setQuizOpen(true);
+              }}
+              disabled={!aiEnabled}
+              title={aiEnabled ? "Test yourself on the saved version of this post" : "AI is not set up on this server (OPENAI_API_KEY)"}
+            >
+              <IconSparkle className="size-4" /> Quiz me
+            </Button>
+          )}
           {aiUndo && (
             <Button type="button" variant="ghost" size="sm" onClick={undoAi}>
               Undo AI
@@ -833,12 +886,37 @@ export function NoteEditor({
           key={aiRun}
           open={aiOpen}
           onClose={() => setAiOpen(false)}
-          title={title}
           content={content}
-          excerptSet={excerpt.trim() !== ""}
-          tagsSet={parseTags(tags).length > 0}
           onApply={applyAi}
         />
+      )}
+
+      {aiEnabled && (
+        <SuggestDialog
+          key={`s${suggestRun}`}
+          open={suggestOpen}
+          onClose={() => setSuggestOpen(false)}
+          content={content}
+          title={title}
+          excerpt={excerpt}
+          tags={parseTags(tags)}
+          series={series}
+          onApply={applySuggestion}
+        />
+      )}
+
+      {aiEnabled && id && (
+        <Dialog open={quizOpen} onClose={() => setQuizOpen(false)} label="Quiz me" variant="wide">
+          <div className="space-y-4 p-6">
+            <div className="flex items-start justify-between gap-4">
+              <h2 className="text-card font-semibold">Quiz me: {title || "this post"}</h2>
+              <Button variant="ghost" size="sm" onClick={() => setQuizOpen(false)}>
+                Close
+              </Button>
+            </div>
+            {quizOpen && <QuizPanel key={`q${quizRun}`} noteId={id} />}
+          </div>
+        </Dialog>
       )}
 
       <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} label="Version history" variant="wide">

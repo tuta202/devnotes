@@ -15,7 +15,6 @@ export const IconSparkle = ({ className }: { className?: string }) => (
 );
 
 type Answer = { result: RestructureResult; missing: Missing[]; words: { before: number; after: number }; usage: Usage };
-export type ApplyChoice = { title: boolean; excerpt: boolean; tags: boolean };
 
 const PRESETS = [
   { label: "Short and to the point", text: "Keep it short and to the point." },
@@ -31,22 +30,17 @@ const KIND_LABEL: Record<NoteKind, string> = { unclear: "Unclear", contradiction
  * says what to double-check, and only changes the editor when the person chooses "Use this version".
  */
 export function RestructureDialog({
-  open, onClose, title, content, excerptSet, tagsSet, onApply,
+  open, onClose, content, onApply,
 }: {
   open: boolean;
   onClose: () => void;
-  title: string;
   content: string;
-  /** The note already has a summary / tags: those suggestions start unticked so they do not overwrite the person's own. */
-  excerptSet: boolean;
-  tagsSet: boolean;
-  onApply: (result: RestructureResult, use: ApplyChoice) => Promise<void> | void;
+  onApply: (result: RestructureResult) => Promise<void> | void;
 }) {
   const [instruction, setInstruction] = useState("");
   const [phase, setPhase] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [use, setUse] = useState<ApplyChoice>({ title: false, excerpt: false, tags: false });
   const [applying, setApplying] = useState(false);
   const abort = useRef<AbortController | null>(null);
 
@@ -70,7 +64,7 @@ export function RestructureDialog({
       const res = await fetch("/admin/ai/restructure", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content_md: content, title, instruction: instruction.trim() || undefined }),
+        body: JSON.stringify({ content_md: content, instruction: instruction.trim() || undefined }),
         signal: controller.signal,
       });
       const json = (await res.json().catch(() => null)) as ({ ok: true } & Answer) | { ok: false; error?: string } | null;
@@ -80,7 +74,6 @@ export function RestructureDialog({
         return;
       }
       setAnswer(json);
-      setUse({ title: title.trim() === "", excerpt: !excerptSet, tags: !tagsSet });
       setPhase("done");
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
@@ -93,7 +86,7 @@ export function RestructureDialog({
     if (!answer || applying) return;
     setApplying(true);
     try {
-      await onApply(answer.result, use);
+      await onApply(answer.result);
     } finally {
       setApplying(false);
     }
@@ -109,7 +102,7 @@ export function RestructureDialog({
               <IconSparkle className="size-5" /> Restructure with AI
             </h2>
             <p className="mt-1 text-meta text-fg-muted">
-              The AI reorganises your text into a post: same facts, clearer structure. Nothing changes in the editor until you choose “Use this version”. Your note is sent to OpenAI only when you click “Restructure”.
+              The AI reorganises your text into a post: same facts, clearer structure. It does not touch the title, summary or tags (use “Suggest details” for those). Nothing changes in the editor until you choose “Use this version”. Your note is sent to OpenAI only when you click “Restructure”.
             </p>
           </div>
           <Button variant="ghost" size="sm" onClick={onClose}>
@@ -201,23 +194,6 @@ export function RestructureDialog({
                 </ul>
               </div>
             )}
-
-            <fieldset className="space-y-2 rounded-lg border border-border p-3">
-              <legend className="px-1 text-meta font-medium text-fg">Also fill in</legend>
-              {([
-                ["title", "Title", r.title],
-                ["excerpt", "Summary", r.excerpt],
-                ["tags", "Tags", r.tags.join(", ")],
-              ] as const).map(([key, label, value]) => (
-                <label key={key} className="flex items-start gap-2 text-meta">
-                  <input type="checkbox" checked={use[key]} onChange={(e) => setUse((u) => ({ ...u, [key]: e.target.checked }))} className="mt-1 size-4 accent-brand" />
-                  <span className="min-w-0">
-                    <span className="font-medium text-fg">{label}: </span>
-                    <span className="break-words text-fg-muted">{value || "(none suggested)"}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
 
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" onClick={() => void accept()} disabled={applying}>

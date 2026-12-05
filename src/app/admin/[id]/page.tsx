@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { NoteEditor } from "@/components/note-editor";
+import { aiConfigured } from "@/lib/ai-route";
 import { getNoteById, listNoteIndex, listSeriesTitles } from "@/lib/notes";
 import { getReview } from "@/lib/reviews";
 
@@ -29,7 +30,7 @@ export default async function EditNotePage({ params }: PageProps<"/admin/[id]">)
       seriesTitles={seriesTitles}
       noteIndex={noteIndex}
       reviewDueOn={review?.due_on ?? null}
-      aiEnabled={Boolean(process.env.OPENAI_API_KEY)}
+      aiEnabled={aiConfigured()}
     />
   );
 }

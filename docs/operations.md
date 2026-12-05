@@ -11,7 +11,7 @@ Hướng dẫn ngắn (tiếng Anh) nằm ở [`../README.md`](../README.md); t�
 | `CRON_SECRET` | Vercel (Production) | Bí mật ≥ 16 ký tự; Vercel Cron gửi nó; DB lưu **băm SHA-256** của nó |
 | `RESEND_API_KEY`, `REVIEW_EMAIL_TO`, `REVIEW_EMAIL_FROM` | Vercel (Production) | Email nhắc ôn (tuỳ chọn) |
 | `OPENAI_API_KEY` | Vercel (Production) + `.env.local` | Khoá cho "Restructure with AI" (tuỳ chọn; thiếu thì nút bị khoá). **Đặt hạn mức chi tiêu hằng tháng** ở platform.openai.com. |
-| `OPENAI_MODEL`, `OPENAI_REASONING_EFFORT`, `OPENAI_BASE_URL` | Như trên | Tuỳ chọn. Model mặc định `gpt-6-luna` (chưa kiểm chứng trên tài khoản thật: nếu tên không tồn tại, hộp thoại báo lỗi; đặt `OPENAI_MODEL` thành model bạn dùng được). `OPENAI_REASONING_EFFORT` (`minimal`/`low`/`medium`/`high`, mặc định **`low`**; `off` = không gửi): việc sắp xếp lại cần trật tự chứ không cần suy nghĩ lâu, mỗi token suy luận tốn thời gian và tiền. Model không nhận tham số này (trả 400 nhắc tới `reasoning`) sẽ được gọi lại không kèm nó, nên mặc định an toàn. |
+| `OPENAI_MODEL`, `OPENAI_LIGHT_MODEL`, `OPENAI_REASONING_EFFORT`, `OPENAI_BASE_URL` | Như trên | Tuỳ chọn. `OPENAI_LIGHT_MODEL` là model nhẹ hơn cho việc nhỏ ("Suggest details"); bỏ trống thì dùng `OPENAI_MODEL`. Model mặc định `gpt-6-luna` (chưa kiểm chứng trên tài khoản thật: nếu tên không tồn tại, hộp thoại báo lỗi; đặt `OPENAI_MODEL` thành model bạn dùng được). `OPENAI_REASONING_EFFORT` (`minimal`/`low`/`medium`/`high`, mặc định **`low`**; `off` = không gửi): việc sắp xếp lại cần trật tự chứ không cần suy nghĩ lâu, mỗi token suy luận tốn thời gian và tiền. Model không nhận tham số này (trả 400 nhắc tới `reasoning`) sẽ được gọi lại không kèm nó, nên mặc định an toàn. |
 | `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | **Chỉ `.env.local` ở máy cá nhân** | `create-admin`, `import:notes`, `backup`. **Không bao giờ đặt service-role key lên Vercel**: app không cần. |
 
 ## 2. Chạy ở máy cá nhân (cần Docker)
@@ -50,7 +50,7 @@ Cron chạy 01:00 UTC mỗi ngày (`vercel.json`) = khoảng 08:00 giờ Việt 
 
 ### 4b. Restructure with AI (tuỳ chọn)
 
-1. Áp `supabase/migrations/20261207000100_snapshot_note.sql` lên cloud **trước** khi deploy (chỉ thêm một hàm).
+1. Áp lên cloud **trước** khi deploy: `supabase/migrations/20261207000100_snapshot_note.sql` (một hàm) và `20261208000100_note_quiz.sql` (hai bảng và hai hàm cho "Quiz me"); cả hai chỉ thêm.
 2. Tạo khoá ở platform.openai.com, đặt hạn mức chi tiêu, rồi thêm `OPENAI_API_KEY` (và nếu cần `OPENAI_MODEL`) vào Vercel; redeploy.
 3. Giới hạn: một lần gửi tối đa 30.000 ký tự (dài hơn thì từ chối thay vì cắt); route chạy tối đa 120 giây (gói Vercel có thể giới hạn thấp hơn: nếu hay hết giờ, đặt `OPENAI_REASONING_EFFORT=low` hoặc chọn model nhanh hơn). Hộp thoại hiện số token đã dùng.
 4. Lỗi hiện thành một câu cố định (khoá sai, hết hạn mức, quá giờ, API lỗi); chi tiết chỉ nằm trong log của server.
