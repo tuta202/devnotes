@@ -181,6 +181,11 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
               </Button>
             )}
           </div>
+          {status.size > 0 && count > status.size && (
+            <p role="status" className="text-label text-warning-fg">
+              Only {status.size} question{status.size === 1 ? " is" : "s are"} saved for this post, so a quiz asks {status.size}, not {count}. The number saved follows the length of the post (about one per 120 words, at least 6).
+            </p>
+          )}
           <p className="text-label text-fg-muted">
             {status.size > 0
               ? `${status.size} questions are saved for this post, so starting a quiz costs nothing.`
@@ -228,6 +233,11 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
       {(phase === "answering" || phase === "grading" || phase === "revealing") && (
         <div className="space-y-4">
           {wrote && <p className="rounded-lg bg-surface-2 px-3 py-2 text-meta text-fg-muted">New questions were written and saved ({status.size} in all); this quiz asks {questions.length} of them.</p>}
+          {questions.length < count && (
+            <p role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
+              This quiz has {questions.length} question{questions.length === 1 ? "" : "s"}, not the {count} you chose: only {status.size} are saved for this post. A longer post gets more.
+            </p>
+          )}
           <p className="text-meta text-fg-muted">Answer from memory, in your own words. Leave one empty to skip it.</p>
           <ol className="space-y-4">
             {questions.map((q, i) => (
