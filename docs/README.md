@@ -35,7 +35,7 @@ khoản (admin)**; quyền đọc/ghi do RLS và các hàm trong database quyế
 - [security.md](security.md) — mô hình mối đe doạ, RLS, ranh giới admin, các quyết định bảo mật và cách kiểm chứng.
 - [performance.md](performance.md) — những gì đã tối ưu (kèm số đo khi có), cách đo lại, việc còn mở.
 - [operations.md](operations.md) — cài đặt, biến môi trường, deploy đúng thứ tự, import, sao lưu, kiểm thử, bẫy khi sửa code.
-- [ai-features.md](ai-features.md) — ba tính năng AI (Restructure, Suggest details, Quiz me): nghiệp vụ, luồng người dùng, luồng kỹ thuật, dữ liệu, cấu hình, lỗi thường gặp.
+- [ai-features.md](ai-features.md) — ba tính năng AI (Restructure, Suggest details, Quiz me): nghiệp vụ kèm ví dụ (kể cả Quiz: bộ câu hỏi, đoạn nguồn, chọn câu, chấm, cảnh báo khi bài đổi), luồng kỹ thuật, dữ liệu, cấu hình, lỗi thường gặp.
 
 ## Số liệu nhanh (thời điểm viết)
 
