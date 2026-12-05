@@ -103,6 +103,12 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
     setPhase("answering");
   }
 
+  /** New questions replace the saved ones together with their history (what was asked, how it went): ask before throwing that away. */
+  function writeNew() {
+    if ((status.size > 0 || !known) && !window.confirm("Write new questions? The saved questions are replaced, and so is the record of how you answered them. This uses tokens.")) return;
+    void start(true);
+  }
+
   async function checkWithAi() {
     const c = controller();
     setPhase("grading");
@@ -170,7 +176,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
               </select>
             </label>
             {(status.size > 0 || !known) && (
-              <Button type="button" variant="secondary" size="sm" onClick={() => void start(true)} title="Asks the AI for a fresh set of questions and replaces the saved ones (uses tokens)">
+              <Button type="button" variant="secondary" size="sm" onClick={writeNew} title="Asks the AI for a fresh set of questions and replaces the saved ones (uses tokens)">
                 Write new questions
               </Button>
             )}
@@ -186,7 +192,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
           {status.stale && (
             <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
               <span className="min-w-0 flex-1">This post was edited after these questions were written, so some may be out of date.</span>
-              <Button type="button" size="sm" variant="secondary" onClick={() => void start(true)}>
+              <Button type="button" size="sm" variant="secondary" onClick={writeNew}>
                 Write new questions
               </Button>
             </div>

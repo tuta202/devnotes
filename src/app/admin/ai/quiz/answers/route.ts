@@ -14,7 +14,10 @@ export async function POST(request: Request) {
   if (!g.ok) return g.response;
   const parsed = bodySchema.safeParse(g.body);
   if (!parsed.success) return aiFail(400, "bad_request", "The request is not valid.");
-  const bank = await loadBank(parsed.data.note_id).catch(() => null);
+  const bank = await loadBank(parsed.data.note_id).catch((e) => {
+    console.error("quiz store failed", e);
+    return null;
+  });
   if (!bank) return aiFail(500, "store", "Could not read the questions. Please try again.");
   const byId = new Map(bank.map((q) => [q.id, q.reference]));
   if (parsed.data.question_ids.some((id) => !byId.has(id))) return aiFail(409, "stale_questions", "These questions are no longer saved (new ones were written). Start a new quiz.");

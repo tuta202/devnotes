@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { aiError, aiFail, aiGuard, aiReply, aiSignal } from "@/lib/ai-route";
-import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, buildMessages, callRestructure, missingFrom, wordCount } from "@/lib/restructure";
+import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, buildMessages, callRestructure, missingFrom, restructureMaxTokens, wordCount } from "@/lib/restructure";
 
-/** A long note can take a while: the model reads it, plans, and writes the whole post. */
+/** A long note can take a while: the model reads it, plans, and writes the whole post. (Keep MAX_SECONDS equal to it: aiSignal ends the call a little before.) */
 export const maxDuration = 120;
+const MAX_SECONDS = 120;
 
 const bodySchema = z.object({
   content_md: z.string().refine((s) => s.trim().length > 0, "empty"),
@@ -32,7 +33,8 @@ export async function POST(request: Request) {
     const { result, usage } = await callRestructure({
       ...g.settings,
       messages: buildMessages({ content: content_md, instruction }),
-      signal: aiSignal(request),
+      maxCompletionTokens: restructureMaxTokens(content_md.length),
+      signal: aiSignal(request, MAX_SECONDS),
     });
     return aiReply(200, {
       ok: true,

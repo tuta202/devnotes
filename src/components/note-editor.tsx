@@ -291,6 +291,9 @@ export function NoteEditor({
       setSuggestRun((n) => n + 1);
       setSuggestOpen(true);
       toast("The restructured text is in the editor. Next: suggest the missing details.", "success");
+    } else if (dirty) {
+      // The history keeps the SAVED text; what was typed since the last save lives only in "Undo AI" until the page is closed.
+      toast("The restructured text is in the editor. Your unsaved edits are kept only by “Undo AI” until you leave the page: use it now if you want them back.", "success");
     } else {
       toast("The restructured text is in the editor. Read it through, then Save. “Undo AI” brings your text back.", "success");
     }

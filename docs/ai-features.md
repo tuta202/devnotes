@@ -205,7 +205,7 @@ Mục tiêu: kiểm tra bạn **nhớ thật** ghi chú, thay vì chỉ đọc l
 
 | Tình huống | Điều xảy ra |
 |---|---|
-| Bấm **Write new questions** | AI viết lại cả bộ, **thay** bộ cũ (thống kê từng câu về 0); các lần làm cũ vẫn giữ trong lịch sử |
+| Bấm **Write new questions** | Hỏi xác nhận trước (vì bộ cũ và thống kê từng câu sẽ mất). AI viết lại cả bộ, **thay** bộ cũ (thống kê từng câu về 0); các lần làm cũ vẫn giữ trong lịch sử. Nếu bộ mới **quá ít** (dưới một nửa số cần, hoặc ít hơn bộ đang lưu) thì **giữ bộ cũ** và báo lỗi. Hai yêu cầu viết cùng lúc cho một bài: yêu cầu sau bị từ chối (409 `busy`) để không trả tiền hai lần (chỉ trong một instance server) |
 | Bạn **sửa bài** sau khi bộ được viết | Trang hiện cảnh báo vàng "bài đã sửa sau khi viết các câu này, có thể một số câu đã lỗi thời" kèm nút viết lại. **Không tự viết lại** (để không tốn token ngoài ý muốn). Quiz vẫn dùng được; AI chấm theo **bài hiện tại** |
 | Bài quá ngắn (dưới khoảng 120 ký tự) | Từ chối: "bài quá ngắn để hỏi" |
 | Bài quá dài (trên 30.000 ký tự) | Từ chối với số ký tự và giới hạn |
@@ -277,7 +277,7 @@ sequenceDiagram
 | Biến | Mặc định | Việc |
 |---|---|---|
 | `OPENAI_API_KEY` | (không có) | Bắt buộc để dùng AI. Chỉ ở server. Thiếu thì các nút bị khoá |
-| `OPENAI_MODEL` | `gpt-6-luna` | Model chính (Restructure, Quiz). Tên mặc định **chưa kiểm chứng** trên tài khoản thật: nếu không tồn tại, hộp thoại báo lỗi chung và log server có chi tiết |
+| `OPENAI_MODEL` | `gpt-6-luna` | Model chính (Restructure, Quiz). Tên mặc định **chưa kiểm chứng** trên tài khoản thật: nếu không tồn tại, hộp thoại báo lỗi `bad_model` (xem bảng lỗi) và log server có chi tiết |
 | `OPENAI_LIGHT_MODEL` | = `OPENAI_MODEL` | Model nhẹ hơn cho việc nhỏ (Suggest details) |
 | `OPENAI_REASONING_EFFORT` | `low` | `minimal` / `low` / `medium` / `high` hoặc `off` (không gửi). Thấp hơn = nhanh và rẻ hơn. Model không nhận tham số (trả 400 nhắc tới `reasoning`) được gọi lại không kèm nó |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Endpoint tương thích OpenAI khác (proxy, hoặc máy chủ giả khi thử) |
@@ -294,8 +294,8 @@ sequenceDiagram
 | Quiz: bộ câu hỏi / mỗi lần hỏi | 6-15 câu / 3, 5 hoặc 8 câu |
 | Quiz: câu trả lời | ≤ 2.000 ký tự mỗi câu |
 | Quiz: lịch sử | 100 lần gần nhất mỗi bài |
-| Thời gian một lần gọi | tối đa 100 giây (route `maxDuration`: Restructure 120 s, Quiz 90 s, Suggest 60 s; **gói Vercel có thể giới hạn thấp hơn**) |
-| Token đầu ra tối đa | Restructure 20.000, viết câu hỏi 10.000, chấm 8.000, Suggest 4.000 |
+| Thời gian một lần gọi | Mỗi route tự cắt cuộc gọi tới model **10 giây trước** `maxDuration` của chính nó (Restructure 120 s → 110 s, Quiz 90 s → 80 s, Suggest 60 s → 50 s), để người dùng nhận câu "took too long" thay vì lỗi trống của nền tảng; **gói Vercel có thể giới hạn thấp hơn** |
+| Token đầu ra tối đa | Restructure **tính theo độ dài bài** (`restructureMaxTokens`: 0,6 × số ký tự + 12.000, từ 16.000 tới 60.000; đủ chứa lại cả bài tiếng Việt cùng phần model "nghĩ"), viết câu hỏi 10.000, chấm 8.000, Suggest 4.000. Đây là trần, chỉ token thực sự viết ra mới tính tiền |
 
 ## 8. Bảo mật và riêng tư (tóm tắt, chi tiết ở [security.md](security.md) mục 2.6)
 
@@ -314,7 +314,8 @@ Lỗi hiện trong hộp thoại là **một câu cố định**. Chi tiết th�
 | AI is not set up on this server | `not_configured` (503) | Thiếu `OPENAI_API_KEY` | Thêm biến trên Vercel, Redeploy |
 | The AI service rejected the API key | `auth` (503) | Khoá sai/hết hạn | Kiểm tra khoá |
 | …too many requests or no credit left | `rate_limited` (429) | Hết hạn mức/credit hoặc gọi quá nhanh | Xem tài khoản OpenAI, thử lại sau |
-| The AI service could not be reached or returned an error | `upstream` (502) | Mạng lỗi, **hoặc tên model sai**, hoặc API lỗi | Xem log `ai (`: nếu 404/400 nhắc tới model thì đặt lại `OPENAI_MODEL` |
+| The AI service does not accept the configured model… | `bad_model` (503) | API trả 404 / `model_not_found` / "invalid model": tên model sai, tài khoản không có quyền, hoặc `OPENAI_BASE_URL` sai | Đặt lại `OPENAI_MODEL` / `OPENAI_LIGHT_MODEL` (và kiểm tra `OPENAI_BASE_URL`) |
+| The AI service could not be reached or returned an error | `upstream` (502) | Mạng lỗi hoặc API lỗi | Xem log `ai (` |
 | The AI took too long | `timeout` (504) | Bài dài, model suy luận lâu, hoặc gói Vercel cắt sớm | Thử bài ngắn hơn; `OPENAI_REASONING_EFFORT=low`; model nhanh hơn |
 | The result did not fit in one answer | `too_long_output` (502) | Bài quá dài so với giới hạn đầu ra | Tách bài làm hai |
 | The AI returned an answer that could not be used | `bad_output` (502) | Model trả sai hình dạng JSON | Bấm lại; nếu lặp lại, xem log |

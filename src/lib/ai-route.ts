@@ -1,6 +1,7 @@
 import "server-only";
 import { AI_ERROR_TEXT, AiError, type AiErrorCode } from "@/lib/ai";
 import { requireAdmin } from "@/lib/admin-guard";
+import { getNoteById } from "@/lib/notes";
 
 /**
  * What every AI route does first and last, so the three of them (restructure, suggest, quiz) behave the same:
@@ -50,10 +51,34 @@ export async function aiGuard(request: Request, opts: { light?: boolean; /** fal
 export function aiError(e: unknown) {
   const code: AiErrorCode = e instanceof AiError ? e.code : "upstream";
   if (!(e instanceof AiError)) console.error("ai call failed", e);
-  const status = code === "auth" || code === "not_configured" ? 503 : code === "rate_limited" ? 429 : code === "timeout" ? 504 : code === "cancelled" ? 499 : 502;
+  const status = code === "auth" || code === "not_configured" || code === "bad_model" ? 503 : code === "rate_limited" ? 429 : code === "timeout" ? 504 : code === "cancelled" ? 499 : 502;
   return aiFail(status, code, AI_ERROR_TEXT[code]);
 }
 
-/** One model call may take a while; a longer limit than the platform default (the plan may cap it lower). */
-export const AI_TIMEOUT_MS = 100_000;
-export const aiSignal = (request: Request) => AbortSignal.any([request.signal, AbortSignal.timeout(AI_TIMEOUT_MS)]);
+/**
+ * Time kept back from the route's `maxDuration` for what comes after the model answers (saving, sending the reply). The model
+ * call must give up BEFORE the platform kills the route, otherwise the person gets a bare platform error instead of our sentence.
+ */
+export const AI_TIMEOUT_MARGIN_S = 10;
+
+/**
+ * The signal for one model call: the browser going away, or the time left in the route. Pass the route's own `maxDuration` (a route
+ * cannot import it: Next reads that export statically), so the two numbers are written next to each other and cannot drift apart.
+ */
+export const aiSignal = (request: Request, maxDurationSeconds: number) =>
+  AbortSignal.any([request.signal, AbortSignal.timeout(Math.max(1, maxDurationSeconds - AI_TIMEOUT_MARGIN_S) * 1000)]);
+
+/**
+ * The note a route works on, from the administrator's own session. A note that does not exist is a 404; a database that failed is a
+ * 500 (not a "not found" that would send the person looking for a post that is there).
+ */
+export async function aiNote(id: string) {
+  try {
+    const note = await getNoteById(id);
+    if (!note) return { ok: false as const, response: aiFail(404, "not_found", "That post was not found.") };
+    return { ok: true as const, note };
+  } catch (e) {
+    console.error("ai: could not load the note", e);
+    return { ok: false as const, response: aiFail(500, "store", "Could not read the post. Please try again.") };
+  }
+}

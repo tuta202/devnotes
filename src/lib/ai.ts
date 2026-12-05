@@ -9,7 +9,7 @@ import type { z } from "zod";
 export type Message = { role: "system" | "user"; content: string };
 export type Usage = { prompt: number; completion: number; total: number };
 
-export type AiErrorCode = "not_configured" | "upstream" | "timeout" | "cancelled" | "refused" | "too_long_output" | "bad_output" | "rate_limited" | "auth";
+export type AiErrorCode = "not_configured" | "upstream" | "timeout" | "cancelled" | "refused" | "too_long_output" | "bad_output" | "rate_limited" | "auth" | "bad_model";
 
 export class AiError extends Error {
   constructor(public code: AiErrorCode, message: string) {
@@ -28,7 +28,14 @@ export const AI_ERROR_TEXT: Record<AiErrorCode, string> = {
   bad_output: "The AI returned an answer that could not be used. Please try again.",
   rate_limited: "The AI service says there were too many requests or the account has no credit left. Try again later.",
   auth: "The AI service rejected the API key. Check OPENAI_API_KEY.",
+  bad_model: "The AI service does not accept the configured model (or the address is wrong). Set OPENAI_MODEL / OPENAI_LIGHT_MODEL to a model your account can use, and check OPENAI_BASE_URL if you set it.",
 };
+
+/**
+ * Makes sure `text` cannot close one of our own prompt blocks early (</notes>, also with spaces or another letter case inside the
+ * tag): the model must keep treating everything up to the real closing tag as material, never as instructions.
+ */
+export const escapeTags = (text: string, ...tags: string[]) => text.replace(new RegExp(`<\\s*/\\s*(${tags.join("|")})\\s*>`, "gi"), "<\\/$1>");
 
 export type StructuredCall<T> = {
   apiKey: string;
@@ -87,6 +94,8 @@ export async function callStructured<T>(o: StructuredCall<T>): Promise<{ data: T
     // The body is for the server log only; it can contain part of the request.
     const detail = await res.text().catch(() => "");
     console.error(`ai (${o.schemaName}): API answered`, res.status, detail.slice(0, 500));
+    // A wrong model name is a configuration mistake, not a network failure: say so (before the generic 4xx answers below).
+    if (res.status === 404 || /model_not_found|does not have access to model|model[^.\n]{0,80}(does not exist|is not supported|not supported)|invalid model/i.test(detail)) throw new AiError("bad_model", "model");
     if (res.status === 401 || res.status === 403) throw new AiError("auth", "auth");
     if (res.status === 429) throw new AiError("rate_limited", "rate limited");
     throw new AiError("upstream", `status ${res.status}`);

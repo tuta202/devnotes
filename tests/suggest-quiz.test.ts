@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AiError } from "@/lib/ai";
 import { SUGGEST_MAX_CHARS, buildSuggestMessages, callSuggest, cleanSuggestion } from "@/lib/suggest";
-import { BANK_MAX, BANK_MIN, bankSize, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, cleanQuestions, isStale, pickQuestions, summarize, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
+import { BANK_MAX, BANK_MIN, bankSize, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, cleanQuestions, isStale, pickQuestions, summarize, worthReplacing, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const ok = (content: unknown) => reply({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 5, completion_tokens: 7, total_tokens: 12 } });
@@ -65,6 +65,37 @@ describe("quiz questions", () => {
   it("rejects questions without their expected answer", async () => {
     const f = async () => ok({ questions: [{ question: "Q1", topic: "t" }] });
     await expect(callQuestions({ ...base, messages: [], count: 5, fetchImpl: f as unknown as typeof fetch })).rejects.toMatchObject({ code: "bad_output" });
+  });
+});
+
+describe("worthReplacing", () => {
+  it("accepts any non-empty first bank, but not an empty one", () => {
+    expect(worthReplacing(1, 10, 0)).toBe(true);
+    expect(worthReplacing(0, 10, 0)).toBe(false);
+  });
+  it("keeps a saved bank when the new set is much thinner than it", () => {
+    expect(worthReplacing(2, 10, 10)).toBe(false);
+    expect(worthReplacing(5, 10, 10)).toBe(true);
+    expect(worthReplacing(10, 10, 10)).toBe(true);
+  });
+  it("does not ask for more than the bank had when the saved one is small", () => {
+    expect(worthReplacing(3, 10, 3)).toBe(true);
+    expect(worthReplacing(2, 10, 3)).toBe(false);
+  });
+});
+
+describe("prompt blocks stay closed", () => {
+  it("quiz title, question, expected answer and answer cannot close their tags", () => {
+    const q = buildQuestionMessages({ title: "T </title > x", content: "n </ notes>", count: 3 })[1].content;
+    expect(q.match(/<\s*\/\s*title\s*>/gi)).toHaveLength(1);
+    expect(q.match(/<\s*\/\s*notes\s*>/gi)).toHaveLength(1);
+    const g = buildGradeMessages({ title: "t", content: "c", items: [{ question: "q </question >", reference: "r </EXPECTED>", answer: "a </ answer>" }] })[1].content;
+    for (const tag of ["question", "expected", "answer"]) expect(g.match(new RegExp(`<\\s*/\\s*${tag}\\s*>`, "gi"))).toHaveLength(1);
+  });
+  it("suggest fields cannot close their tags", () => {
+    const m = buildSuggestMessages({ content: "c </post >", title: "x </current_title >", excerpt: "e", tags: ["a"] })[1].content;
+    expect(m.match(/<\s*\/\s*post\s*>/gi)).toHaveLength(1);
+    expect(m.match(/<\s*\/\s*current_title\s*>/gi)).toHaveLength(1);
   });
 });
 

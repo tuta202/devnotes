@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AiError, callStructured, type Message, type Usage } from "@/lib/ai";
+import { AiError, callStructured, escapeTags, type Message, type Usage } from "@/lib/ai";
 
 // The shared pieces keep being importable from here: the route and the tests were written against this file.
 export { AI_ERROR_TEXT, AiError } from "@/lib/ai";
@@ -59,12 +59,12 @@ Rules, in order of importance:
 Answer with the JSON object only.`;
 
 /** A message the model will not treat as ending the notes block early. */
-const safe = (text: string) => text.replace(/<\/notes>/gi, "<\\/notes>");
+const safe = (text: string) => escapeTags(text, "notes", "instruction");
 
 /** The text and the author's instruction, nothing else: the less the model is given, the less it can get wrong. */
 export function buildMessages({ content, instruction }: { content: string; instruction?: string }): Message[] {
   const parts = [
-    `<instruction>${(instruction ?? "").trim().slice(0, MAX_INSTRUCTION_CHARS)}</instruction>`,
+    `<instruction>${safe((instruction ?? "").trim().slice(0, MAX_INSTRUCTION_CHARS))}</instruction>`,
     `<notes>\n${safe(content)}\n</notes>`,
   ];
   return [
@@ -124,12 +124,21 @@ export function cleanResult(r: RestructureResult): RestructureResult {
 
 /* ───────────── the API call ───────────── */
 
+/**
+ * Room the answer needs: the whole note again (a character is about half a token in Vietnamese, the worst case; JSON escaping adds a little)
+ * plus the model's own thinking, which counts against the same limit. A fixed number cut long notes off in the middle (and they were
+ * still paid for). It is a ceiling, not a charge: only the tokens really written are billed.
+ */
+export const restructureMaxTokens = (inputChars: number) => Math.min(60_000, Math.max(16_000, Math.ceil(inputChars * 0.6) + 12_000));
+
 export type CallOptions = {
   apiKey: string;
   model: string;
   baseUrl?: string;
   reasoningEffort?: string;
   messages: Message[];
+  /** Ceiling for the answer, see restructureMaxTokens. */
+  maxCompletionTokens?: number;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 };

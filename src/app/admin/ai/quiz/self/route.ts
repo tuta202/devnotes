@@ -20,7 +20,10 @@ export async function POST(request: Request) {
   if (!parsed.success) return aiFail(400, "bad_request", "The marks are not valid.");
   const { note_id, items } = parsed.data;
 
-  const bank = await loadBank(note_id).catch(() => null);
+  const bank = await loadBank(note_id).catch((e) => {
+    console.error("quiz store failed", e);
+    return null;
+  });
   if (!bank) return aiFail(500, "store", "Could not read the questions. Please try again.");
   const byId = new Map(bank.map((q) => [q.id, q]));
   if (items.some((it) => !byId.has(it.question_id)) || new Set(items.map((it) => it.question_id)).size !== items.length) {

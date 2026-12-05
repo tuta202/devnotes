@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { aiError, aiFail, aiGuard, aiReply, aiSignal } from "@/lib/ai-route";
-import { getNoteById } from "@/lib/notes";
+import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal } from "@/lib/ai-route";
+import { AI_ERROR_TEXT } from "@/lib/ai";
 import { MAX_ANSWER_CHARS, QUIZ_MAX_CHARS, buildGradeMessages, callGrades, summarize, type Grade, type Item } from "@/lib/quiz";
 import { loadBank, recordAttempt, type AttemptItem } from "@/lib/quiz-store";
 
 export const maxDuration = 90;
+const MAX_SECONDS = 90; // keep equal to maxDuration (aiSignal ends the call a little before it)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bodySchema = z.object({
@@ -18,14 +19,16 @@ const bodySchema = z.object({
  * saved bank (the browser sends only ids), and the note again from the database: they are the only source of truth for the grading.
  */
 export async function POST(request: Request) {
-  const g = await aiGuard(request);
+  // The key is only needed when something is really sent to the model (a quiz with every answer empty is graded without it).
+  const g = await aiGuard(request, { needsKey: false });
   if (!g.ok) return g.response;
   const parsed = bodySchema.safeParse(g.body);
   if (!parsed.success) return aiFail(400, "bad_request", "The answers are not valid.");
   const { note_id, items: given } = parsed.data;
 
-  const note = await getNoteById(note_id).catch(() => null);
-  if (!note) return aiFail(404, "not_found", "That post was not found.");
+  const loaded = await aiNote(note_id);
+  if (!loaded.ok) return loaded.response;
+  const note = loaded.note;
   const text = note.content_md.trim();
   if (text.length > QUIZ_MAX_CHARS) return aiFail(413, "too_long", "This post is too long for a quiz.");
 
@@ -48,8 +51,9 @@ export async function POST(request: Request) {
     // Nothing answered: nothing to grade, and no call (or cost).
     grades = items.map((it) => ({ verdict: "skipped", feedback: "", reference: it.reference }));
   } else {
+    if (!g.settings.apiKey) return aiFail(503, "not_configured", AI_ERROR_TEXT.not_configured);
     try {
-      ({ grades, usage } = await callGrades({ ...g.settings, messages: buildGradeMessages({ title: note.title, content: text, items }), items, signal: aiSignal(request) }));
+      ({ grades, usage } = await callGrades({ ...g.settings, messages: buildGradeMessages({ title: note.title, content: text, items }), items, signal: aiSignal(request, MAX_SECONDS) }));
     } catch (e) {
       return aiError(e);
     }
