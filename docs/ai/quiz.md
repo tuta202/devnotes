@@ -88,7 +88,7 @@ stateDiagram-v2
 |---|---|---|
 | **Chưa có câu hỏi** | "No questions yet for this post". Nói AI sẽ viết khoảng bao nhiêu câu trong bao nhiêu lần gọi và **tốn token** | **Write questions with AI**. Nếu bài quá ngắn (dưới ~120 ký tự) hoặc quá dài (trên 60.000 ký tự) thì nói rõ và không có nút |
 | **Đã có câu hỏi** | "12 questions saved · written 5 Dec", "Last quiz: 4 of 5 on 5 Dec". **Danh sách câu hỏi** (khung cuộn được): mỗi câu có chủ đề, và "Not asked yet" hoặc kết quả lần trước kèm số lần đã hỏi. **Không** hiện đáp án chuẩn | Tick câu, chọn số câu, Start quiz, hoặc Write new questions… |
-| **Đang viết câu hỏi** | "Writing the questions… this can take up to a minute" | Cancel |
+| **Đang viết câu hỏi** | Khung "Writing the questions…" có thanh chạy nhẹ (tắt khi máy bật giảm chuyển động), nói rõ **đóng cửa sổ vẫn được**: server viết xong sẽ lưu. Mở lại khi chưa xong vẫn thấy khung này, **không** có nút viết lại; xong thì tự chuyển sang danh sách câu hỏi | Cancel (chỉ khi lần viết này bắt đầu từ chính tab này) |
 | **Đang làm quiz** | Các câu hỏi cùng ô trả lời | Check with AI, Show answers (free), Stop this quiz |
 | **Tự chấm** | Câu trả lời của bạn cạnh đáp án chuẩn | Bấm Got it / Partly / Missed cho từng câu, rồi Save my marks |
 | **Xong** | Điểm, gợi ý nhắc ôn, từng câu với kết quả và nhận xét | Back to the questions |
@@ -192,7 +192,8 @@ Chỉ khi bấm **Replace the questions** mới gọi AI. Server cũng chặn: v
 | AI bỏ sót một câu bạn đã trả lời | Hỏi lại **một lần**, riêng câu đó. Nếu vẫn thiếu thì báo lỗi và **không ghi gì** (không âm thầm cho 0 điểm). Câu trả lời vẫn còn trên màn hình để bấm lại hoặc dùng Show answers |
 | Bộ bị thay ở tab khác trong lúc bạn đang trả lời | Chấm báo "những câu này không còn được lưu, hãy bắt đầu quiz mới" (409) |
 | Ghi kết quả vào DB lỗi sau khi AI đã chấm | Vẫn hiện kết quả, kèm dòng "kết quả chưa lưu nên không tính cho lần sau" |
-| Hai yêu cầu viết bộ cho cùng một bài | Yêu cầu sau bị từ chối (409 `busy`) để không trả tiền hai lần (chỉ trong một instance server) |
+| Hai yêu cầu viết bộ cho cùng một bài | Yêu cầu sau bị từ chối (409 `busy`) để không trả tiền hai lần (chỉ trong một instance server); panel chuyển sang chờ lần đang chạy |
+| Đóng popup khi đang viết, rồi mở lại | Vẫn thấy "Writing the questions…" (không có nút viết mới); xong thì danh sách tự hiện. Nếu lần viết đó thất bại, panel báo "không viết được lần này" |
 | Mọi câu đã lỗi thời và bạn không tick câu nào | Nút Start bị khoá (ô số ghi "of 0"). Server cũng từ chối nếu bị gọi thẳng (409 `all_outdated`). Viết lại bộ, hoặc tick các câu muốn dùng |
 | Bộ viết trước khi có đoạn nguồn (câu cũ) | Dùng được bình thường. Cảnh báo bài đổi là cảnh báo chung, không theo từng câu. Chấm bằng cách gửi cả bài (nếu ngắn) hoặc các đoạn khớp nhất. Bấm Write new questions… một lần để có đoạn nguồn |
 
@@ -290,7 +291,13 @@ Tổng 19 câu (khoảng 2.180 / 120), mỗi nhóm một lần gọi, chạy t�
 
 **Tất cả hoặc không gì cả.** Một nhóm lỗi, hoặc trả về dưới nửa số câu cần (nghĩa là phần bài đó gần như không có câu hỏi), thì các lần gọi còn lại bị huỷ, **bộ cũ giữ nguyên** và không ghi gì vào DB. Kết quả cuối còn qua `worthReplacing`: không thay bộ cũ bằng bộ nhỏ hơn quá nhiều.
 
-**Chống gọi trùng.** Khoá theo bài (`writing`, trong bộ nhớ của instance) từ chối yêu cầu viết thứ hai khi yêu cầu đầu chưa xong (409 `busy`).
+**Chống gọi trùng.** Khoá theo bài (`src/lib/quiz-lock.ts`, trong bộ nhớ của instance, đặt trên `globalThis` để mọi route dùng chung một bản) từ chối yêu cầu viết thứ hai khi yêu cầu đầu chưa xong (409 `busy`).
+
+**Đóng cửa sổ khi đang viết.** Đóng popup không ngắt lần viết: server vẫn gọi model và lưu bộ câu hỏi. Để người dùng không tưởng là chưa có gì, panel biết "đang viết" bằng hai cách:
+1. *Cùng tab:* `quiz-panel.tsx` giữ một bảng `writingNow` (theo bài) chứa yêu cầu đang bay. Panel mở lại cho đúng bài sẽ bám vào yêu cầu đó, không hiện nút viết.
+2. *Cửa sổ khác, hoặc trang đã tải lại:* `quizOverview` trả `generating` (đọc khoá ở trên). Panel thấy `generating: true` thì hỏi `quiz/bank` mỗi 4 giây tới khi xong. Bấm viết mà nhận 409 `busy` cũng vào chế độ chờ này.
+
+Các thao tác còn lại (lấy câu hỏi, chấm, xem đáp án, lưu tự chấm) **bị huỷ** khi panel đóng, giống Restructure và Suggest: không ai đọc kết quả nên không tốn thêm token.
 
 ### 2.4 Đoạn nguồn: đánh số khối, model chỉ trả số
 

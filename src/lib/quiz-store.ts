@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { isWriting } from "@/lib/quiz-lock";
 import { createClient } from "@/lib/supabase/server";
 import { QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, outdatedFlags, splitIntoGroups, type BankQuestion, type StoredQuestion, type Verdict } from "@/lib/quiz";
 import { wordCount } from "@/lib/restructure";
@@ -67,6 +68,8 @@ export type QuizOverview = {
   createdAt: string | null;
   questions: BankView[];
   last: { points: number; total: number; at: string; source: "ai" | "self" } | null;
+  /** The AI is writing the questions of this note right now (started here earlier, or in another window): do not offer to start again. */
+  generating: boolean;
   /** What writing the questions would take, so the cost is known before the click: how many questions, in how many AI calls. */
   plan: { questions: number; calls: number; tooShort: boolean; tooLong: boolean };
 };
@@ -86,6 +89,7 @@ export async function quizOverview(noteId: string, noteText: string): Promise<Qu
   const groups = text.length >= QUIZ_MIN_CHARS && text.length <= QUIZ_MAX_CHARS ? splitIntoGroups(text) : [];
   return {
     size: bank.length,
+    generating: isWriting(noteId),
     stale: bank.length > 0 && bank[0].content_hash !== hash,
     createdAt: bank[0]?.created_at ?? null,
     questions: bank.map((q, i) => ({ id: q.id, question: q.question, topic: q.topic, asked_count: q.asked_count, last_asked_at: q.last_asked_at, last_verdict: q.last_verdict, outdated: flags[i] })),

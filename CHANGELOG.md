@@ -8,6 +8,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 ### Added
 - GitHub Actions CI (`.github/workflows/ci.yml`): lint, type check and unit tests on every push to `main` and every pull request.
 
+### Fixed
+- **Quiz me**: closing the window while the questions are being written no longer lets the next visit offer to write them again. The panel now shows "Writing the questions…" (with a light progress bar) until the run ends, then shows the saved questions. Closing the window also cancels checking, getting a quiz and saving, like the other AI dialogs.
+
 ### Changed
 - Documentation reorganised: a short `README.md`; `docs/` split into getting started, features, development, operations and a `docs/ai/` folder; community files added (`LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, this changelog, GitHub issue and pull request templates).
 

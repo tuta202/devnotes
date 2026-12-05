@@ -30,17 +30,27 @@ const SELF_MARKS: { verdict: Verdict; label: string }[] = [
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-async function post<T>(path: string, body: object, signal: AbortSignal): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+async function post<T>(path: string, body: object, signal: AbortSignal): Promise<{ ok: true; data: T } | { ok: false; error: string; code?: string }> {
   try {
     const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
-    const json = (await res.json().catch(() => null)) as ({ ok: true } & T) | { ok: false; error?: string } | null;
-    if (!json || !json.ok) return { ok: false, error: (json && !json.ok && json.error) || "Something went wrong. Please try again." };
+    const json = (await res.json().catch(() => null)) as ({ ok: true } & T) | { ok: false; error?: string; code?: string } | null;
+    if (!json || !json.ok) return { ok: false, error: (json && !json.ok && json.error) || "Something went wrong. Please try again.", code: (json && !json.ok && json.code) || undefined };
     return { ok: true, data: json as T };
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") return { ok: false, error: "" };
     return { ok: false, error: "Could not reach the server. Please try again." };
   }
 }
+
+type Written = Awaited<ReturnType<typeof post<{ wrote: number; overview: QuizOverview; usage: Usage }>>>;
+
+/**
+ * Questions being written from this browser tab, by note. Closing the window does not stop them (the server finishes and saves), so a
+ * panel opened again for the same note attaches to the run instead of offering to start another one.
+ */
+const writingNow = new Map<string, { abort: AbortController; done: Promise<Written> }>();
+/** How often a panel asks the server whether a run started elsewhere (another window, a page that was reloaded) has finished. */
+const POLL_MS = 4000;
 
 /**
  * "Quiz me" for one saved note.
@@ -53,12 +63,14 @@ async function post<T>(path: string, body: object, signal: AbortSignal): Promise
  */
 export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteId: string; /** the three reminder buttons are on the same page: point at them */ showReminderHint?: boolean; /** what the page already knows; without it the panel asks the server when it opens */ initial?: QuizOverview }) {
   const [overview, setOverview] = useState<QuizOverview | null>(initial ?? null);
-  const [phase, setPhase] = useState<Phase>(initial ? "home" : "loading");
+  const [phase, setPhase] = useState<Phase>(initial ? (initial.generating || writingNow.has(noteId) ? "writing" : "home") : "loading");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [countText, setCountText] = useState("5");
   const [random, setRandom] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
-  const [wrote, setWrote] = useState<{ count: number; tokens: number } | null>(null);
+  const [wrote, setWrote] = useState<{ count: number; tokens: number | null } | null>(null);
+  /** The server said another run is already writing them (started in another window): wait for it. */
+  const [elsewhere, setElsewhere] = useState(false);
   const [questions, setQuestions] = useState<Asked[]>([]);
   const [answers, setAnswers] = useState<string[]>([]);
   const [references, setReferences] = useState<string[]>([]);
@@ -101,7 +113,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
       if (c.signal.aborted) return; // closed, or the effect ran again
       if (r.ok) {
         setOverview(r.data.overview);
-        setPhase("home");
+        setPhase(r.data.overview.generating || writingNow.has(noteId) ? "writing" : "home");
       } else {
         if (r.error) setError(r.error);
         setPhase("loadfailed");
@@ -109,6 +121,74 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
     });
     return () => c.abort();
   }, [initial, noteId]);
+
+  // Closing the window drops what is in flight (checking answers, getting a quiz) the way the other AI dialogs do. Writing the questions
+  // is the exception: the server finishes it and saves, and the panel shows it again when it is opened.
+  useEffect(() => {
+    return () => abort.current?.abort();
+  }, []);
+
+  // While the questions are being written: follow the run started from this tab (it may have been started before this panel was opened) …
+  const since = overview?.createdAt ?? null;
+  const remote = phase === "writing" && (elsewhere || !writingNow.has(noteId)); // started somewhere this panel cannot reach: it can only wait for it
+  useEffect(() => {
+    if (phase !== "writing") return;
+    const run = writingNow.get(noteId);
+    if (!run) return;
+    let live = true;
+    void run.done.then((r) => {
+      if (!live) return;
+      if (r.ok) {
+        setOverview(r.data.overview);
+        setSelected(new Set());
+        setWrote({ count: r.data.wrote, tokens: r.data.usage.total });
+        setPhase("home");
+      } else if (r.code === "busy") {
+        setElsewhere(true); // another window is writing them: wait for that one
+      } else {
+        if (r.error) setError(r.error);
+        setPhase("home");
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [phase, noteId]);
+
+  // … or, when it was started elsewhere (another window, a page that was reloaded), ask the server now and then until it is done.
+  useEffect(() => {
+    if (!remote) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poller = new AbortController();
+    const check = async () => {
+      const r = await post<{ overview: QuizOverview }>("/admin/ai/quiz/bank", { note_id: noteId }, poller.signal);
+      if (!live) return;
+      if (!r.ok) {
+        if (r.error) setError(r.error);
+        setElsewhere(false);
+        setPhase("home");
+        return;
+      }
+      const o = r.data.overview;
+      if (o.generating) {
+        timer = setTimeout(() => void check(), POLL_MS);
+        return;
+      }
+      setOverview(o);
+      setSelected(new Set());
+      setElsewhere(false);
+      if (o.createdAt !== since) setWrote({ count: o.size, tokens: null });
+      else setError("The questions were not written this time. You can try again.");
+      setPhase("home");
+    };
+    timer = setTimeout(() => void check(), 1500);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      poller.abort();
+    };
+  }, [remote, noteId, since]);
 
   const size = overview?.size ?? 0;
   // Questions whose passage of the note has changed are left out of automatic choices (they can still be ticked).
@@ -132,22 +212,19 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
   };
 
   /** Write the questions with the AI. When some are saved already, `replace` is what the confirmation sends. */
-  async function writeQuestions(replace: boolean) {
-    const c = controller();
+  function writeQuestions(replace: boolean) {
     setConfirmReplace(false);
-    setPhase("writing");
     setError(null);
     setWrote(null);
-    const r = await post<{ wrote: number; overview: QuizOverview; usage: Usage }>("/admin/ai/quiz/generate", { note_id: noteId, replace }, c.signal);
-    if (!r.ok) {
-      if (r.error) setError(r.error);
-      setPhase("home");
-      return;
-    }
-    setOverview(r.data.overview);
-    setSelected(new Set());
-    setWrote({ count: r.data.wrote, tokens: r.data.usage.total });
-    setPhase("home");
+    setElsewhere(false);
+    const c = new AbortController();
+    const done = post<{ wrote: number; overview: QuizOverview; usage: Usage }>("/admin/ai/quiz/generate", { note_id: noteId, replace }, c.signal);
+    const run = { abort: c, done };
+    writingNow.set(noteId, run);
+    void done.finally(() => {
+      if (writingNow.get(noteId) === run) writingNow.delete(noteId);
+    });
+    setPhase("writing"); // the effect above follows the run until it ends
   }
 
   /** Start a quiz from the saved questions: free, no AI. */
@@ -257,7 +334,8 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
         <div className="space-y-4">
           {wrote && (
             <p role="status" className="rounded-lg bg-success-subtle px-3 py-2 text-meta text-success-fg">
-              Wrote and saved {plural(wrote.count, "question")} ({wrote.tokens.toLocaleString("en-US")} tokens). Choose how to use them below.
+              Wrote and saved {plural(wrote.count, "question")}
+              {wrote.tokens !== null && ` (${wrote.tokens.toLocaleString("en-US")} tokens)`}. Choose how to use them below.
             </p>
           )}
 
@@ -274,7 +352,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
                   <p className="text-meta text-fg-muted">
                     The AI reads the post once and writes questions with the right answers taken from it ({cost}). That <strong className="font-semibold text-fg">uses tokens</strong>. The questions are then saved: every quiz after that is free.
                   </p>
-                  <Button type="button" onClick={() => void writeQuestions(false)} disabled={busy}>
+                  <Button type="button" onClick={() => writeQuestions(false)} disabled={busy}>
                     <IconSparkle className="size-4" /> Write questions with AI
                   </Button>
                 </>
@@ -417,7 +495,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
                     <li>It uses tokens: {cost}.</li>
                   </ul>
                   <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="danger" size="sm" onClick={() => void writeQuestions(true)} disabled={busy}>
+                    <Button type="button" variant="danger" size="sm" onClick={() => writeQuestions(true)} disabled={busy}>
                       Replace the questions
                     </Button>
                     <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmReplace(false)}>
@@ -438,18 +516,37 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
         </div>
       )}
 
-      {busy && (
+      {phase === "writing" && (
+        <div role="status" aria-live="polite" className="space-y-3 rounded-xl border border-border bg-surface-2 px-4 py-4">
+          <p className="text-card font-semibold text-fg">Writing the questions…</p>
+          <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-border">
+            <div className="h-full w-2/5 rounded-full bg-brand motion-safe:animate-pulse" />
+          </div>
+          <p className="text-meta text-fg-muted">
+            This can take up to a minute for a long post. You can close this window: the questions are saved when they are ready, and they will be here the next time you open it.
+          </p>
+          {!remote && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                const run = writingNow.get(noteId);
+                run?.abort.abort(); // the server stops the call and saves nothing
+                writingNow.delete(noteId);
+                setPhase("home");
+              }}
+            >
+              Cancel
+            </Button>
+          )}
+        </div>
+      )}
+
+      {busy && phase !== "writing" && (
         <div className="flex flex-wrap items-center gap-3">
           <span role="status" className="text-meta text-fg-muted">
-            {phase === "writing"
-              ? `Writing the questions… this can take up to a minute for a long post.`
-              : phase === "starting"
-                ? "Getting the questions…"
-                : phase === "grading"
-                  ? "Checking your answers…"
-                  : phase === "revealing"
-                    ? "Getting the answers…"
-                    : "Saving…"}
+            {phase === "starting" ? "Getting the questions…" : phase === "grading" ? "Checking your answers…" : phase === "revealing" ? "Getting the answers…" : "Saving…"}
           </span>
           <Button
             type="button"
@@ -457,7 +554,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
             size="sm"
             onClick={() => {
               abort.current?.abort();
-              setPhase(phase === "writing" || phase === "starting" ? "home" : phase === "grading" || phase === "revealing" ? "answering" : "selfcheck");
+              setPhase(phase === "starting" ? "home" : phase === "grading" || phase === "revealing" ? "answering" : "selfcheck");
             }}
           >
             Cancel

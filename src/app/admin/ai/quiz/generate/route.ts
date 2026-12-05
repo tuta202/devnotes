@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal } from "@/lib/ai-route";
 import { QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, callQuestionGroups, splitIntoGroups, worthReplacing } from "@/lib/quiz";
+import { beginWriting, endWriting } from "@/lib/quiz-lock";
 import { contentHash, loadBank, quizOverview, replaceBank } from "@/lib/quiz-store";
 import { wordCount } from "@/lib/restructure";
 
@@ -9,13 +10,6 @@ const MAX_SECONDS = 90; // keep equal to maxDuration (aiSignal ends the call a l
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bodySchema = z.object({ note_id: z.string().regex(UUID), replace: z.boolean().optional() });
-
-/**
- * Notes whose questions are being written right now by THIS server instance. A second click (or a second tab) while the first
- * is still waiting for the model would pay for the same questions twice; it is told to wait instead. It is a guard per instance,
- * not a lock across them, which is enough here: there is one administrator, and the questions are replaced all at once anyway.
- */
-const writing = new Set<string>();
 
 /**
  * POST { note_id, replace? } -> the AI writes the questions of that note and they are saved (the only place a quiz calls the model to
@@ -37,8 +31,7 @@ export async function POST(request: Request) {
   if (text.length < QUIZ_MIN_CHARS) return aiFail(422, "too_short", "This post is too short to ask questions about. Write a little more first.");
   if (text.length > QUIZ_MAX_CHARS) return aiFail(413, "too_long", `This post is ${text.length.toLocaleString("en-US")} characters; the limit for a quiz is ${QUIZ_MAX_CHARS.toLocaleString("en-US")}.`);
 
-  if (writing.has(note.id)) return aiFail(409, "busy", "The questions for this post are already being written. Wait a moment, then try again.");
-  writing.add(note.id);
+  if (!beginWriting(note.id)) return aiFail(409, "busy", "The questions for this post are already being written. Wait a moment, then try again.");
   try {
     const saved = await loadBank(note.id);
     if (saved.length > 0 && !parsed.data.replace) {
@@ -54,7 +47,7 @@ export async function POST(request: Request) {
       return aiFail(502, "bad_output", `The AI wrote only ${made.questions.length} questions, fewer than the ${saved.length} saved ones, so the saved questions were kept. Please try again.`);
     }
     await replaceBank(note.id, contentHash(text), made.questions);
-    return aiReply(200, { ok: true, wrote: made.questions.length, overview: await quizOverview(note.id, note.content_md), usage: made.usage });
+    return aiReply(200, { ok: true, wrote: made.questions.length, overview: { ...(await quizOverview(note.id, note.content_md)), generating: false }, usage: made.usage });
   } catch (e) {
     if (e instanceof Error && e.message.startsWith("quiz store")) {
       console.error("quiz store failed", e);
@@ -62,6 +55,6 @@ export async function POST(request: Request) {
     }
     return aiError(e);
   } finally {
-    writing.delete(note.id);
+    endWriting(note.id);
   }
 }
