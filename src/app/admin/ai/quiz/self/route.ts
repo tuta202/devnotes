@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { aiFail, aiGuard, aiReply } from "@/lib/ai-route";
-import { MAX_ANSWER_CHARS, VERDICTS, summarize, type Grade } from "@/lib/quiz";
+import { MAX_ANSWER_CHARS, QUIZ_MAX_ITEMS, VERDICTS, summarize, type Grade } from "@/lib/quiz";
 import { loadBank, recordAttempt, type AttemptItem } from "@/lib/quiz-store";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bodySchema = z.object({
   note_id: z.string().regex(UUID),
-  items: z.array(z.object({ question_id: z.string().regex(UUID), answer: z.string().max(MAX_ANSWER_CHARS), verdict: z.enum(VERDICTS) })).min(1).max(8),
+  items: z.array(z.object({ question_id: z.string().regex(UUID), answer: z.string().max(MAX_ANSWER_CHARS), verdict: z.enum(VERDICTS) })).min(1).max(QUIZ_MAX_ITEMS),
 });
 
 /**

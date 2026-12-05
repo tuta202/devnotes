@@ -50,7 +50,7 @@ Cron chạy 01:00 UTC mỗi ngày (`vercel.json`) = khoảng 08:00 giờ Việt 
 
 ### 4b. Restructure with AI (tuỳ chọn)
 
-1. Áp lên cloud **trước** khi deploy: `supabase/migrations/20261207000100_snapshot_note.sql` (một hàm) và `20261208000100_note_quiz.sql` (hai bảng và hai hàm cho "Quiz me"); cả hai chỉ thêm.
+1. Áp lên cloud **trước** khi deploy: `supabase/migrations/20261207000100_snapshot_note.sql` (một hàm) và `20261208000100_note_quiz.sql` (hai bảng và hai hàm cho "Quiz me"); cả hai chỉ thêm. Rồi `20261209000100_quiz_limits.sql` (nâng trần: bộ tới 40 câu, một quiz tới 20 câu; chỉ đổi con số, không đụng dữ liệu): phải áp **trước** khi deploy bản cho phép chọn quiz trên 8 câu hoặc viết bộ trên 30 câu, nếu không các thao tác đó báo "Could not read or save".
 2. Tạo khoá ở platform.openai.com, đặt hạn mức chi tiêu, rồi thêm `OPENAI_API_KEY` (và nếu cần `OPENAI_MODEL`) vào Vercel; redeploy.
 3. Giới hạn: một lần gửi tối đa 30.000 ký tự (dài hơn thì từ chối thay vì cắt); route chạy tối đa 120 giây (gói Vercel có thể giới hạn thấp hơn: nếu hay hết giờ, đặt `OPENAI_REASONING_EFFORT=low` hoặc chọn model nhanh hơn). Hộp thoại hiện số token đã dùng.
 4. Lỗi hiện thành một câu cố định (khoá sai, hết hạn mức, quá giờ, API lỗi); chi tiết chỉ nằm trong log của server.

@@ -1,7 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
-import type { BankQuestion, QuizQuestion, Verdict } from "@/lib/quiz";
+import { QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, splitIntoGroups, type BankQuestion, type QuizQuestion, type Verdict } from "@/lib/quiz";
+import { wordCount } from "@/lib/restructure";
 
 /**
  * Where "Quiz me" keeps its questions and results (tables note_quiz_questions and note_quiz_attempts). Everything goes
@@ -46,29 +47,44 @@ export async function recordAttempt(noteId: string, source: "ai" | "self", items
   if (error) fail("record quiz", error.message);
 }
 
-export type QuizStatus = {
+/** A saved question as the person sees it before answering: no reference answer (that appears only after they have answered). */
+export type BankView = { id: string; question: string; topic: string; asked_count: number; last_asked_at: string | null; last_verdict: Verdict | null };
+
+export type QuizOverview = {
   /** Questions saved for the note (0: none yet) */
   size: number;
   /** The note was edited after they were written */
   stale: boolean;
   createdAt: string | null;
+  questions: BankView[];
   last: { points: number; total: number; at: string; source: "ai" | "self" } | null;
+  /** What writing the questions would take, so the cost is known before the click: how many questions, in how many AI calls. */
+  plan: { questions: number; calls: number; tooShort: boolean; tooLong: boolean };
 };
 
-/** What the quiz panel shows before anything is clicked: how many questions are saved, whether they are out of date, and the last result. */
-export async function quizStatus(noteId: string, noteText: string): Promise<QuizStatus> {
+/** What the quiz panel shows before anything is clicked: the saved questions with how each went, whether they are out of date, the last result and what writing them would cost. */
+export async function quizOverview(noteId: string, noteText: string): Promise<QuizOverview> {
   const supabase = await createClient();
   const [bank, last] = await Promise.all([
     loadBank(noteId),
     supabase.from("note_quiz_attempts").select("points,total,created_at,source").eq("note_id", noteId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (last.error) fail("load last quiz", last.error.message);
-  const hash = contentHash(noteText.trim());
+  const text = noteText.trim();
+  const hash = contentHash(text);
   const row = last.data as { points: number | string; total: number; created_at: string; source: "ai" | "self" } | null;
+  const groups = text.length >= QUIZ_MIN_CHARS && text.length <= QUIZ_MAX_CHARS ? splitIntoGroups(text) : [];
   return {
     size: bank.length,
     stale: bank.length > 0 && bank[0].content_hash !== hash,
     createdAt: bank[0]?.created_at ?? null,
+    questions: bank.map((q) => ({ id: q.id, question: q.question, topic: q.topic, asked_count: q.asked_count, last_asked_at: q.last_asked_at, last_verdict: q.last_verdict })),
     last: row ? { points: Number(row.points), total: row.total, at: row.created_at, source: row.source } : null,
+    plan: {
+      questions: allocateQuestions(groups.map(wordCount)).reduce((n, c) => n + c, 0),
+      calls: groups.length,
+      tooShort: text.length < QUIZ_MIN_CHARS,
+      tooLong: text.length > QUIZ_MAX_CHARS,
+    },
   };
 }

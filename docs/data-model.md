@@ -87,6 +87,7 @@ Việc nặng làm **lúc lưu**; `search_notes()` không đổi và vẫn là m
 | `20261205000100_search_without_accents` | Tìm không dấu + dựng lại vector |
 | `20261206000100_series_admin` | Trigger bỏ qua đổi vị trí thuần, `admin_series_summary`, `reorder_series` |
 | `20261208000100_note_quiz` | `note_quiz_questions` (bộ câu hỏi của một bài + thống kê từng câu), `note_quiz_attempts` (mỗi lần quiz), `replace_quiz_bank`, `record_quiz_attempt`. Cả hai bảng chỉ admin đọc được và **không có quyền ghi trực tiếp**: ghi qua hai hàm (kiểm `is_admin()` và hình dạng dữ liệu; điểm do DB tính từ verdict, không tin client). Xoá bài thì xoá theo (cascade). |
+| `20261209000100_quiz_limits` | Nâng trần của Quiz, **không đổi dữ liệu**: `replace_quiz_bank` nhận 1 tới **40** câu (trước 30), `record_quiz_attempt` nhận 1 tới **20** câu (trước 8) và ràng buộc `total` của `note_quiz_attempts` rộng ra 1 tới 20. Hai hàm được tạo lại cùng thân, chỉ đổi con số. Áp lên cloud **trước** khi deploy code cần các trần mới. |
 | `20261207000100_snapshot_note` | `snapshot_note(note)`: chép **bản hiện tại** của một bài vào lịch sử ngay, bất kể luật 5 phút (chỉ admin; không chép trùng bản mới nhất). "Restructure with AI" gọi nó trước khi thay chữ. |
 
 **Cả hai migration cuối chỉ thêm** (hoặc không đổi chữ ký hàm app đang gọi), nên áp lên cloud **trước** khi deploy code dùng chúng. Migration series giả định migration tìm không dấu đã có (trigger mới gọi `notes_search_vector`).

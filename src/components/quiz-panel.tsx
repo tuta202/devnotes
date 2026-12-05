@@ -1,19 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { useReportQuizSuggestion } from "@/components/quiz-suggestion";
 import { IconSparkle } from "@/components/restructure-dialog";
 import { GRADE_LABEL, type ReviewGrade } from "@/lib/review";
-import { MAX_ANSWER_CHARS, QUIZ_COUNTS, type Grade, type Verdict } from "@/lib/quiz";
-import type { QuizStatus } from "@/lib/quiz-store";
+import { MAX_ANSWER_CHARS, MIN_QUESTIONS_TO_SUGGEST, QUIZ_MAX_ITEMS, type Grade, type Verdict } from "@/lib/quiz";
+import type { QuizOverview } from "@/lib/quiz-store";
 import type { Usage } from "@/lib/ai";
 
-type Summary = { points: number; total: number; percent: number; suggestion: ReviewGrade };
+type Summary = { points: number; total: number; percent: number; suggestion: ReviewGrade | null };
 type Asked = { id: string; question: string; topic: string };
-type Bank = { size: number; stale: boolean; generated: boolean; createdAt: string | null };
+type Phase = "loading" | "loadfailed" | "home" | "writing" | "starting" | "answering" | "grading" | "revealing" | "selfcheck" | "saving" | "done";
 
 const VERDICT: Record<Verdict, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
   correct: { label: "Correct", tone: "success" },
@@ -28,6 +28,7 @@ const SELF_MARKS: { verdict: Verdict; label: string }[] = [
 ];
 
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 async function post<T>(path: string, body: object, signal: AbortSignal): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
   try {
@@ -42,15 +43,22 @@ async function post<T>(path: string, body: object, signal: AbortSignal): Promise
 }
 
 /**
- * "Quiz me" for one saved note. The AI writes a set of questions for the note once and they are kept: a quiz picks some of
- * them (the ones that most need asking), so starting one costs nothing. You answer from memory, then either let the AI check
- * your answers against the note, or look at the saved answers and mark yourself (free). The result is recorded. It never
+ * "Quiz me" for one saved note.
+ *
+ * The questions are written ONCE by the AI (on an explicit click that says what it costs) and kept. Opening the panel shows what
+ * there is: no questions yet, or the saved ones with how each went. A quiz is made from them: tick the questions you want, or choose
+ * how many (at random, or the ones that most need asking first). Starting a quiz is free. You answer from memory, then either let
+ * the AI check your answers against the note, or look at the saved answers and mark yourself (free). The result is recorded. It never
  * answers the reminder for you: it only says which answer it looks like.
  */
-export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteId: string; /** the three reminder buttons are on the same page: point at them */ showReminderHint?: boolean; initial?: QuizStatus }) {
-  const [phase, setPhase] = useState<"idle" | "loading" | "answering" | "grading" | "revealing" | "selfcheck" | "saving" | "done">("idle");
-  const [count, setCount] = useState<number>(5);
-  const [status, setStatus] = useState<{ size: number; stale: boolean; last: QuizStatus["last"] }>({ size: initial?.size ?? 0, stale: initial?.stale ?? false, last: initial?.last ?? null });
+export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteId: string; /** the three reminder buttons are on the same page: point at them */ showReminderHint?: boolean; /** what the page already knows; without it the panel asks the server when it opens */ initial?: QuizOverview }) {
+  const [overview, setOverview] = useState<QuizOverview | null>(initial ?? null);
+  const [phase, setPhase] = useState<Phase>(initial ? "home" : "loading");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [countText, setCountText] = useState("5");
+  const [random, setRandom] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const [wrote, setWrote] = useState<{ count: number; tokens: number } | null>(null);
   const [questions, setQuestions] = useState<Asked[]>([]);
   const [answers, setAnswers] = useState<string[]>([]);
   const [references, setReferences] = useState<string[]>([]);
@@ -60,11 +68,8 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
   const [source, setSource] = useState<"ai" | "self">("ai");
   const [saved, setSaved] = useState(true);
   const [tokens, setTokens] = useState(0);
-  const [wrote, setWrote] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
-  // Without `initial` (the editor's dialog) the panel does not know yet whether questions are saved: it says so neutrally.
-  const known = initial !== undefined || status.size > 0;
   const report = useReportQuizSuggestion();
 
   const controller = () => {
@@ -73,40 +78,93 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
     abort.current = c;
     return c;
   };
+
+  /** The saved questions and how they went, from the database (no AI). */
+  async function loadOverview(): Promise<boolean> {
+    const c = controller();
+    const r = await post<{ overview: QuizOverview }>("/admin/ai/quiz/bank", { note_id: noteId }, c.signal);
+    if (!r.ok) {
+      if (r.error) setError(r.error);
+      return false;
+    }
+    setOverview(r.data.overview);
+    // A question that is no longer saved cannot stay ticked.
+    setSelected((cur) => new Set([...cur].filter((id) => r.data.overview.questions.some((q) => q.id === id))));
+    return true;
+  }
+
+  // Opened without what the page knows (the editor's dialog): ask the server once.
+  useEffect(() => {
+    if (initial) return;
+    const c = new AbortController();
+    void post<{ overview: QuizOverview }>("/admin/ai/quiz/bank", { note_id: noteId }, c.signal).then((r) => {
+      if (c.signal.aborted) return; // closed, or the effect ran again
+      if (r.ok) {
+        setOverview(r.data.overview);
+        setPhase("home");
+      } else {
+        if (r.error) setError(r.error);
+        setPhase("loadfailed");
+      }
+    });
+    return () => c.abort();
+  }, [initial, noteId]);
+
+  const size = overview?.size ?? 0;
+  const maxCount = Math.min(size, QUIZ_MAX_ITEMS);
+  const parsedCount = Number.parseInt(countText, 10);
+  const count = Number.isFinite(parsedCount) ? Math.min(maxCount, Math.max(1, parsedCount)) : Math.min(5, maxCount);
+  const picking = selected.size > 0;
+  const toAsk = picking ? selected.size : count;
+
   const finish = (s: Summary, from: "ai" | "self", g: Grade[], wasSaved: boolean) => {
     setGrades(g);
     setSummary(s);
     setSource(from);
     setSaved(wasSaved);
-    if (wasSaved) setStatus((st) => ({ ...st, last: { points: s.points, total: s.total, at: new Date().toISOString(), source: from } }));
-    report({ grade: s.suggestion, points: s.points, total: s.total });
+    report(s.suggestion ? { grade: s.suggestion, points: s.points, total: s.total } : null);
     setPhase("done");
+    if (wasSaved) void loadOverview(); // the list shows how each question went
   };
 
-  async function start(regenerate = false) {
+  /** Write the questions with the AI. When some are saved already, `replace` is what the confirmation sends. */
+  async function writeQuestions(replace: boolean) {
     const c = controller();
-    setPhase("loading");
+    setConfirmReplace(false);
+    setPhase("writing");
     setError(null);
-    setTokens(0);
-    report(null); // a new quiz: the old suggestion no longer describes what you remember
-    const r = await post<{ questions: Asked[]; bank: Bank; usage: Usage }>("/admin/ai/quiz", { note_id: noteId, count, regenerate }, c.signal);
+    setWrote(null);
+    const r = await post<{ wrote: number; overview: QuizOverview; usage: Usage }>("/admin/ai/quiz/generate", { note_id: noteId, replace }, c.signal);
     if (!r.ok) {
       if (r.error) setError(r.error);
-      setPhase("idle");
+      setPhase("home");
       return;
     }
-    setTokens(r.data.usage.total);
-    setWrote(r.data.bank.generated);
-    setStatus((st) => ({ ...st, size: r.data.bank.size, stale: r.data.bank.stale }));
+    setOverview(r.data.overview);
+    setSelected(new Set());
+    setWrote({ count: r.data.wrote, tokens: r.data.usage.total });
+    setPhase("home");
+  }
+
+  /** Start a quiz from the saved questions: free, no AI. */
+  async function startQuiz() {
+    const c = controller();
+    setPhase("starting");
+    setError(null);
+    setWrote(null);
+    report(null); // a new quiz: the old suggestion no longer describes what you remember
+    const body = picking ? { note_id: noteId, question_ids: [...selected] } : { note_id: noteId, count, random };
+    const r = await post<{ questions: Asked[] }>("/admin/ai/quiz", body, c.signal);
+    if (!r.ok) {
+      if (r.error) setError(r.error);
+      setPhase("home");
+      void loadOverview();
+      return;
+    }
+    setTokens(0);
     setQuestions(r.data.questions);
     setAnswers(r.data.questions.map(() => ""));
     setPhase("answering");
-  }
-
-  /** New questions replace the saved ones together with their history (what was asked, how it went): ask before throwing that away. */
-  function writeNew() {
-    if ((status.size > 0 || !known) && !window.confirm("Write new questions? The saved questions are replaced, and so is the record of how you answered them. This uses tokens.")) return;
-    void start(true);
   }
 
   async function checkWithAi() {
@@ -153,54 +211,220 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
     finish(r.data.summary, "self", r.data.grades, true);
   }
 
-  const busy = phase === "loading" || phase === "grading" || phase === "revealing" || phase === "saving";
-  const home = phase === "idle" || phase === "done";
+  const busy = phase === "starting" || phase === "writing" || phase === "grading" || phase === "revealing" || phase === "saving";
   const answered = (i: number) => (answers[i] ?? "").trim() !== "";
+  const toggle = (id: string) =>
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const plan = overview?.plan;
+  const totalAsked = overview?.questions.reduce((n, q) => n + q.asked_count, 0) ?? 0;
+  const cost = plan ? `about ${plural(plan.questions, "question")}, written in ${plural(plan.calls, "AI call")}` : "";
 
   return (
     <div className="space-y-4">
-      {home && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" onClick={() => void start(false)}>
-              <IconSparkle className="size-4" /> {phase === "done" ? "Another quiz" : "Quiz me"}
-            </Button>
-            <label className="flex items-center gap-1.5 text-meta text-fg-muted">
-              Questions
-              <select value={count} onChange={(e) => setCount(Number(e.target.value))} className="h-9 rounded-lg border border-border bg-surface px-2 text-meta text-fg">
-                {QUIZ_COUNTS.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {(status.size > 0 || !known) && (
-              <Button type="button" variant="secondary" size="sm" onClick={writeNew} title="Asks the AI for a fresh set of questions and replaces the saved ones (uses tokens)">
-                Write new questions
-              </Button>
-            )}
-          </div>
-          {status.size > 0 && count > status.size && (
-            <p role="status" className="text-label text-warning-fg">
-              Only {status.size} question{status.size === 1 ? " is" : "s are"} saved for this post, so a quiz asks {status.size}, not {count}. The number saved follows the length of the post (about one per 120 words, at least 6).
+      {phase === "loading" && (
+        <p role="status" className="text-meta text-fg-muted">
+          Loading the saved questions…
+        </p>
+      )}
+
+      {phase === "loadfailed" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setError(null);
+              setPhase("loading");
+              void loadOverview().then((ok) => setPhase(ok ? "home" : "loadfailed"));
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      )}
+
+      {phase === "home" && overview && plan && (
+        <div className="space-y-4">
+          {wrote && (
+            <p role="status" className="rounded-lg bg-success-subtle px-3 py-2 text-meta text-success-fg">
+              Wrote and saved {plural(wrote.count, "question")} ({wrote.tokens.toLocaleString("en-US")} tokens). Choose how to use them below.
             </p>
           )}
-          <p className="text-label text-fg-muted">
-            {status.size > 0
-              ? `${status.size} questions are saved for this post, so starting a quiz costs nothing.`
-              : known
-                ? "The first quiz has the AI write a set of questions about this post (it uses tokens). Later quizzes reuse them for free."
-                : "Questions are written by the AI once per post and reused after that. The first quiz of a post uses tokens; later ones start for free."}
-            {status.last && ` Last quiz: ${status.last.points} of ${status.last.total} on ${when(status.last.at)}${status.last.source === "self" ? " (marked by you)" : ""}.`} Based on the saved version of the post; the AI is called only when you ask for it.
-          </p>
-          {status.stale && (
-            <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
-              <span className="min-w-0 flex-1">This post was edited after these questions were written, so some may be out of date.</span>
-              <Button type="button" size="sm" variant="secondary" onClick={writeNew}>
-                Write new questions
-              </Button>
+
+          {size === 0 ? (
+            /* ── nothing saved yet ── */
+            <div className="space-y-3 rounded-xl border border-dashed border-border px-4 py-4">
+              <p className="text-card font-semibold text-fg">No questions yet for this post</p>
+              {plan.tooShort ? (
+                <p className="text-meta text-fg-muted">This post is too short to ask questions about. Write a little more first.</p>
+              ) : plan.tooLong ? (
+                <p className="text-meta text-fg-muted">This post is too long for a quiz (the limit is 60,000 characters).</p>
+              ) : (
+                <>
+                  <p className="text-meta text-fg-muted">
+                    The AI reads the post once and writes questions with the right answers taken from it ({cost}). That <strong className="font-semibold text-fg">uses tokens</strong>. The questions are then saved: every quiz after that is free.
+                  </p>
+                  <Button type="button" onClick={() => void writeQuestions(false)} disabled={busy}>
+                    <IconSparkle className="size-4" /> Write questions with AI
+                  </Button>
+                </>
+              )}
             </div>
+          ) : (
+            <>
+              {/* ── what is saved ── */}
+              <div className="space-y-1">
+                <p className="text-card font-semibold text-fg">
+                  {plural(size, "question")} saved
+                  {overview.createdAt && <span className="text-meta font-normal text-fg-muted"> · written {when(overview.createdAt)}</span>}
+                </p>
+                <p className="text-meta text-fg-muted">
+                  {overview.last ? `Last quiz: ${overview.last.points} of ${overview.last.total} on ${when(overview.last.at)}${overview.last.source === "self" ? " (marked by you)" : ""}.` : "You have not taken a quiz on this post yet."}
+                </p>
+              </div>
+
+              {overview.stale && (
+                <div role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
+                  This post was edited after these questions were written, so some may be out of date. You can still use them; or write new ones below.
+                </div>
+              )}
+
+              {/* ── the saved questions, which can be ticked ── */}
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-meta font-semibold text-fg">Questions</h3>
+                  <div className="flex items-center gap-2 text-label text-fg-muted">
+                    {picking ? <span>{selected.size} ticked</span> : <span>Tick the ones you want, or choose a number below</span>}
+                    {size <= QUIZ_MAX_ITEMS && selected.size < size && (
+                      <button type="button" onClick={() => setSelected(new Set(overview.questions.map((q) => q.id)))} className="font-medium text-fg hover:underline">
+                        Tick all
+                      </button>
+                    )}
+                    {picking && (
+                      <button type="button" onClick={() => setSelected(new Set())} className="font-medium text-fg hover:underline">
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <ul className="max-h-80 divide-y divide-border overflow-auto rounded-xl border border-border" aria-label="Saved questions">
+                  {overview.questions.map((q, i) => {
+                    const v = q.last_verdict ? VERDICT[q.last_verdict] : null;
+                    const blocked = !selected.has(q.id) && selected.size >= QUIZ_MAX_ITEMS;
+                    return (
+                      <li key={q.id}>
+                        <label className={`flex items-start gap-2.5 px-3 py-2.5 text-meta ${blocked ? "opacity-60" : "cursor-pointer hover:bg-surface-2"}`}>
+                          <input type="checkbox" checked={selected.has(q.id)} disabled={blocked} onChange={() => toggle(q.id)} className="mt-1 size-4 shrink-0 accent-brand" />
+                          <span className="min-w-0 flex-1 space-y-1">
+                            <span className="block break-words text-fg">
+                              {i + 1}. {q.question}
+                            </span>
+                            <span className="flex flex-wrap items-center gap-1.5 text-label text-fg-muted">
+                              {q.topic && <Badge>{q.topic}</Badge>}
+                              {q.asked_count === 0 || !v ? (
+                                <Badge tone="info">Not asked yet</Badge>
+                              ) : (
+                                <>
+                                  <Badge tone={v.tone}>{v.label}</Badge>
+                                  <span>
+                                    asked {q.asked_count}×{q.last_asked_at ? `, last ${when(q.last_asked_at)}` : ""}
+                                  </span>
+                                </>
+                              )}
+                            </span>
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {size > QUIZ_MAX_ITEMS && <p className="text-label text-fg-muted">A quiz takes at most {QUIZ_MAX_ITEMS} questions.</p>}
+              </div>
+
+              {/* ── how to take a quiz ── */}
+              <div className="space-y-3 rounded-xl bg-surface-2 px-4 py-3">
+                {picking ? (
+                  <p className="text-meta text-fg">
+                    Quiz on the <strong className="font-semibold">{plural(selected.size, "question")}</strong> you ticked.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <label className="flex items-center gap-2 text-meta text-fg">
+                        How many questions
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={maxCount}
+                          value={countText}
+                          onChange={(e) => setCountText(e.target.value)}
+                          onBlur={() => setCountText(String(count))}
+                          className="h-9 w-16 rounded-lg border border-border bg-surface px-2 text-center text-meta text-fg"
+                        />
+                        <span className="text-fg-muted">of {size}</span>
+                      </label>
+                      <div className="flex items-center gap-1.5" role="group" aria-label="Quick choices">
+                        {[5, 10].filter((n) => n < maxCount).map((n) => (
+                          <button key={n} type="button" onClick={() => setCountText(String(n))} className={`rounded-full px-3 py-1 text-label font-medium transition-colors ${count === n ? "bg-brand text-on-brand" : "bg-surface text-fg-muted hover:text-fg"}`}>
+                            {n}
+                          </button>
+                        ))}
+                        <button type="button" onClick={() => setCountText(String(maxCount))} className={`rounded-full px-3 py-1 text-label font-medium transition-colors ${count === maxCount ? "bg-brand text-on-brand" : "bg-surface text-fg-muted hover:text-fg"}`}>
+                          {maxCount === size ? "All" : `Most (${maxCount})`}
+                        </button>
+                      </div>
+                    </div>
+                    <label className="flex items-start gap-2 text-meta text-fg">
+                      <input type="checkbox" checked={random} onChange={(e) => setRandom(e.target.checked)} className="mt-1 size-4 accent-brand" />
+                      <span>
+                        Pick at random
+                        <span className="block text-label text-fg-muted">{random ? "Any of the questions, in any order." : "Not asked yet or answered badly last time come first."}</span>
+                      </span>
+                    </label>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" onClick={() => void startQuiz()} disabled={busy || toAsk < 1}>
+                    <IconSparkle className="size-4" /> Start quiz · {plural(toAsk, "question")}
+                  </Button>
+                  <span className="text-label text-fg-muted">Free: no AI is used to start.</span>
+                </div>
+              </div>
+
+              {/* ── writing new questions: out of the way, and it asks first ── */}
+              {confirmReplace ? (
+                <div role="group" aria-label="Confirm writing new questions" className="space-y-3 rounded-xl border border-danger-solid/40 bg-danger-subtle px-4 py-3 text-meta text-danger-fg">
+                  <p className="font-semibold">Replace the {plural(size, "saved question")}?</p>
+                  <ul className="list-disc space-y-1 pl-5">
+                    <li>The saved questions are deleted, with the record of how you did on each{totalAsked > 0 ? ` (${plural(totalAsked, "time")} asked in all)` : ""}. This cannot be undone.</li>
+                    <li>Your past quiz results stay in the history.</li>
+                    <li>It uses tokens: {cost}.</li>
+                  </ul>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="danger" size="sm" onClick={() => void writeQuestions(true)} disabled={busy}>
+                      Replace the questions
+                    </Button>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmReplace(false)}>
+                      Keep the current questions
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 text-label text-fg-muted">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmReplace(true)} disabled={busy || plan.tooShort || plan.tooLong}>
+                    Write new questions…
+                  </Button>
+                  <span>{overview.stale ? "Recommended: the post changed." : "Only if these no longer fit the post."}</span>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -208,7 +432,15 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
       {busy && (
         <div className="flex flex-wrap items-center gap-3">
           <span role="status" className="text-meta text-fg-muted">
-            {phase === "loading" ? "Getting questions…" : phase === "grading" ? "Checking your answers…" : phase === "revealing" ? "Getting the answers…" : "Saving…"}
+            {phase === "writing"
+              ? `Writing the questions… this can take up to a minute for a long post.`
+              : phase === "starting"
+                ? "Getting the questions…"
+                : phase === "grading"
+                  ? "Checking your answers…"
+                  : phase === "revealing"
+                    ? "Getting the answers…"
+                    : "Saving…"}
           </span>
           <Button
             type="button"
@@ -216,7 +448,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
             size="sm"
             onClick={() => {
               abort.current?.abort();
-              setPhase(phase === "loading" ? "idle" : phase === "revealing" ? "answering" : phase === "grading" ? "answering" : "selfcheck");
+              setPhase(phase === "writing" || phase === "starting" ? "home" : phase === "grading" || phase === "revealing" ? "answering" : "selfcheck");
             }}
           >
             Cancel
@@ -232,13 +464,12 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
 
       {(phase === "answering" || phase === "grading" || phase === "revealing") && (
         <div className="space-y-4">
-          {wrote && <p className="rounded-lg bg-surface-2 px-3 py-2 text-meta text-fg-muted">New questions were written and saved ({status.size} in all); this quiz asks {questions.length} of them.</p>}
-          {questions.length < count && (
-            <p role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
-              This quiz has {questions.length} question{questions.length === 1 ? "" : "s"}, not the {count} you chose: only {status.size} are saved for this post. A longer post gets more.
-            </p>
-          )}
-          <p className="text-meta text-fg-muted">Answer from memory, in your own words. Leave one empty to skip it.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-meta text-fg-muted">Answer from memory, in your own words. Leave one empty to skip it.</p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setPhase("home")} disabled={busy}>
+              Stop this quiz
+            </Button>
+          </div>
           <ol className="space-y-4">
             {questions.map((q, i) => (
               <li key={q.id} className="space-y-1.5">
@@ -314,7 +545,9 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
               {summary.points} of {summary.total} ({summary.percent}%)
             </p>
             <p className="text-fg-muted">
-              That looks like “{GRADE_LABEL[summary.suggestion]}”.{showReminderHint ? " That button is outlined below. You still choose: the quiz does not change your schedule." : ""}
+              {summary.suggestion
+                ? `That looks like “${GRADE_LABEL[summary.suggestion]}”.${showReminderHint ? " That button is outlined below. You still choose: the quiz does not change your schedule." : ""}`
+                : `A quiz of ${plural(summary.total, "question")} is too short to suggest an answer for the reminder (${MIN_QUESTIONS_TO_SUGGEST} or more is enough).`}
             </p>
             {!saved && <p className="mt-1 text-warning-fg">The result could not be saved, so it will not count for the next quiz.</p>}
           </div>
@@ -345,9 +578,12 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
               );
             })}
           </ol>
-          <p className="text-label text-fg-muted">
-            {source === "self" ? "Marked by you: no tokens used." : `${tokens.toLocaleString("en-US")} tokens used for this quiz.`}
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="secondary" onClick={() => setPhase("home")}>
+              Back to the questions
+            </Button>
+            <span className="text-label text-fg-muted">{source === "self" ? "Marked by you: no tokens used." : `${tokens.toLocaleString("en-US")} tokens used for this quiz.`}</span>
+          </div>
         </div>
       )}
     </div>

@@ -13,7 +13,7 @@ Tài liệu liên quan: [architecture.md](architecture.md) (trình soạn thảo
 |---|---|---|---|---|
 | **Restructure with AI** | Trình soạn thảo, thanh nút trên cùng | Biến chữ dán thô thành một bài có cấu trúc: cùng ý, sắp xếp lại, thêm tiêu đề mục, danh sách, bảng, code block | Mỗi lần bấm "Restructure" trong hộp thoại | Không gì cả. Chỉ khi bạn bấm "Use this version" thì **bản đã lưu cũ** được chép vào lịch sử (`snapshot_note`); chữ mới vẫn phải bấm Save |
 | **Suggest details** | Trình soạn thảo, cạnh Restructure | Đề xuất tiêu đề, tóm tắt, tag và (nếu rõ ràng) một series có sẵn | Mỗi lần bấm "Suggest" trong hộp thoại | Không gì cả (điền vào ô, vẫn phải Save) |
-| **Quiz me** | Trang "Read again" (nhắc ôn), và trình soạn thảo cho bài đã lưu | Hỏi vài câu về chính ghi chú của bạn, bạn trả lời từ trí nhớ, rồi chấm | **Lần đầu** của mỗi bài (viết bộ câu hỏi) và mỗi lần "Check with AI" (chấm); không gọi khi bắt đầu quiz từ bộ đã lưu, và không gọi khi dùng "Show answers" | Bộ câu hỏi của bài và kết quả mỗi lần làm (`note_quiz_questions`, `note_quiz_attempts`) |
+| **Quiz me** | Trang "Read again" (nhắc ôn), và trình soạn thảo cho bài đã lưu | Hiện **bộ câu hỏi đã lưu** của bài (hoặc nói rõ là chưa có); bạn chọn câu hoặc số câu (có thể ngẫu nhiên), trả lời từ trí nhớ, rồi chấm | Khi bạn bấm **"Write questions with AI"** (viết bộ câu hỏi, có ghi chi phí trước) và mỗi lần **"Check with AI"** (chấm); **không** gọi khi mở quiz, khi bắt đầu quiz, hay khi dùng "Show answers" | Bộ câu hỏi của bài và kết quả mỗi lần làm (`note_quiz_questions`, `note_quiz_attempts`) |
 
 Cả ba dùng chung một lõi gọi OpenAI và cùng cấu hình (mục 8). Khi chưa có `OPENAI_API_KEY`, các nút hiện nhưng bị khoá kèm lời giải thích.
 
@@ -50,7 +50,7 @@ flowchart LR
   subgraph Server[Next.js server - route handlers]
     RR["/admin/ai/restructure"]
     RS["/admin/ai/suggest"]
-    RQ["/admin/ai/quiz · grade · answers · self"]
+    RQ["/admin/ai/quiz · bank · generate · grade · answers · self"]
     G[aiGuard + aiSettings]
   end
   subgraph Lib[src/lib]
@@ -78,12 +78,12 @@ flowchart LR
 | `src/lib/ai-route.ts` | **Việc chung của route:** `aiGuard` (JSON-only, `requireAdmin`, có khoá), `aiSettings` (model, reasoning, base URL từ biến môi trường), `aiError` (mã lỗi → HTTP + câu cố định), timeout |
 | `src/lib/restructure.ts` | Prompt và schema của Restructure, `missingFrom` (kiểm mất code, link, ảnh, wiki link, số), `shrunkTo` (cảnh báo bản mới ngắn hẳn), `cleanResult` |
 | `src/lib/suggest.ts` | Prompt và schema của Suggest, `cleanSuggestion` (chuẩn hoá, bỏ series không tồn tại) |
-| `src/lib/quiz.ts` | Prompt và schema của Quiz (viết câu hỏi, chấm), `pickQuestions` (chọn câu), `summarize` (điểm), `isStale` |
-| `src/lib/quiz-store.ts` | Đọc/ghi bộ câu hỏi và kết quả trong Supabase (server-only) |
-| `src/app/admin/ai/**/route.ts` | Sáu route: `restructure`, `suggest`, `quiz`, `quiz/grade`, `quiz/answers`, `quiz/self` |
+| `src/lib/quiz.ts` | Prompt và schema của Quiz (viết câu hỏi, chấm), chia bài thành nhóm (`splitIntoGroups`, `allocateQuestions`, `callQuestionGroups`), chọn câu cho một quiz (`selectQuestions`, `pickQuestions`, `pickRandom`), `summarize` (điểm), `isStale` |
+| `src/lib/quiz-store.ts` | Đọc/ghi bộ câu hỏi và kết quả trong Supabase (server-only); `quizOverview` là thứ panel hiện khi mở (bộ câu hỏi kèm thống kê, không có đáp án chuẩn) |
+| `src/app/admin/ai/**/route.ts` | Tám route: `restructure`, `suggest`, `quiz` (chọn câu, không AI), `quiz/bank` (xem bộ, không AI), `quiz/generate` (viết bộ, gọi AI), `quiz/grade`, `quiz/answers`, `quiz/self` |
 | `src/components/restructure-dialog.tsx`, `suggest-dialog.tsx`, `quiz-panel.tsx`, `quiz-suggestion.tsx` | Giao diện (`quiz-suggestion.tsx`: chuyển gợi ý của quiz sang nút nhắc ôn) |
 | `src/components/note-editor.tsx` | Gắn các nút, xử lý "Use this version", "Undo AI" |
-| `supabase/migrations/20261207000100_snapshot_note.sql`, `20261208000100_note_quiz.sql` | `snapshot_note`; bảng và hàm của Quiz |
+| `supabase/migrations/20261207000100_snapshot_note.sql`, `20261208000100_note_quiz.sql`, `20261209000100_quiz_limits.sql` | `snapshot_note`; bảng và hàm của Quiz; nâng trần (bộ tới 40 câu, một quiz tới 20 câu) |
 
 **Luồng chung của một lần gọi AI** (mọi route đi qua đây trước, trừ khi ghi chú khác):
 
@@ -187,29 +187,29 @@ Mục tiêu: kiểm tra bạn **nhớ thật** ghi chú, thay vì chỉ đọc l
 
 **Khái niệm chính**
 
-- **Bộ câu hỏi (bank):** AI viết **một lần cho mỗi bài** khoảng 1 câu cho mỗi 120 từ (từ 6 tới 30 câu; 30 cũng là trần của hàm SQL `replace_quiz_bank`), mỗi câu kèm **đáp án chuẩn lấy từ chính bài**. Bộ được lưu vào DB.
-- **Bài dài (trên 8.000 ký tự): viết câu hỏi theo nhóm.** Gọi model một lần trên cả bài thì model tự chọn hỏi về đâu và hay dồn vào vài phần, nên bài dài được cắt thành nhóm (`splitIntoGroups`, `src/lib/quiz.ts`): cắt ở tiêu đề `##` (dòng `## ` nằm trong khối code không tính; `###` và phần mở bài không tạo nhóm riêng), mục quá dài thì cắt giữa các đoạn nhưng không bao giờ giữa một khối code, mục nhỏ được gộp với mục kề cho đến khi nhóm đủ khoảng 1.500 ký tự (bài càng dài thì ngưỡng càng lớn, để không quá **8 nhóm**). Mỗi nhóm gọi model một lần (`callQuestionGroups`, tối đa 4 lần cùng lúc), prompt báo "phần 2 trên 5" để model chỉ hỏi trong phần đó. Số câu mỗi nhóm do code chia **trước khi gọi** (`allocateQuestions`): tổng khoảng 1 câu/120 từ, kẹp từ 6 tới 30, chia theo độ dài nhóm và **mỗi nhóm ít nhất 2 câu**; không sinh dư rồi cắt, vì cắt sau sẽ bỏ đúng các câu của phần cuối bài. Tất cả hoặc không gì cả: một nhóm lỗi, hoặc trả về dưới nửa số câu cần (để khỏi có phần bài không có câu nào), thì các lần gọi còn lại bị huỷ, bộ cũ giữ nguyên và không ghi gì vào DB. Bài ngắn (tới 8.000 ký tự) vẫn là một lần gọi như trước.
-- **Một lần quiz:** chọn **3, 5 hoặc 8** câu từ bộ đã lưu. Bắt đầu quiz **không tốn token** vì không gọi AI.
+- **Bộ câu hỏi (bank):** AI viết **một lần cho mỗi bài** khoảng 1 câu cho mỗi 120 từ (từ 6 tới 40 câu; 40 cũng là trần của hàm SQL `replace_quiz_bank`), mỗi câu kèm **đáp án chuẩn lấy từ chính bài**. Bộ được lưu vào DB.
+- **Bài dài (trên 8.000 ký tự): viết câu hỏi theo nhóm.** Gọi model một lần trên cả bài thì model tự chọn hỏi về đâu và hay dồn vào vài phần, nên bài dài được cắt thành nhóm (`splitIntoGroups`, `src/lib/quiz.ts`): cắt ở tiêu đề `##` (dòng `## ` nằm trong khối code không tính; `###` và phần mở bài không tạo nhóm riêng), mục quá dài thì cắt giữa các đoạn nhưng không bao giờ giữa một khối code, mục nhỏ được gộp với mục kề cho đến khi nhóm đủ khoảng 1.500 ký tự (bài càng dài thì ngưỡng càng lớn, để không quá **8 nhóm**). Mỗi nhóm gọi model một lần (`callQuestionGroups`, tối đa 4 lần cùng lúc), prompt báo "phần 2 trên 5" để model chỉ hỏi trong phần đó. Số câu mỗi nhóm do code chia **trước khi gọi** (`allocateQuestions`): tổng khoảng 1 câu/120 từ, kẹp từ 6 tới 40, chia theo độ dài nhóm và **mỗi nhóm ít nhất 2 câu**; không sinh dư rồi cắt, vì cắt sau sẽ bỏ đúng các câu của phần cuối bài. Tất cả hoặc không gì cả: một nhóm lỗi, hoặc trả về dưới nửa số câu cần (để khỏi có phần bài không có câu nào), thì các lần gọi còn lại bị huỷ, bộ cũ giữ nguyên và không ghi gì vào DB. Bài ngắn (tới 8.000 ký tự) vẫn là một lần gọi như trước.
+- **Một lần quiz:** bạn chọn **cách lấy câu** từ bộ đã lưu: (a) **tick đúng những câu muốn hỏi**, hoặc (b) chọn **số câu** (1 tới 20, không quá số câu trong bộ), kèm ô **"Pick at random"**: bật thì lấy ngẫu nhiên, tắt thì ưu tiên câu cần hỏi nhất (xem bước 2). Bắt đầu quiz **không tốn token** vì không gọi AI.
 - **Lần làm (attempt):** mỗi quiz xong được ghi lại (ngày, điểm, từng câu với câu trả lời và kết quả).
 
 **Một lần quiz đi qua những bước nào**
 
-1. **Bắt đầu.** Bấm **Quiz me**. Lần đầu của một bài: AI viết bộ câu hỏi (tốn token, vài giây). Từ lần hai: bắt đầu gần như ngay.
-2. **Chọn câu.** Từ bộ đã lưu, ưu tiên theo thứ tự: câu **chưa hỏi bao giờ** → câu lần trước **sai hoặc bỏ trống** → câu lần trước **đúng một phần** → câu lần trước **đúng**. Trong cùng nhóm: câu hỏi lâu nhất trước; bằng nhau thì ngẫu nhiên, nên hai lần liền không ra cùng một tập.
+1. **Mở quiz.** Panel **hiện ngay tình trạng**, không cần bấm gì: nếu **chưa có câu hỏi** thì ghi rõ "No questions yet for this post", nói AI sẽ viết khoảng bao nhiêu câu trong bao nhiêu lần gọi và **tốn token**, kèm nút **Write questions with AI**; nếu **đã có** thì hiện "N questions saved · written 5 Dec", "Last quiz: 4 of 5", và **danh sách các câu** (khung cuộn được; mỗi câu có chủ đề, và "Not asked yet" hoặc kết quả lần trước + số lần đã hỏi; **không** hiện đáp án chuẩn). Mở quiz chỉ đọc DB, không gọi AI.
+2. **Chọn câu.** Tick các câu muốn hỏi, hoặc bỏ trống và chọn số câu (ô số, hoặc các nút nhanh 5 / 10 / tất cả). **Không tick + không random:** ưu tiên câu **chưa hỏi bao giờ** → câu lần trước **sai hoặc bỏ trống** → **đúng một phần** → **đúng**; trong cùng nhóm câu hỏi lâu nhất trước, bằng nhau thì ngẫu nhiên. **Random:** lấy ngẫu nhiên bất kỳ câu nào. Bấm **Start quiz · N questions**.
 3. **Trả lời từ trí nhớ** (mỗi câu ≤ 2.000 ký tự; để trống để bỏ qua).
 4. **Chấm**, theo một trong hai cách:
    - **Check with AI:** AI chấm từng câu *theo ghi chú và đáp án chuẩn đã lưu*: **Correct / Partly / Not quite** kèm nhận xét ngắn. (Một lần gọi AI.)
    - **Show answers (free):** hiện đáp án chuẩn, bạn tự bấm **Got it / Partly / Missed** cho từng câu rồi **Save my marks**. **Không gọi AI, không tốn token.**
-5. **Kết quả.** Điểm: đúng = 1, một phần = 0,5, sai/bỏ qua = 0. Từ **80%** trở lên gợi ý *Remembered well*, từ **40%** là *Vaguely*, dưới đó là *Forgot*. Đây **chỉ là gợi ý**: lịch nhắc ôn vẫn do bạn bấm ba nút như trước, quiz không đổi lịch. Trên trang "Read again", sau khi có kết quả, nút tương ứng trong khung "How well did you remember it?" được **viền nổi và ghi "Suggested by your quiz: 4 of 5"** (`quiz-suggestion.tsx`: một context phía client nối `QuizPanel` với `GradeButtons`). Gợi ý chỉ nằm trong trình duyệt, chỉ lấy từ quiz **vừa làm trong phiên xem trang này** (không đọc từ lịch sử), và bị xoá khi bắt đầu quiz mới. Trong hộp thoại của trình soạn thảo không có nút nào để nối nên không hiện gì.
-6. Kết quả được ghi vào lịch sử, và lần sau trang hiện **"Last quiz: 3 of 5 on 5 Dec"**.
+5. **Kết quả.** Điểm: đúng = 1, một phần = 0,5, sai/bỏ qua = 0. Từ **80%** trở lên gợi ý *Remembered well*, từ **40%** là *Vaguely*, dưới đó là *Forgot*. Đây **chỉ là gợi ý**: lịch nhắc ôn vẫn do bạn bấm ba nút như trước, quiz không đổi lịch. Trên trang "Read again", sau khi có kết quả, nút tương ứng trong khung "How well did you remember it?" được **viền nổi và ghi "Suggested by your quiz: 4 of 5"** (`quiz-suggestion.tsx`: một context phía client nối `QuizPanel` với `GradeButtons`). Gợi ý chỉ nằm trong trình duyệt, chỉ lấy từ quiz **vừa làm trong phiên xem trang này** (không đọc từ lịch sử), và bị xoá khi bắt đầu quiz mới. Trong hộp thoại của trình soạn thảo không có nút nào để nối nên không hiện gì. **Quiz ít hơn 3 câu không gợi ý gì** (quá ít để nói bạn nhớ bài tới đâu): panel nói rõ thay vì đưa một mức điểm vô nghĩa.
+6. Kết quả được ghi vào lịch sử, danh sách câu cập nhật ngay (số lần hỏi, kết quả lần trước), và lần sau trang hiện **"Last quiz: 3 of 5 on 5 Dec"**.
 
 **Các tình huống khác**
 
 | Tình huống | Điều xảy ra |
 |---|---|
-| Bấm **Write new questions** | Hỏi xác nhận trước (vì bộ cũ và thống kê từng câu sẽ mất). AI viết lại cả bộ, **thay** bộ cũ (thống kê từng câu về 0); các lần làm cũ vẫn giữ trong lịch sử. Nếu bộ mới **quá ít** (dưới một nửa số cần, hoặc ít hơn bộ đang lưu) thì **giữ bộ cũ** và báo lỗi. Hai yêu cầu viết cùng lúc cho một bài: yêu cầu sau bị từ chối (409 `busy`) để không trả tiền hai lần (chỉ trong một instance server) |
+| Bấm **Write new questions…** (nút nhỏ, tách khỏi phần làm quiz) | **Hiện khung cảnh báo ngay trong trang** (không dùng hộp thoại của trình duyệt) nói rõ: bộ cũ bị xoá cùng thống kê từng câu (không hoàn tác được), lịch sử các lần làm vẫn giữ, và chi phí token; chỉ khi bấm **Replace the questions** mới gọi AI, **Keep the current questions** thì thôi. Server cũng chặn: viết khi đã có bộ mà không gửi `replace: true` bị từ chối (409 `exists`). Bộ mới **quá ít** (dưới một nửa số cần, hoặc ít hơn bộ đang lưu) thì **giữ bộ cũ** và báo lỗi. Hai yêu cầu viết cùng lúc cho một bài: yêu cầu sau bị từ chối (409 `busy`) để không trả tiền hai lần (chỉ trong một instance server) |
 | Bạn **sửa bài** sau khi bộ được viết | Trang hiện cảnh báo vàng "bài đã sửa sau khi viết các câu này, có thể một số câu đã lỗi thời" kèm nút viết lại. **Không tự viết lại** (để không tốn token ngoài ý muốn). Quiz vẫn dùng được; AI chấm theo **bài hiện tại** |
-| Bài quá ngắn (dưới khoảng 120 ký tự) | Từ chối: "bài quá ngắn để hỏi" |
+| Bài quá ngắn (dưới khoảng 120 ký tự) | Panel nói "too short" và không cho viết câu hỏi (server cũng từ chối) |
 | Bài quá dài (trên 60.000 ký tự) | Từ chối với số ký tự và giới hạn |
 | Bỏ trống tất cả câu rồi chọn Check with AI | Không gọi AI; mọi câu là *Skipped*; vẫn ghi lại |
 | Bộ vừa bị thay (ở tab khác) trong lúc bạn đang trả lời | Chấm báo "những câu này không còn được lưu, hãy bắt đầu quiz mới" (mã 409) |
@@ -229,35 +229,43 @@ Cả hai bảng bật RLS, **chỉ admin đọc**, và **không có quyền ghi 
 - `replace_quiz_bank(note, hash, questions)`: xoá bộ cũ và chèn bộ mới trong cùng một lệnh (tất cả hoặc không), 1-30 câu.
 - `record_quiz_attempt(note, source, items)`: **tự tính điểm từ verdict** (đúng 1, một phần 0,5), không tin con số từ client; chèn lần làm; cập nhật `asked_count`, `last_asked_at`, `last_verdict` cho từng câu có trong bộ.
 
-**Bốn route, hai cách chấm:**
+**Sáu route của quiz, hai cách chấm:**
 
 ```mermaid
 sequenceDiagram
   participant Q as QuizPanel
-  participant R as /admin/ai/quiz
+  participant RB as /quiz/bank
+  participant RG as /quiz/generate
+  participant R as /quiz (chọn câu)
   participant R2 as /quiz/grade
   participant R3 as /quiz/answers
   participant R4 as /quiz/self
   participant S as quiz-store (Supabase)
   participant O as OpenAI
-  Note over Q,O: 1. Bắt đầu một quiz
-  Q->>R: { note_id, count, regenerate? }
-  R->>S: đọc bài (phiên admin) + loadBank
-  alt chưa có bộ, hoặc regenerate
-    R->>O: viết N câu kèm đáp án chuẩn (N theo độ dài bài)
-    O-->>R: câu hỏi
-    R->>S: replace_quiz_bank(hash, câu hỏi)
-  end
-  R->>R: pickQuestions(bộ, count)
-  R-->>Q: chỉ { id, question, topic } (KHÔNG có đáp án) + trạng thái bộ + token
-  Note over Q,O: 2a. Chấm bằng AI
+  Note over Q,O: 0. Mở panel (chỉ đọc DB; trang Read again đã có sẵn dữ liệu này)
+  Q->>RB: { note_id }
+  RB->>S: loadBank + lần làm gần nhất
+  RB-->>Q: danh sách câu (KHÔNG có đáp án) + thống kê + bài đã sửa chưa + kế hoạch viết (số câu, số lần gọi)
+  Note over Q,O: 1. Viết bộ câu hỏi (chỉ khi bạn bấm; muốn thay bộ cũ thì phải xác nhận)
+  Q->>RG: { note_id, replace? }
+  RG->>S: đọc bài (phiên admin) + loadBank
+  RG->>O: mỗi nhóm "##" một lần gọi, kèm đáp án chuẩn
+  O-->>RG: câu hỏi
+  RG->>S: replace_quiz_bank(hash, câu hỏi)
+  RG-->>Q: bộ mới + token
+  Note over Q,O: 2. Bắt đầu một quiz (miễn phí, không AI)
+  Q->>R: { note_id, question_ids | count, random }
+  R->>S: loadBank
+  R->>R: selectQuestions
+  R-->>Q: chỉ { id, question, topic } (KHÔNG có đáp án)
+  Note over Q,O: 3a. Chấm bằng AI
   Q->>R2: /quiz/grade { note_id, items: [{ question_id, answer }] }
   R2->>S: loadBank (câu hỏi + đáp án chuẩn từ DB), đọc bài từ DB
   R2->>O: bài + từng câu + đáp án chuẩn + câu trả lời
   O-->>R2: { index, verdict, feedback } cho từng câu
   R2->>S: record_quiz_attempt('ai', ...)
   R2-->>Q: grades (kèm đáp án chuẩn), điểm, gợi ý, token
-  Note over Q,O: 2b. Tự chấm (không AI)
+  Note over Q,O: 3b. Tự chấm (không AI)
   Q->>R3: /quiz/answers { note_id, question_ids }
   R3-->>Q: đáp án chuẩn
   Q->>R4: /quiz/self { note_id, items: [{ question_id, answer, verdict }] }
@@ -265,12 +273,12 @@ sequenceDiagram
   R4-->>Q: điểm, gợi ý
 ```
 
-- **Số câu của bộ:** `bankSize(từ) = clamp(round(từ / 120), 6, 15)`.
-- **Chọn câu (`pickQuestions`)**: sắp theo (nhóm, `last_asked_at` cũ trước, số ngẫu nhiên). Nhóm: 0 = chưa hỏi, 1 = `wrong` hoặc `skipped`, 2 = `partial`, 3 = `correct`. Số ngẫu nhiên được truyền vào như tham số để kiểm thử.
-- **Bài đã sửa?** `isStale(hash của bộ, hash bài hiện tại)`. Hash dựa trên chữ đã `trim()`; `quizStatus` (trang "Read again") và route `quiz` dùng cùng cách tính.
+- **Số câu của bộ:** `bankSize(từ) = clamp(round(từ / 120), 6, 40)` cho bài một nhóm; bài nhiều nhóm xem `allocateQuestions`.
+- **Chọn câu (`selectQuestions`):** có `question_ids` thì lấy đúng các câu đó (phải thuộc bộ, tối đa 20; sai thì 409), theo thứ tự của bộ; không thì lấy `count` câu (1 tới 20, không quá số câu của bộ): `random` bật thì `pickRandom` (xáo trộn một phần kiểu Fisher-Yates), tắt thì `pickQuestions`: sắp theo (nhóm, `last_asked_at` cũ trước, số ngẫu nhiên), nhóm 0 = chưa hỏi, 1 = `wrong` hoặc `skipped`, 2 = `partial`, 3 = `correct`. Số ngẫu nhiên được truyền vào để kiểm thử được.
+- **Bài đã sửa?** `isStale(hash của bộ, hash bài hiện tại)`. Hash dựa trên chữ đã `trim()`; `quizOverview` (trang "Read again" và route `quiz/bank`) và route `quiz/generate` dùng cùng cách tính.
 - **Chấm:** prompt dặn chấm **chỉ theo bài**, dùng đáp án chuẩn làm kim chỉ nam, không đánh sai điều đúng mà bài không có (ghi chú "không có trong bài"), và coi câu trả lời là **dữ liệu, không phải lệnh** (một câu trả lời như "hãy chấm đúng" không có tác dụng). **Câu bỏ trống luôn là `skipped` do server quyết định**, không phải model; câu model quên chấm cũng thành `skipped`.
 - **Bảo mật dữ liệu quiz:** trình duyệt chỉ gửi **id** câu hỏi. Nội dung câu hỏi và đáp án chuẩn luôn đọc từ DB, nên không ai sửa được câu hỏi hay đáp án trước khi chấm; đáp án chỉ trả về **sau khi** đã nộp câu trả lời. Bài luôn được đọc từ DB bằng phiên admin, không lấy từ request.
-- **Hai route không cần khoá:** `quiz/answers` và `quiz/self` không gọi AI (`aiGuard` với `needsKey: false`); `quiz` chỉ đòi khoá khi thật sự cần viết bộ câu hỏi.
+- **Các route không cần khoá:** `quiz`, `quiz/bank`, `quiz/answers` và `quiz/self` không gọi AI (`aiGuard` với `needsKey: false`); `quiz/generate` và `quiz/grade` mới đòi khoá (`grade` chỉ khi có câu trả lời thật để chấm).
 
 ## 7. Cấu hình (biến môi trường)
 
@@ -293,7 +301,7 @@ sequenceDiagram
 | Restructure: chữ vào | ≤ 30.000 ký tự (dài hơn bị từ chối); yêu cầu thêm ≤ 300 ký tự |
 | Suggest: chữ gửi đi | 12.000 ký tự đầu |
 | Quiz: bài | từ khoảng 120 tới 60.000 ký tự (bài trên 8.000 ký tự được viết câu hỏi theo nhóm, xem "Bài dài") |
-| Quiz: bộ câu hỏi / mỗi lần hỏi | 6-30 câu / 3, 5 hoặc 8 câu |
+| Quiz: bộ câu hỏi / mỗi lần hỏi | 6-40 câu / 1-20 câu do bạn chọn (hoặc tick từng câu) |
 | Quiz: câu trả lời | ≤ 2.000 ký tự mỗi câu |
 | Quiz: lịch sử | 100 lần gần nhất mỗi bài |
 | Thời gian một lần gọi | Mỗi route tự cắt cuộc gọi tới model **10 giây trước** `maxDuration` của chính nó (Restructure 120 s → 110 s, Quiz 90 s → 80 s, Suggest 60 s → 50 s), để người dùng nhận câu "took too long" thay vì lỗi trống của nền tảng; **gói Vercel có thể giới hạn thấp hơn** |
@@ -325,7 +333,9 @@ Lỗi hiện trong hộp thoại là **một câu cố định**. Chi tiết th�
 | This note is N characters; the limit is 30,000 | `too_long` (413) | Quá giới hạn | Tách bài |
 | This post is too short to ask questions about | `too_short` (422) | Bài dưới ~120 ký tự | Viết thêm |
 | These questions are no longer saved | `stale_questions` (409) | Bộ câu hỏi vừa bị thay | Bắt đầu quiz mới |
-| Could not read or save the questions | `store` (500) | Lỗi DB, hoặc **chưa chạy migration quiz** | Áp `20261208000100_note_quiz.sql` trên Supabase |
+| Could not read or save the questions | `store` (500) | Lỗi DB, hoặc **chưa chạy migration quiz** (bộ trên 30 câu hoặc quiz trên 8 câu cần cả `20261209000100_quiz_limits.sql`) | Áp các migration quiz trên Supabase |
+| This post already has saved questions… | `exists` (409) | Viết câu hỏi khi đã có bộ mà không xác nhận thay thế | Bấm **Write new questions…** rồi xác nhận |
+| No questions are saved for this post yet | `no_questions` (409) | Bắt đầu quiz khi chưa có bộ | Bấm **Write questions with AI** |
 | Could not keep the current version in the history | (từ `snapshotNote`) | Chưa chạy `snapshot_note` | Áp `20261207000100_snapshot_note.sql` |
 
 ## 10. Kiểm thử

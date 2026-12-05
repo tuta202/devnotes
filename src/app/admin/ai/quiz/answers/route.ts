@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { aiFail, aiGuard, aiReply } from "@/lib/ai-route";
+import { QUIZ_MAX_ITEMS } from "@/lib/quiz";
 import { loadBank } from "@/lib/quiz-store";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const bodySchema = z.object({ note_id: z.string().regex(UUID), question_ids: z.array(z.string().regex(UUID)).min(1).max(8) });
+const bodySchema = z.object({ note_id: z.string().regex(UUID), question_ids: z.array(z.string().regex(UUID)).min(1).max(QUIZ_MAX_ITEMS) });
 
 /**
  * POST { note_id, question_ids } -> the saved right answers of those questions ("Show answers"). No AI is called and no tokens

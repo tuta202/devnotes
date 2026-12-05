@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AiError } from "@/lib/ai";
 import { SUGGEST_MAX_CHARS, buildSuggestMessages, callSuggest, cleanSuggestion } from "@/lib/suggest";
-import { BANK_MAX, BANK_MIN, GROUP_MAX_CHARS, GROUP_MIN_CHARS, MAX_GROUPS, allocateQuestions, bankSize, splitIntoGroups, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, callQuestionGroups, cleanQuestions, isStale, pickQuestions, summarize, worthReplacing, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
+import { BANK_MAX, BANK_MIN, GROUP_MAX_CHARS, GROUP_MIN_CHARS, MAX_GROUPS, allocateQuestions, bankSize, splitIntoGroups, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, callQuestionGroups, cleanQuestions, isStale, pickQuestions, summarize, worthReplacing, pickRandom, selectQuestions, QUIZ_MAX_ITEMS, MIN_QUESTIONS_TO_SUGGEST, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const ok = (content: unknown) => reply({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 5, completion_tokens: 7, total_tokens: 12 } });
@@ -164,8 +164,8 @@ describe("quiz grading", () => {
     expect(summarize(grade(["correct", "correct", "correct", "correct", "partial"]))).toMatchObject({ points: 4.5, total: 5, percent: 90, suggestion: "good" });
     expect(summarize(grade(["correct", "partial", "wrong", "wrong"]))).toMatchObject({ percent: 38, suggestion: "forgot" });
     expect(summarize(grade(["correct", "partial", "wrong"])).suggestion).toBe("partial");
-    expect(summarize(grade(["skipped", "skipped"])).suggestion).toBe("forgot");
-    expect(summarize([])).toMatchObject({ total: 0, percent: 0, suggestion: "forgot" });
+    expect(summarize(grade(["skipped", "skipped", "wrong"])).suggestion).toBe("forgot");
+    expect(summarize([])).toMatchObject({ total: 0, percent: 0, suggestion: null });
   });
   it("calls the model and returns one grade per question", async () => {
     const f = async () => ok({ grades: [{ index: 0, verdict: "partial", feedback: "f" }] });
@@ -232,9 +232,9 @@ describe("allocateQuestions", () => {
     expect(allocateQuestions([600, 600])).toEqual([5, 5]);
   });
   it("shares a total over the cap by size, never above BANK_MAX, and keeps every group at two or more", () => {
-    const a = allocateQuestions([1400, 1200, 1000, 600]);
+    const a = allocateQuestions([1800, 1500, 1200, 900]);
     expect(sum(a)).toBe(BANK_MAX);
-    expect(a).toEqual([10, 8, 7, 5]);
+    expect(a).toEqual([13, 11, 9, 7]);
     const tiny = allocateQuestions([5000, 50, 50]);
     expect(sum(tiny)).toBe(BANK_MAX);
     expect(Math.min(...tiny)).toBeGreaterThanOrEqual(2);
@@ -294,5 +294,60 @@ describe("callQuestionGroups", () => {
   it("rejects a group that came back nearly empty, so no part of the note is left without questions", async () => {
     const f = async (_u: string, init: RequestInit) => ok(qs(tagOf(bodyOf(init)) === "thin" ? 1 : 4, "x"));
     await expect(callQuestionGroups({ ...base, title: "T", groups: ["fine", "thin"], counts: [4, 4], fetchImpl: f as unknown as typeof fetch })).rejects.toMatchObject({ code: "bad_output" });
+  });
+});
+
+/* ───────────── choosing the questions of one quiz ───────────── */
+
+describe("a quiz of a few questions suggests nothing", () => {
+  const grade = (v: Verdict[]): Grade[] => v.map((verdict) => ({ verdict, feedback: "", reference: "r" }));
+  it("needs at least MIN_QUESTIONS_TO_SUGGEST questions before it says how well the note is remembered", () => {
+    expect(MIN_QUESTIONS_TO_SUGGEST).toBe(3);
+    expect(summarize(grade(["correct"]))).toMatchObject({ total: 1, percent: 100, suggestion: null });
+    expect(summarize(grade(["correct", "correct"])).suggestion).toBeNull();
+    expect(summarize(grade(["correct", "correct", "correct"])).suggestion).toBe("good");
+  });
+});
+
+describe("selectQuestions", () => {
+  const q = (id: string, over: Partial<BankQuestion> = {}): BankQuestion => ({ id, question: id, topic: "", reference: "r", asked_count: 0, last_asked_at: null, last_verdict: null, ...over });
+  const bank = Array.from({ length: 30 }, (_, i) => q(`q${i}`));
+  const ids = (r: BankQuestion[] | null) => (r ?? []).map((x) => x.id);
+
+  it("takes exactly the ticked questions, in the order of the bank", () => {
+    expect(ids(selectQuestions(bank, { ids: ["q7", "q2", "q5"] }))).toEqual(["q2", "q5", "q7"]);
+  });
+  it("refuses a ticked question that is not in the bank, or more than a quiz may hold", () => {
+    expect(selectQuestions(bank, { ids: ["q1", "nope"] })).toBeNull();
+    expect(selectQuestions(bank, { ids: bank.slice(0, QUIZ_MAX_ITEMS + 1).map((x) => x.id) })).toBeNull();
+    expect(selectQuestions(bank, { ids: bank.slice(0, QUIZ_MAX_ITEMS).map((x) => x.id) })).toHaveLength(QUIZ_MAX_ITEMS);
+  });
+  it("gives the number asked for, at most a quiz may hold and at most the bank has", () => {
+    expect(selectQuestions(bank, { count: 7 })).toHaveLength(7);
+    expect(selectQuestions(bank, { count: 99 })).toHaveLength(QUIZ_MAX_ITEMS);
+    expect(selectQuestions(bank.slice(0, 4), { count: 10 })).toHaveLength(4);
+    expect(selectQuestions(bank, {})).toHaveLength(5);
+    expect(selectQuestions(bank, { count: 0 })).toHaveLength(1);
+    expect(selectQuestions([], { count: 5 })).toEqual([]);
+  });
+  it("without random, asks what most needs asking first; with random, ignores that", () => {
+    const mixed = [q("done", { asked_count: 3, last_verdict: "correct", last_asked_at: "2026-12-01T00:00:00Z" }), q("bad", { asked_count: 1, last_verdict: "wrong", last_asked_at: "2026-12-02T00:00:00Z" }), q("new")];
+    expect(ids(selectQuestions(mixed, { count: 2 }))).toEqual(["new", "bad"]);
+    // The choice follows the random numbers, not the "needs asking" order: 0 keeps the bank's order, 0.99… takes the last of what is left each time.
+    expect(ids(selectQuestions(mixed, { count: 2, random: true }, () => 0))).toEqual(["done", "bad"]);
+    expect(ids(selectQuestions(mixed, { count: 2, random: true }, () => 0.999999))).toEqual(["new", "done"]);
+  });
+});
+
+describe("pickRandom", () => {
+  const bank = Array.from({ length: 10 }, (_, i) => ({ id: `q${i}`, question: "", topic: "", reference: "", asked_count: 0, last_asked_at: null, last_verdict: null }) as BankQuestion);
+  it("returns distinct questions, never more than there are, and does not change the bank", () => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const r = pickRandom(bank, 6, rnd);
+    expect(new Set(r.map((x) => x.id)).size).toBe(6);
+    expect(pickRandom(bank, 99, rnd)).toHaveLength(10);
+    expect(pickRandom(bank, 0, rnd)).toEqual([]);
+    expect(bank.map((x) => x.id)).toEqual(Array.from({ length: 10 }, (_, i) => `q${i}`));
   });
 });

@@ -12,14 +12,17 @@ import type { ReviewGrade } from "@/lib/review";
 
 /** Longest note a quiz is made from. A long one is written in several calls (see splitIntoGroups), so this is about time and grading cost, not one prompt. */
 export const QUIZ_MAX_CHARS = 60_000;
-/** Questions written for a note: about one per 120 words, between these two numbers (a quiz asks 3, 5 or 8 of them). 30 is also the most the database function accepts. */
+/** Questions written for a note: about one per 120 words, between these two numbers. 40 is also the most the database function accepts. */
 export const WORDS_PER_QUESTION = 120;
 export const BANK_MIN = 6;
-export const BANK_MAX = 30;
+export const BANK_MAX = 40;
 export const bankSize = (words: number) => Math.min(BANK_MAX, Math.max(BANK_MIN, Math.round(words / WORDS_PER_QUESTION)));
 /** A note shorter than this has too little in it to ask several questions about. */
 export const QUIZ_MIN_CHARS = 120;
-export const QUIZ_COUNTS = [3, 5, 8] as const;
+/** The most questions one quiz asks (the person chooses how many, up to this and the size of the bank). The database checks the same number. */
+export const QUIZ_MAX_ITEMS = 20;
+/** A quiz of fewer questions than this says too little to suggest an answer for the reminder. */
+export const MIN_QUESTIONS_TO_SUGGEST = 3;
 export const MAX_ANSWER_CHARS = 2_000;
 
 /* ───────────── questions ───────────── */
@@ -206,6 +209,32 @@ export function pickQuestions(bank: BankQuestion[], count: number, random: () =>
  */
 export const worthReplacing = (made: number, wanted: number, saved: number) => made > 0 && (saved === 0 || made >= Math.min(saved, Math.ceil(wanted / 2)));
 
+/** `count` questions chosen at random (a partial Fisher-Yates shuffle; `random` is a parameter so the choice can be tested). */
+export function pickRandom(bank: BankQuestion[], count: number, random: () => number = Math.random): BankQuestion[] {
+  const pool = [...bank];
+  const n = Math.min(Math.max(0, count), pool.length);
+  for (let i = 0; i < n; i++) {
+    const j = i + Math.floor(random() * (pool.length - i));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, n);
+}
+
+/**
+ * The questions of one quiz, as the person asked for them:
+ *  - `ids`: exactly those (all must be in the bank, at most QUIZ_MAX_ITEMS), in the order of the bank; null when one is not there
+ *  - otherwise `count` (at least 1, at most QUIZ_MAX_ITEMS and the bank), chosen `random`ly, or the ones that most need asking first.
+ */
+export function selectQuestions(bank: BankQuestion[], o: { count?: number; random?: boolean; ids?: string[] }, random: () => number = Math.random): BankQuestion[] | null {
+  if (o.ids && o.ids.length > 0) {
+    const want = new Set(o.ids);
+    const picked = bank.filter((q) => want.has(q.id));
+    return picked.length === want.size && want.size <= QUIZ_MAX_ITEMS ? picked : null;
+  }
+  const count = Math.min(QUIZ_MAX_ITEMS, Math.max(1, Math.floor(o.count ?? 5)), bank.length);
+  return o.random ? pickRandom(bank, count, random) : pickQuestions(bank, count, random);
+}
+
 /** Is the bank older than the note? (`bankHash` is the text's hash when the questions were written.) */
 export const isStale = (bankHash: string | null | undefined, noteHash: string) => Boolean(bankHash) && bankHash !== noteHash;
 
@@ -275,12 +304,16 @@ export function cleanGrades(raw: z.infer<typeof gradesSchema>["grades"], items: 
 
 const POINTS: Record<Verdict, number> = { correct: 1, partial: 0.5, wrong: 0, skipped: 0 };
 
-/** Points out of the number of questions, and which of the three reminder answers that looks like. */
-export function summarize(grades: Grade[]): { points: number; total: number; percent: number; suggestion: ReviewGrade } {
+/**
+ * Points out of the number of questions, and which of the three reminder answers that looks like. A quiz of one or two questions says
+ * too little about how well a whole note is remembered, so it suggests nothing (null) rather than a grade that means little.
+ */
+export function summarize(grades: Grade[]): { points: number; total: number; percent: number; suggestion: ReviewGrade | null } {
   const total = grades.length;
   const points = grades.reduce((n, g) => n + POINTS[g.verdict], 0);
   const percent = total === 0 ? 0 : Math.round((points / total) * 100);
-  return { points, total, percent, suggestion: percent >= 80 ? "good" : percent >= 40 ? "partial" : "forgot" };
+  const suggestion = total < MIN_QUESTIONS_TO_SUGGEST ? null : percent >= 80 ? "good" : percent >= 40 ? "partial" : "forgot";
+  return { points, total, percent, suggestion };
 }
 
 /* ───────────── the two calls ───────────── */
@@ -333,6 +366,6 @@ export async function callQuestionGroups(o: Call & { title: string; groups: stri
 }
 
 export async function callGrades(o: Call & { messages: Message[]; items: Item[] }): Promise<{ grades: Grade[]; usage: Usage }> {
-  const { data, usage } = await callStructured({ ...o, schemaName: "quiz_grades", jsonSchema: GRADES_JSON_SCHEMA, schema: gradesSchema, maxCompletionTokens: 8_000 });
+  const { data, usage } = await callStructured({ ...o, schemaName: "quiz_grades", jsonSchema: GRADES_JSON_SCHEMA, schema: gradesSchema, maxCompletionTokens: 12_000 });
   return { grades: cleanGrades(data.grades, o.items), usage };
 }

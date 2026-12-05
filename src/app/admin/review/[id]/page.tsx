@@ -12,7 +12,7 @@ import { buttonClass } from "@/components/ui/button";
 import { IconArrowLeft, IconEdit } from "@/components/ui/icons";
 import { aiConfigured } from "@/lib/ai-route";
 import { getNoteById, listNoteIndex } from "@/lib/notes";
-import { quizStatus } from "@/lib/quiz-store";
+import { quizOverview } from "@/lib/quiz-store";
 import { GRADE_LABEL, REVIEW_GRADES, daysBetween, describeDays, nextReview, todayLocal, type ReviewGrade } from "@/lib/review";
 import { getReview } from "@/lib/reviews";
 import { STATUS_LABEL } from "@/lib/note-schema";
@@ -38,8 +38,9 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
   const today = todayLocal();
   const overdue = daysBetween(review.due_on, today);
   const md = resolveWikilinks(note.content_md, index);
-  // How many questions are saved for this note, whether it was edited since, and the last quiz: from the database only, no AI call.
-  const quiz = aiConfigured() ? await quizStatus(note.id, note.content_md).catch(() => undefined) : undefined;
+  // The saved questions with how each went, whether the note was edited since, and the last quiz: from the database only, no AI call.
+  // When this fails the panel asks again by itself (and says so if it cannot).
+  const quiz = aiConfigured() ? await quizOverview(note.id, note.content_md).catch(() => undefined) : undefined;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
