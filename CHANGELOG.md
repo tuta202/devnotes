@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The project is deployed continuously from `main` and has no numbered releases yet, so entries are grouped by date.
+
+## [Unreleased]
+
+### Changed
+- Documentation reorganised: a short `README.md`; `docs/` split into getting started, features, development, operations and a `docs/ai/` folder; community files added (`LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, this changelog, GitHub issue and pull request templates).
+
+## 2026-12-05
+
+### Added
+- **AI features** (optional, need `OPENAI_API_KEY`): *Restructure with AI*, *Suggest details* and *Quiz me*. Nothing is saved without a click.
+- **Quiz me**: questions are written once per note and kept; opening the quiz shows what is saved (or says there is nothing yet); pick questions by ticking them or by number, optionally at random; grade with AI or mark yourself; the result suggests a review answer (needs 3 or more questions).
+- Long notes are written in groups of `##` sections so every part gets questions; each question keeps the passage it was written from and is graded against it (the whole note is no longer sent); questions whose passage changed are marked "Out of date".
+- Migrations: `20261207000100_snapshot_note`, `20261208000100_note_quiz`, `20261209000100_quiz_limits`, `20261210000100_quiz_source`.
+
+### Changed
+- Restructure checks code line by line (indentation kept), wiki links and numbers, and warns when the result is much shorter than the original.
+- AI calls stop before the platform time limit; the output ceiling follows the size of the note; a wrong model name is reported as a configuration problem; replacing saved quiz questions asks for confirmation and a thin new set no longer replaces a good one.
+
+## 2026-12-04
+
+### Added
+- Math formulas (KaTeX) in notes and the editor preview.
+- Callouts, code titles and line highlights, Mermaid diagrams, offline reading and install (PWA), and editor aids (list continuation, brackets, `[[` picker, link shortcuts).
+- Highlights, a reading list (`/saved`), print styles and a focus mode, with Focus and Print buttons in the article toolbar.
+
+## 2026-12-03
+
+### Added
+- Editor drafts kept in the browser; `npm run backup`; an error boundary for the admin area; a UI kit shared with `cloud-cert-prep` and `npm run check:ui-sync`.
+- Search finds Vietnamese text typed without accents.
+- Series admin: put the posts of a series in order cheaply.
+- System documentation (architecture, data model, security, performance, operations).
+
+## 2026-12-02
+
+### Added
+- Daily review reminder e-mail through Resend.
+- Pagination for the home page, tag pages and the admin list.
+
+### Changed
+- Required fields marked in the editor; the interface is English only; cheaper post pages and lighter font loading.
+
+## 2026-12-01
+
+### Added
+- First version: Markdown notes with `private` / `unlisted` / `published` states, tags, search, RSS, an admin editor, reading aids, image compression, text size and review reminders (spaced re-reading).

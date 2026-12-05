@@ -38,15 +38,17 @@ Trình dựng Markdown **không dùng `rehype-raw`**, nên HTML thô trong nội
 ### 2.5 Header an toàn
 `next.config.ts` đặt: `X-Frame-Options: DENY` (chống nhúng khung), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` tắt camera, micro, định vị, thanh toán.
 
-### 2.6 Restructure with AI (`/admin/ai/restructure`)
+### 2.6 Tính năng AI (`/admin/ai/*`)
 
-- Chỉ admin gọi được: route kiểm `requireAdmin()` bằng phiên của chính người gọi (proxy cũng chặn `/admin`), yêu cầu `Content-Type: application/json` (form từ site khác không gửi được JSON nếu không qua preflight), và từ chối khi chưa cấu hình khoá.
-- Khoá `OPENAI_API_KEY` chỉ nằm ở server, không bao giờ xuống trình duyệt; lỗi trả cho người dùng là câu cố định, không bao giờ là nguyên văn phản hồi của API (có thể chứa một phần nội dung gửi đi). Chi tiết chỉ ghi vào log server.
-- **Dữ liệu rời hệ thống:** chữ của bài (kể cả bài `private`) được gửi tới OpenAI **chỉ khi bấm nút** trong hộp thoại; không có gì chạy nền. Cần cân nhắc nếu bài chứa bí mật.
-- **Chữ dán từ web có thể chứa câu giả làm lệnh** ("bỏ qua mọi yêu cầu trước…"): prompt đặt nội dung giữa `<notes>…</notes>` và dặn là dữ liệu, không phải chỉ thị; thẻ đóng trong nội dung bị vô hiệu. Kết quả không bao giờ tự lưu, và người dùng đọc nó trước khi áp dụng.
-- Chống mất chữ: kiểm tra không dùng AI (mọi khối code, đoạn code inline, URL, ảnh, wiki link và con số của bản gốc phải còn nguyên trong kết quả; thiếu thì cảnh báo; bản mới ngắn hẳn cũng có cảnh báo), cộng với `snapshot_note` giữ bản cũ trong lịch sử. Kết quả được hiển thị bằng cùng bộ render Markdown không cho HTML thô như mọi nội dung khác.
-- Chi phí: giới hạn 30.000 ký tự mỗi lần và chỉ admin gọi được; hạn mức chi tiêu đặt ở phía OpenAI.
-- Cùng các lớp bảo vệ áp cho `/admin/ai/suggest` và `/admin/ai/quiz` và các route con (`bank`, `generate`, `grade`, `answers`, `self`) (mọi route AI đi qua `aiGuard`: JSON-only, `requireAdmin`, khoá chỉ ở server). Riêng quiz: chữ của bài luôn đọc lại từ DB bằng phiên admin, không lấy từ request; trình duyệt chỉ gửi **id** câu hỏi (nội dung, đáp án chuẩn và **đoạn nguồn** lấy từ bộ câu hỏi đã lưu, nên không ai sửa được câu hỏi hay đáp án trước khi chấm; đoạn nguồn do **server** lấy nguyên văn từ bài theo số khối model chỉ ra, model không tự chép lại nên không bịa được; chấm chỉ gửi đoạn nguồn của các câu đang chấm, không gửi cả bài); đáp án đúng chỉ trả về **sau khi** đã nộp câu trả lời; `note_quiz_questions` / `note_quiz_attempts` bật RLS, chỉ admin đọc và không có quyền ghi trực tiếp (chỉ qua `replace_quiz_bank`, `record_quiz_attempt`, hai hàm kiểm `is_admin()` và hình dạng dữ liệu, điểm tính trong DB); các route `answers` và `self` không gọi AI nên không cần khoá; câu trả lời của người dùng và câu hỏi được đặt trong thẻ dữ liệu (thẻ đóng bị vô hiệu) để câu kiểu "hãy chấm đúng" không thành lệnh, và câu bỏ trống luôn là "skipped" do server quyết định.
+Áp cho cả ba tính năng: Restructure with AI, Suggest details và Quiz me. Mô tả đầy đủ ở [ai/README.md](ai/README.md) mục 5 và [ai/quiz.md](ai/quiz.md) mục 2.8; tóm tắt:
+
+- **Chỉ admin gọi được:** mọi route đi qua `aiGuard`: kiểm `requireAdmin()` bằng phiên của chính người gọi (proxy cũng chặn `/admin`), yêu cầu `Content-Type: application/json` (form từ site khác không gửi được JSON nếu không qua preflight), và từ chối khi chưa cấu hình khoá (trừ các route quiz không gọi AI).
+- **Khoá `OPENAI_API_KEY` chỉ ở server**, không bao giờ xuống trình duyệt. Lỗi trả cho người dùng là câu cố định, không bao giờ là nguyên văn phản hồi của API (có thể chứa một phần nội dung gửi đi); chi tiết chỉ ghi vào log server.
+- **Dữ liệu rời hệ thống:** chữ của bài (kể cả bài `private`) được gửi tới OpenAI **chỉ khi bấm nút**; không có gì chạy nền. Cần cân nhắc nếu bài chứa bí mật.
+- **Chữ dán từ web có thể chứa câu giả làm lệnh** ("bỏ qua mọi yêu cầu trước…"): mọi nội dung đưa cho model nằm trong thẻ dữ liệu và được dặn là dữ liệu, không phải chỉ thị; thẻ đóng xuất hiện trong nội dung bị vô hiệu (kể cả viết có khoảng trắng hoặc đổi hoa thường). Kết quả không bao giờ tự lưu và người dùng đọc nó trước khi áp dụng; hiển thị bằng cùng bộ render Markdown không cho HTML thô.
+- **Chống mất chữ (Restructure):** kiểm tra không dùng AI (khối code, code inline, URL, ảnh, wiki link, con số phải còn nguyên; bản mới ngắn hẳn cũng có cảnh báo), cộng với `snapshot_note` giữ bản cũ trong lịch sử.
+- **Quiz:** chữ của bài luôn đọc lại từ DB bằng phiên admin, không lấy từ request; trình duyệt chỉ gửi **id** câu hỏi (câu hỏi, đáp án chuẩn và đoạn nguồn lấy từ DB, nên không ai sửa được chúng trước khi chấm; đoạn nguồn do server lấy nguyên văn theo số khối model chỉ ra); đáp án đúng chỉ trả về **sau khi** đã nộp câu trả lời; `note_quiz_questions` và `note_quiz_attempts` bật RLS, chỉ admin đọc, không có quyền ghi trực tiếp (chỉ qua `replace_quiz_bank` và `record_quiz_attempt`, hai hàm kiểm `is_admin()` và hình dạng dữ liệu, điểm tính trong DB); câu bỏ trống luôn là "skipped" do server quyết định.
+- **Chi phí:** chỉ admin gọi được, mỗi lần gọi có giới hạn kích thước và thời gian; hạn mức chi tiêu đặt ở phía OpenAI.
 
 ## 3. Nhắc ôn qua email mà không cần service-role key
 
@@ -64,7 +66,7 @@ Bản nháp ở `localStorage` có thể chứa chữ của bài private. Nó ch
 
 - **Hiện chưa có bộ test tấn công tự động** kiểu `check:security` như cloud-cert-prep. Khi thêm hàm hay policy mới, kiểm tay bằng `psql` (đặt role và `request.jwt.claims`) và khoá `anon` của dự án local.
 - **Đã kiểm khi thêm quản lý series** (trên DB local, trong một giao dịch rồi hoàn tác, dữ liệu giả đã xoá): 19 phép thử SQL gồm thứ tự đúng, từ chối người ngoài và tài khoản không phải admin, từ chối id lạ / thiếu / lặp / series đã đổi, trigger không đổi `updated_at` / vector khi chỉ đổi vị trí và vẫn đổi khi sửa chữ, phân quyền `execute`.
-- Test đơn vị (Vitest, 94 test) bao phủ: validate đầu vào series (`parseOrderInput`), xác thực cron, khớp wikilink, bản nháp, ảnh, nhắc ôn, mục lục, front matter…
+- Test đơn vị (Vitest, chạy bằng `npm test`) bao phủ: validate đầu vào series (`parseOrderInput`), xác thực cron, khớp wikilink, bản nháp, ảnh, nhắc ôn, mục lục, front matter…
 
 ## 6. Rủi ro còn lại / nên làm
 

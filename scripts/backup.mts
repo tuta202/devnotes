@@ -16,7 +16,7 @@
 // It reads through the API with the service-role key, which bypasses every rule: run it from your own machine only and keep the result
 // private. `/backups/` is ignored by git. Not included: the password (the API never gives it out), the database objects (they are in
 // supabase/migrations) and `private_config` (it holds the hash of the review e-mail secret; set it again after a restore).
-// A full restore of the database needs pg_dump or Supabase's own backups (see the README).
+// A full restore of the database needs pg_dump or Supabase's own backups (see docs/operations.md).
 import { createWriteStream, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { dirname, join, resolve } from "node:path";

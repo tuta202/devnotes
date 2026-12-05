@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { IconEye, IconEyeOff } from "@/components/ui/icons";
 import { Field, Input } from "@/components/ui/input";
 
-/** Email + password. There is no sign-up: the only account is created by hand (see the README). */
+/** Email + password. There is no sign-up: the only account is created by hand (see docs/getting-started.md). */
 export function SignInForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
