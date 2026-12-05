@@ -44,7 +44,8 @@ export function RestructureDialog({
   const [error, setError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const abort = useRef<AbortController | null>(null);
-  const guard = useCloseGuard(phase === "loading", onClose);
+  // Asks before closing while the AI works, and while its finished version has not been used or discarded on purpose.
+  const guard = useCloseGuard(phase === "loading" || (phase === "done" && answer !== null), onClose);
 
   // Closing the dialog drops the request in flight (and with it the cost of waiting for an answer nobody will read).
   useEffect(() => {
@@ -111,7 +112,11 @@ export function RestructureDialog({
             Close
           </Button>
         </div>
-        <CloseWarning guard={guard}>The AI is still restructuring your text. If you close now, the result is thrown away and you will have to start again.</CloseWarning>
+        <CloseWarning guard={guard}>
+          {phase === "loading"
+            ? "The AI is still restructuring your text. If you close now, the result is thrown away and you will have to start again."
+            : "You have not used the restructured version yet. If you close now, it is thrown away and you will have to start again."}
+        </CloseWarning>
 
         <div className="space-y-2">
           <label className="block space-y-1.5">

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
 import { cn } from "@/lib/cn";
 import type { ReviewGrade } from "@/lib/review";
 
@@ -35,6 +36,8 @@ export type GradeChoice = { grade: ReviewGrade; label: string; again: string; cl
  */
 export function GradeButtons({ choices }: { choices: GradeChoice[] }) {
   const suggestion = useContext(QuizSuggestionContext)?.suggestion ?? null;
+  // Once one is pressed the others are off until the server answers: a second press would move the schedule a second step.
+  const { pending } = useFormStatus();
   return (
     <div className="flex flex-col gap-2 sm:flex-row">
       {choices.map((c) => {
@@ -45,7 +48,8 @@ export function GradeButtons({ choices }: { choices: GradeChoice[] }) {
             type="submit"
             name="grade"
             value={c.grade}
-            className={cn(c.className, suggested && "ring-2 ring-brand ring-offset-2 ring-offset-surface")}
+            disabled={pending}
+            className={cn(c.className, pending && "opacity-60", suggested && "ring-2 ring-brand ring-offset-2 ring-offset-surface")}
             aria-describedby={suggested ? "quiz-suggested" : undefined}
           >
             <span>{c.label}</span>

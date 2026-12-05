@@ -10,7 +10,10 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ### Fixed
 - **Quiz me**: closing the window while the questions are being written no longer lets the next visit offer to write them again. The panel now shows "Writing the questions…" (with a light progress bar) until the run ends, then shows the saved questions. Closing the window also cancels checking, getting a quiz and saving, like the other AI dialogs.
-- Closing *Restructure*, *Suggest details* or a *Quiz me* dialog by accident (Esc, a click outside, Close) while the AI is working, or while quiz answers are typed but unchecked, now asks "Keep waiting / Close anyway" first.
+- Closing *Restructure*, *Suggest details* or a *Quiz me* dialog by accident (Esc, a click outside, Close) while the AI is working, or while quiz answers are typed but unchecked, now asks "Keep waiting / Close anyway" first. *Restructure* asks the same while its finished version is not used yet ("Keep my original" is the deliberate way out).
+- Leaving the page by a link inside the app now asks first when the post has unsaved changes or an image is still uploading, the series order is not saved, or quiz answers are typed but unchecked (closing the tab already asked).
+- Restoring an old version from the history asks first when the editor has unsaved changes (they were replaced without a word).
+- The three review buttons ("How well did you remember it?") are disabled once one is pressed: a double click used to move the schedule two steps.
 
 ### Changed
 - Documentation reorganised: a short `README.md`; `docs/` split into getting started, features, development, operations and a `docs/ai/` folder; community files added (`LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, this changelog, GitHub issue and pull request templates).

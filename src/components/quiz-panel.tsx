@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { useReportQuizSuggestion } from "@/components/quiz-suggestion";
+import { useLeaveWarning } from "@/components/use-leave-warning";
 import { IconSparkle } from "@/components/restructure-dialog";
 import { GRADE_LABEL, type ReviewGrade } from "@/lib/review";
 import { MAX_ANSWER_CHARS, MIN_QUESTIONS_TO_SUGGEST, QUIZ_MAX_ITEMS, type Grade, type Verdict } from "@/lib/quiz";
@@ -193,6 +194,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
   // Work that closing the window would throw away: a check in flight, or answers typed and not checked or saved yet (the questions being written are kept either way).
   const working =
     phase === "grading" || phase === "revealing" || phase === "saving" || ((phase === "answering" || phase === "selfcheck") && answers.some((a) => a.trim() !== ""));
+  useLeaveWarning(working, "Your answers have not been checked yet. Leave this page and lose them?");
   useEffect(() => {
     onWorkChange?.(working);
     return () => onWorkChange?.(false);

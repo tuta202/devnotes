@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { saveSeriesOrder } from "@/app/admin/series/actions";
+import { useLeaveWarning } from "@/components/use-leave-warning";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconChevronDown } from "@/components/ui/icons";
@@ -54,12 +55,7 @@ export function SeriesOrderEditor({ slug, posts }: Props) {
   }, [items]);
 
   // Leaving with unsaved changes asks first.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useLeaveWarning(dirty, "The new order is not saved. Leave this page and lose it?");
 
   const move = (from: number, to: number, focusKey?: string) => {
     if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return;

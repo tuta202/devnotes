@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { deleteNote, loadRevision, loadRevisions, saveNote, snapshotNote } from "@/app/admin/actions";
 import { MarkdownPreview } from "@/components/markdown-preview";
 import { Button, buttonClass } from "@/components/ui/button";
+import { useLeaveWarning } from "@/components/use-leave-warning";
 import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
 import { IconClock, IconDownload, IconExternal, IconImage, IconTrash, IconUpload } from "@/components/ui/icons";
@@ -210,12 +211,8 @@ export function NoteEditor({
     }
   }, [content]);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  // Unsaved text, or an image still uploading (its link would be put in a page that is gone).
+  useLeaveWarning(dirty || uploading > 0, "You have changes that are not saved. Leave this page and lose them?");
 
   function onTitle(v: string) {
     setTitle(v);
@@ -347,6 +344,8 @@ export function NoteEditor({
 
   function restoreRevision() {
     if (!revision) return;
+    // The old version replaces the title, text, summary and tags in the editor; what was typed since the last save would be gone.
+    if (dirty && !window.confirm("Replace your unsaved changes with this old version?")) return;
     setTitle(revision.title);
     setContent(revision.content_md);
     setExcerpt(revision.excerpt);

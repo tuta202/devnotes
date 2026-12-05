@@ -143,7 +143,7 @@ sequenceDiagram
 - **Chỉ admin:** mọi route kiểm `requireAdmin()` bằng phiên của chính người gọi (proxy cũng chặn `/admin`) và đòi `Content-Type: application/json` (form từ site khác không gửi được JSON nếu không qua preflight).
 - **Khoá API chỉ ở server.** Lỗi trả cho người dùng là câu cố định theo mã lỗi, không bao giờ là nguyên văn phản hồi của API (có thể chứa một phần nội dung gửi đi).
 - **Dữ liệu rời hệ thống:** chữ của note (kể cả note private) được gửi tới OpenAI **chỉ khi bấm nút**. Nếu note chứa bí mật, đừng bấm.
-- **Đóng hộp thoại giữa chừng:** Restructure và Suggest bị huỷ khi đóng (kết quả không lưu ở đâu), nên đang chờ AI mà đóng thì có hỏi lại "Keep waiting / Close anyway". Riêng viết bộ câu hỏi của Quiz vẫn chạy tiếp ở server; xem [quiz.md](quiz.md).
+- **Đóng hộp thoại giữa chừng:** Restructure và Suggest bị huỷ khi đóng (kết quả không lưu ở đâu), nên đang chờ AI mà đóng thì có hỏi lại "Keep waiting / Close anyway". Restructure còn hỏi cả khi đã có kết quả mà chưa dùng ("Keep my original" là cách bỏ có chủ ý). Riêng viết bộ câu hỏi của Quiz vẫn chạy tiếp ở server; xem [quiz.md](quiz.md).
 - **Tiêm lệnh:** chữ của note, đáp án người dùng và câu hỏi đều nằm trong thẻ dữ liệu; thẻ đóng trong nội dung bị vô hiệu; kết quả không bao giờ tự lưu.
 - **Bảng quiz:** RLS chỉ admin đọc, không ghi trực tiếp, điểm do DB tính.
 
