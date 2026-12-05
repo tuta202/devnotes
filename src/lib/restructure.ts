@@ -75,38 +75,90 @@ export function buildMessages({ content, instruction }: { content: string; instr
 
 /* ───────────── what must survive ───────────── */
 
-export type Missing = { kind: "code" | "inline code" | "link" | "image"; text: string };
+export type Missing = { kind: "code" | "inline code" | "link" | "image" | "wiki link" | "number"; text: string };
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** Code that must survive word for word: fenced blocks (their text only, the language name may change), inline code, URLs, images. */
-function precious(md: string): Missing[] {
-  const found: Missing[] = [];
-  let rest = md;
-  rest = rest.replace(/(^|\n)([ \t]*)(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n?[ \t]*\3[ \t]*(?=\n|$)/g, (_m, _a, _b, _f, body: string) => {
-    if (squash(body)) found.push({ kind: "code", text: squash(body) });
+/** Everything in a text that the rules say must come out unchanged, found the same way in the original and in the result. */
+type Parts = { fences: string[]; images: string[]; inline: string[]; links: string[]; wiki: string[]; numbers: string[] };
+
+const FENCE = /(^|\n)([ \t]*)(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n?[ \t]*\3[ \t]*(?=\n|$)/g;
+const URL_RE = /https?:\/\/[^\s<>()\[\]"']+/g;
+const NUMBER_RE = /\d+(?:[.,]\d+)*/g;
+
+const urlsIn = (text: string) => [...text.matchAll(URL_RE)].map((m) => m[0].replace(/[.,;:!?]+$/, ""));
+/** A number worth checking has two digits or more: a lone "1" or "2" turns up in any text and proves nothing. */
+const numbersIn = (text: string) => [...text.matchAll(NUMBER_RE)].map((m) => m[0]).filter((n) => n.replace(/\D/g, "").length >= 2);
+
+/**
+ * A code block as its lines, for comparing: the indentation of the whole block removed (nesting it in a list indents every line) but
+ * the indentation inside it kept (it is the meaning of Python and YAML); runs of spaces inside a line, trailing spaces and blank
+ * lines do not count.
+ */
+function normalizeCode(body: string): string {
+  const lines = body.replace(/\r\n/g, "\n").split("\n").map((l) => l.replace(/\t/g, "    ").trimEnd()).filter((l) => l.trim() !== "");
+  const indent = (l: string) => l.length - l.trimStart().length;
+  const cut = lines.length ? Math.min(...lines.map(indent)) : 0;
+  return lines.map((l) => l.slice(0, indent(l)).slice(cut) + l.trimStart().replace(/ {2,}/g, " ")).join("\n");
+}
+
+function extract(md: string): Parts {
+  const p: Parts = { fences: [], images: [], inline: [], links: [], wiki: [], numbers: [] };
+  let rest = md.replace(FENCE, (_m, _a, _b, _f, body: string) => {
+    const code = normalizeCode(body);
+    if (code) p.fences.push(code);
     return "\n";
   });
   rest = rest.replace(/!\[[^\]]*\]\(([^)\s]+)[^)]*\)/g, (_m, url: string) => {
-    found.push({ kind: "image", text: url });
+    p.images.push(url);
     return " ";
   });
   rest = rest.replace(/`([^`\n]+)`/g, (_m, code: string) => {
-    if (code.trim()) found.push({ kind: "inline code", text: squash(code) });
+    if (code.trim()) p.inline.push(squash(code));
     return " ";
   });
-  for (const m of rest.matchAll(/https?:\/\/[^\s<>()\[\]"']+/g)) found.push({ kind: "link", text: m[0].replace(/[.,;:!?]+$/, "") });
+  p.links = urlsIn(rest);
+  for (const m of rest.matchAll(/\[\[([^\]\n]+)\]\]/g)) p.wiki.push(`[[${squash(m[1])}]]`);
+  // Numbers of the prose only: not those in a link, and not the "1." "2." of a numbered list (a restructure renumbers those).
+  p.numbers = numbersIn(rest.replace(URL_RE, " ").replace(/^[ \t]*\d+[.)][ \t]+/gm, ""));
+  return p;
+}
+
+/**
+ * What the original has that the result does not, kept exactly as the rules demand: code blocks (line by line, indentation
+ * included), inline code, links, images, [[wiki links]] and numbers. A plain, non-AI check: it is how a silently dropped or
+ * "improved" command, URL or figure gets noticed. Each thing must appear in the result in the same kind of place: an inline `ls`
+ * is not "found" in the word "tools", and a link cut short is not found in a longer one.
+ */
+export function missingFrom(source: string, output: string): Missing[] {
+  const s = extract(source);
+  const o = extract(output);
+  const outLinks = new Set([...o.links, ...urlsIn(output)]);
+  const outNumbers = new Set(numbersIn(output));
+  const found: Missing[] = [];
+
+  for (const code of s.fences) if (!o.fences.some((b) => b.includes(code))) found.push({ kind: "code", text: squash(code) });
+  for (const url of s.images) if (!o.images.includes(url)) found.push({ kind: "image", text: url });
+  // Inline code may legitimately move into a code block (or a table cell); it may not change.
+  for (const code of s.inline) if (!o.inline.includes(code) && !o.fences.some((b) => b.includes(code))) found.push({ kind: "inline code", text: code });
+  for (const url of s.links) if (!outLinks.has(url)) found.push({ kind: "link", text: url });
+  for (const w of s.wiki) if (!o.wiki.includes(w)) found.push({ kind: "wiki link", text: w });
+  for (const n of s.numbers) if (!outNumbers.has(n)) found.push({ kind: "number", text: n });
+
   const seen = new Set<string>();
   return found.filter((f) => (seen.has(`${f.kind}\u0000${f.text}`) ? false : seen.add(`${f.kind}\u0000${f.text}`)));
 }
 
 /**
- * What the original has that the result does not: code, inline code, links and images that vanished or were altered.
- * A plain, non-AI check: it is how a silently dropped or "improved" command or URL gets noticed.
+ * The prose is the one thing no exact check can follow (the model is asked to reword it), so the size is the only signal: a result
+ * far shorter than the original has probably dropped ideas. Returns the share kept (0 to 1) when it is worth a warning, else null.
+ * A request for a short version will trip it too; the warning says so.
  */
-export function missingFrom(source: string, output: string): Missing[] {
-  const haystack = squash(output);
-  return precious(source).filter((p) => !haystack.includes(p.text));
+export const SHRINK_BELOW = 0.7;
+export function shrunkTo(before: number, after: number): number | null {
+  if (before < 80) return null;
+  const share = after / before;
+  return share < SHRINK_BELOW ? share : null;
 }
 
 /** Words of the plain text, for a rough "how much shorter is it" figure. */

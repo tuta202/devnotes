@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AiError, MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, buildMessages, callRestructure, cleanResult, missingFrom, restructureMaxTokens, resultSchema, wordCount } from "@/lib/restructure";
+import { AiError, MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, buildMessages, callRestructure, cleanResult, missingFrom, restructureMaxTokens, resultSchema, shrunkTo, wordCount } from "@/lib/restructure";
 import { escapeTags } from "@/lib/ai";
 
 const good = { content_md: "## Images\n\nText", notes: [{ kind: "merged", text: "Two lines about images were merged." }] };
@@ -57,6 +57,47 @@ describe("missingFrom", () => {
   });
   it("ignores code-like text inside a fenced block when looking for inline code", () => {
     expect(missingFrom("```\n`not inline`\n```", "```\n`not inline`\n```")).toEqual([]);
+  });
+});
+
+describe("missingFrom: the stricter checks", () => {
+  it("does not find a short inline code in an unrelated word", () => {
+    expect(missingFrom("Run `ls` here.", "These tools list files.").map((m) => m.kind)).toEqual(["inline code"]);
+    expect(missingFrom("Run `ls` here.", "Run `ls` first.")).toEqual([]);
+  });
+  it("accepts inline code that moved into a code block, a table cell or kept its place", () => {
+    expect(missingFrom("Use `git stash`.", "```sh\ngit stash\n```")).toEqual([]);
+    expect(missingFrom("Use `git stash`.", "| cmd |\n|---|\n| `git stash` |")).toEqual([]);
+  });
+  it("reports a link that was cut short or extended", () => {
+    expect(missingFrom("See https://a.test/docs", "See https://a.test/docs/more").map((m) => m.kind)).toEqual(["link"]);
+    expect(missingFrom("See https://a.test/docs/more", "See https://a.test/docs").map((m) => m.kind)).toEqual(["link"]);
+    expect(missingFrom("See https://a.test/docs.", "See [the docs](https://a.test/docs).")).toEqual([]);
+  });
+  it("reports a [[wiki link]] that vanished or was renamed", () => {
+    expect(missingFrom("See [[Docker basics]].", "See [[Docker basics]] and more.")).toEqual([]);
+    expect(missingFrom("See [[Docker basics]].", "See Docker basics.")).toEqual([{ kind: "wiki link", text: "[[Docker basics]]" }]);
+    expect(missingFrom("See [[Docker basics]].", "See [[Docker]].").map((m) => m.kind)).toEqual(["wiki link"]);
+  });
+  it("reports code whose indentation changed, but not a block that was only nested in a list or had its spaces tidied", () => {
+    const py = "```python\nif x:\n    run()\n```";
+    expect(missingFrom(py, "```python\nif x:\nrun()\n```").map((m) => m.kind)).toEqual(["code"]);
+    expect(missingFrom(py, "1. Do this:\n\n   ```python\n   if x:\n       run()\n   ```")).toEqual([]);
+    expect(missingFrom("```\na  =  1\n\n\nb = 2   \n```", "```\na = 1\nb = 2\n```")).toEqual([]);
+  });
+  it("reports a figure that changed, but not a list number or a number inside a link", () => {
+    expect(missingFrom("Port 8080 and 3.5 GB.", "Port 8081 and 3.5 GB.")).toEqual([{ kind: "number", text: "8080" }]);
+    expect(missingFrom("1. one\n2. two\n10. ten", "- one\n- two\n- ten")).toEqual([]);
+    expect(missingFrom("See https://a.test/v2024/x", "See https://a.test/v2024/x")).toEqual([]);
+  });
+});
+
+describe("shrunkTo", () => {
+  it("warns only when a real note came back much shorter", () => {
+    expect(shrunkTo(1000, 500)).toBeCloseTo(0.5);
+    expect(shrunkTo(1000, 800)).toBeNull();
+    expect(shrunkTo(1000, 1500)).toBeNull();
+    expect(shrunkTo(40, 5)).toBeNull();
   });
 });
 

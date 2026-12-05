@@ -5,7 +5,7 @@ import { MarkdownPreview } from "@/components/markdown-preview";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/input";
-import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, type Missing, type NoteKind, type RestructureResult, type Usage } from "@/lib/restructure";
+import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, shrunkTo, type Missing, type NoteKind, type RestructureResult, type Usage } from "@/lib/restructure";
 
 export const IconSparkle = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
@@ -167,9 +167,15 @@ export function RestructureDialog({
               </section>
             </div>
 
+            {shrunkTo(answer.words.before, answer.words.after) !== null && (
+              <p role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
+                The result is {Math.round((shrunkTo(answer.words.before, answer.words.after) ?? 0) * 100)}% as long as your original ({answer.words.after.toLocaleString("en-US")} of {answer.words.before.toLocaleString("en-US")} words). That is expected if you asked for a short version; otherwise some ideas may have been dropped, so read the original beside it before you use this one.
+              </p>
+            )}
+
             {answer.missing.length > 0 && (
               <div role="status" className="space-y-1.5 rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
-                <p className="font-medium">Check these: they are in your original but not in the result exactly as written.</p>
+                <p className="font-medium">Check these: they are in your original but not in the result exactly as written (code, links, images, [[wiki links]] and figures).</p>
                 <ul className="list-disc space-y-0.5 pl-5">
                   {answer.missing.slice(0, 12).map((m, i) => (
                     <li key={i} className="break-words">
