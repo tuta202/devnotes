@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { gradeReview } from "@/app/admin/actions";
 import { Markdown } from "@/components/markdown";
 import { QuizPanel } from "@/components/quiz-panel";
+import { GradeButtons, QuizSuggestionProvider } from "@/components/quiz-suggestion";
 import { TextSizeControl } from "@/components/text-size-control";
 import { TagChip } from "@/components/tag-chip";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +53,7 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
         </p>
       )}
 
+      <QuizSuggestionProvider>
       {aiConfigured() && (
         <section aria-labelledby="quiz-title" className="space-y-3 rounded-2xl border border-border bg-surface p-5 sm:p-6">
           <div className="space-y-1">
@@ -90,18 +92,16 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
       <form action={gradeReview} className="sticky bottom-3 rounded-2xl border border-border bg-surface/95 p-3 shadow-xl backdrop-blur">
         <input type="hidden" name="note_id" value={note.id} />
         <p className="px-1 pb-2 text-meta font-medium text-fg">How well did you remember it?</p>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          {REVIEW_GRADES.map((g) => {
-            const next = nextReview(review.step, g, today);
-            return (
-              <button key={g} type="submit" name="grade" value={g} className={GRADE_STYLE[g]}>
-                <span>{GRADE_LABEL[g]}</span>
-                <span className="text-label font-normal opacity-75">Again in {describeDays(daysBetween(today, next.dueOn))}</span>
-              </button>
-            );
-          })}
-        </div>
+        <GradeButtons
+          choices={REVIEW_GRADES.map((g) => ({
+            grade: g,
+            label: GRADE_LABEL[g],
+            again: describeDays(daysBetween(today, nextReview(review.step, g, today).dueOn)),
+            className: GRADE_STYLE[g],
+          }))}
+        />
       </form>
+      </QuizSuggestionProvider>
     </div>
   );
 }

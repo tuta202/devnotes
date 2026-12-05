@@ -81,7 +81,7 @@ flowchart LR
 | `src/lib/quiz.ts` | Prompt và schema của Quiz (viết câu hỏi, chấm), `pickQuestions` (chọn câu), `summarize` (điểm), `isStale` |
 | `src/lib/quiz-store.ts` | Đọc/ghi bộ câu hỏi và kết quả trong Supabase (server-only) |
 | `src/app/admin/ai/**/route.ts` | Sáu route: `restructure`, `suggest`, `quiz`, `quiz/grade`, `quiz/answers`, `quiz/self` |
-| `src/components/restructure-dialog.tsx`, `suggest-dialog.tsx`, `quiz-panel.tsx` | Giao diện |
+| `src/components/restructure-dialog.tsx`, `suggest-dialog.tsx`, `quiz-panel.tsx`, `quiz-suggestion.tsx` | Giao diện (`quiz-suggestion.tsx`: chuyển gợi ý của quiz sang nút nhắc ôn) |
 | `src/components/note-editor.tsx` | Gắn các nút, xử lý "Use this version", "Undo AI" |
 | `supabase/migrations/20261207000100_snapshot_note.sql`, `20261208000100_note_quiz.sql` | `snapshot_note`; bảng và hàm của Quiz |
 
@@ -198,7 +198,7 @@ Mục tiêu: kiểm tra bạn **nhớ thật** ghi chú, thay vì chỉ đọc l
 4. **Chấm**, theo một trong hai cách:
    - **Check with AI:** AI chấm từng câu *theo ghi chú và đáp án chuẩn đã lưu*: **Correct / Partly / Not quite** kèm nhận xét ngắn. (Một lần gọi AI.)
    - **Show answers (free):** hiện đáp án chuẩn, bạn tự bấm **Got it / Partly / Missed** cho từng câu rồi **Save my marks**. **Không gọi AI, không tốn token.**
-5. **Kết quả.** Điểm: đúng = 1, một phần = 0,5, sai/bỏ qua = 0. Từ **80%** trở lên gợi ý *Remembered well*, từ **40%** là *Vaguely*, dưới đó là *Forgot*. Đây **chỉ là gợi ý**: lịch nhắc ôn vẫn do bạn bấm ba nút như trước, quiz không đổi lịch.
+5. **Kết quả.** Điểm: đúng = 1, một phần = 0,5, sai/bỏ qua = 0. Từ **80%** trở lên gợi ý *Remembered well*, từ **40%** là *Vaguely*, dưới đó là *Forgot*. Đây **chỉ là gợi ý**: lịch nhắc ôn vẫn do bạn bấm ba nút như trước, quiz không đổi lịch. Trên trang "Read again", sau khi có kết quả, nút tương ứng trong khung "How well did you remember it?" được **viền nổi và ghi "Suggested by your quiz: 4 of 5"** (`quiz-suggestion.tsx`: một context phía client nối `QuizPanel` với `GradeButtons`). Gợi ý chỉ nằm trong trình duyệt, chỉ lấy từ quiz **vừa làm trong phiên xem trang này** (không đọc từ lịch sử), và bị xoá khi bắt đầu quiz mới. Trong hộp thoại của trình soạn thảo không có nút nào để nối nên không hiện gì.
 6. Kết quả được ghi vào lịch sử, và lần sau trang hiện **"Last quiz: 3 of 5 on 5 Dec"**.
 
 **Các tình huống khác**

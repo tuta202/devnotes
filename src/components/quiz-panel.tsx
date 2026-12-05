@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
+import { useReportQuizSuggestion } from "@/components/quiz-suggestion";
 import { IconSparkle } from "@/components/restructure-dialog";
 import { GRADE_LABEL, type ReviewGrade } from "@/lib/review";
 import { MAX_ANSWER_CHARS, QUIZ_COUNTS, type Grade, type Verdict } from "@/lib/quiz";
@@ -64,6 +65,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
   const abort = useRef<AbortController | null>(null);
   // Without `initial` (the editor's dialog) the panel does not know yet whether questions are saved: it says so neutrally.
   const known = initial !== undefined || status.size > 0;
+  const report = useReportQuizSuggestion();
 
   const controller = () => {
     abort.current?.abort();
@@ -77,6 +79,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
     setSource(from);
     setSaved(wasSaved);
     if (wasSaved) setStatus((st) => ({ ...st, last: { points: s.points, total: s.total, at: new Date().toISOString(), source: from } }));
+    report({ grade: s.suggestion, points: s.points, total: s.total });
     setPhase("done");
   };
 
@@ -85,6 +88,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
     setPhase("loading");
     setError(null);
     setTokens(0);
+    report(null); // a new quiz: the old suggestion no longer describes what you remember
     const r = await post<{ questions: Asked[]; bank: Bank; usage: Usage }>("/admin/ai/quiz", { note_id: noteId, count, regenerate }, c.signal);
     if (!r.ok) {
       if (r.error) setError(r.error);
@@ -294,7 +298,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
               {summary.points} of {summary.total} ({summary.percent}%)
             </p>
             <p className="text-fg-muted">
-              That looks like “{GRADE_LABEL[summary.suggestion]}”.{showReminderHint ? " Choose your own answer with the buttons below; the quiz does not change your schedule." : ""}
+              That looks like “{GRADE_LABEL[summary.suggestion]}”.{showReminderHint ? " That button is outlined below. You still choose: the quiz does not change your schedule." : ""}
             </p>
             {!saved && <p className="mt-1 text-warning-fg">The result could not be saved, so it will not count for the next quiz.</p>}
           </div>
