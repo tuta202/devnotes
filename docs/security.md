@@ -38,6 +38,15 @@ Trình dựng Markdown **không dùng `rehype-raw`**, nên HTML thô trong nội
 ### 2.5 Header an toàn
 `next.config.ts` đặt: `X-Frame-Options: DENY` (chống nhúng khung), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` tắt camera, micro, định vị, thanh toán.
 
+### 2.6 Restructure with AI (`/admin/ai/restructure`)
+
+- Chỉ admin gọi được: route kiểm `requireAdmin()` bằng phiên của chính người gọi (proxy cũng chặn `/admin`), yêu cầu `Content-Type: application/json` (form từ site khác không gửi được JSON nếu không qua preflight), và từ chối khi chưa cấu hình khoá.
+- Khoá `OPENAI_API_KEY` chỉ nằm ở server, không bao giờ xuống trình duyệt; lỗi trả cho người dùng là câu cố định, không bao giờ là nguyên văn phản hồi của API (có thể chứa một phần nội dung gửi đi). Chi tiết chỉ ghi vào log server.
+- **Dữ liệu rời hệ thống:** chữ của bài (kể cả bài `private`) được gửi tới OpenAI **chỉ khi bấm nút** trong hộp thoại; không có gì chạy nền. Cần cân nhắc nếu bài chứa bí mật.
+- **Chữ dán từ web có thể chứa câu giả làm lệnh** ("bỏ qua mọi yêu cầu trước…"): prompt đặt nội dung giữa `<notes>…</notes>` và dặn là dữ liệu, không phải chỉ thị; thẻ đóng trong nội dung bị vô hiệu. Kết quả không bao giờ tự lưu, và người dùng đọc nó trước khi áp dụng.
+- Chống mất chữ: kiểm tra không dùng AI (mọi khối code, đoạn code inline, URL, ảnh của bản gốc phải còn nguyên trong kết quả; thiếu thì cảnh báo), cộng với `snapshot_note` giữ bản cũ trong lịch sử. Kết quả được hiển thị bằng cùng bộ render Markdown không cho HTML thô như mọi nội dung khác.
+- Chi phí: giới hạn 30.000 ký tự mỗi lần và chỉ admin gọi được; hạn mức chi tiêu đặt ở phía OpenAI.
+
 ## 3. Nhắc ôn qua email mà không cần service-role key
 
 Vercel cần biết bài nào đến hạn, nhưng lịch ôn là dữ liệu admin-only (RLS) và **không được để service-role key trên Vercel**. Cách làm:
@@ -65,3 +74,4 @@ Bản nháp ở `localStorage` có thể chứa chữ của bài private. Nó ch
 | Thấp | Không có giới hạn tốc độ cho `/login`; Supabase Auth có giới hạn riêng. |
 | Thấp | Slug bài `unlisted` là thứ duy nhất che giấu bài: nó không phải bí mật mạnh (chọn slug khó đoán nếu cần), và ai có liên kết đều xem được, kể cả khi chia sẻ lại. |
 | Biết trước | Email nhắc ôn chứa tiêu đề bài private. |
+| Biết trước | "Restructure with AI" gửi chữ của bài (kể cả private) tới OpenAI khi bấm nút. |

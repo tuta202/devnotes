@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { deleteNote, loadRevision, loadRevisions, saveNote } from "@/app/admin/actions";
+import { deleteNote, loadRevision, loadRevisions, saveNote, snapshotNote } from "@/app/admin/actions";
 import { MarkdownPreview } from "@/components/markdown-preview";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { IconClock, IconDownload, IconExternal, IconImage, IconTrash, IconUpload } from "@/components/ui/icons";
 import { Field, Input, RequiredMark, Textarea, inputClass } from "@/components/ui/input";
+import { RestructureDialog, IconSparkle, type ApplyChoice } from "@/components/restructure-dialog";
 import { ReviewToggle } from "@/components/review-toggle";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { acceptWiki, backspacePair, calloutEdit, continueList, countWords, diagramEdit, filterNotes, indentLines, linkEdit, pasteUrlOverSelection, tableEdit, typeChar, wikiQuery, type Edit, type WikiQuery } from "@/lib/editor-keys";
 import { hasFrontmatter, parseMarkdownFile } from "@/lib/frontmatter";
+import type { RestructureResult } from "@/lib/restructure";
 import { draftKey, fieldsKey, isWorthKeeping, readDraft, removeDraft, writeDraft, type DraftFields, type NoteDraft } from "@/lib/note-draft";
 import type { Revision, RevisionRow } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
@@ -74,8 +76,11 @@ export function NoteEditor({
   seriesTitles = [],
   noteIndex = [],
   reviewDueOn = null,
+  aiEnabled = false,
 }: {
   initial?: EditorInitial;
+  /** The server has an AI key, so "Restructure with AI" can work. */
+  aiEnabled?: boolean;
   /** Due date of the next review reminder, or null when the post is not in the schedule. */
   reviewDueOn?: string | null;
   /** Series that already exist, offered as suggestions. */
@@ -97,6 +102,11 @@ export function NoteEditor({
   const [content, setContent] = useState(initial?.content_md ?? "");
   const [series, setSeries] = useState(initial?.series ?? "");
   const [seriesOrder, setSeriesOrder] = useState(initial?.series_order == null ? "" : String(initial.series_order));
+  const [aiOpen, setAiOpen] = useState(false);
+  // Each time the dialog is opened it starts fresh (a new key), so an old answer never sits next to text that has changed since.
+  const [aiRun, setAiRun] = useState(0);
+  // What the fields held just before the AI version went in: "Undo AI" puts it back, until the next save.
+  const [aiUndo, setAiUndo] = useState<{ title: string; slug: string; slugTouched: boolean; excerpt: string; tags: string; content: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [revisions, setRevisions] = useState<RevisionRow[] | null>(null);
   const [revision, setRevision] = useState<Revision | null>(null);
@@ -225,6 +235,7 @@ export function NoteEditor({
         return;
       }
       setSlug(res.slug);
+      setAiUndo(null); // the text before the AI version is in the history now (it was kept when the AI version went in)
       setSaved(snapshot({ ...current, slug: res.slug }));
       removeDraft(storageKey); // what the draft held is now in the database
       toast("Post saved.", "success");
@@ -251,6 +262,36 @@ export function NoteEditor({
       router.replace("/admin");
       router.refresh();
     });
+  }
+
+  /* ───────────── restructure with AI ───────────── */
+  async function applyAi(r: RestructureResult, pick: ApplyChoice) {
+    // A saved note: keep the text being replaced in its history first (the history only keeps one version per 5 minutes).
+    if (id) {
+      const kept = await snapshotNote(id);
+      if (!kept.ok) {
+        toast(kept.error, "danger");
+        return;
+      }
+    }
+    setAiUndo({ title, slug, slugTouched, excerpt, tags, content });
+    setContent(r.content_md);
+    if (pick.title && r.title) onTitle(r.title);
+    if (pick.excerpt && r.excerpt) setExcerpt(r.excerpt);
+    if (pick.tags && r.tags.length > 0) setTags(r.tags.join(", "));
+    setAiOpen(false);
+    toast("The restructured text is in the editor. Read it through, then Save. “Undo AI” brings your text back.", "success");
+  }
+
+  function undoAi() {
+    if (!aiUndo) return;
+    setTitle(aiUndo.title);
+    setSlug(aiUndo.slug);
+    setSlugTouched(aiUndo.slugTouched);
+    setExcerpt(aiUndo.excerpt);
+    setTags(aiUndo.tags);
+    setContent(aiUndo.content);
+    setAiUndo(null);
   }
 
   /* ───────────── history ───────────── */
@@ -535,6 +576,24 @@ export function NoteEditor({
           <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
             <IconUpload className="size-4" /> Import .md file
           </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setAiRun((n) => n + 1);
+              setAiOpen(true);
+            }}
+            disabled={!aiEnabled || content.trim() === ""}
+            title={!aiEnabled ? "AI is not set up on this server (OPENAI_API_KEY)" : content.trim() === "" ? "Write or paste some text first" : "Reorganise this text into a well-structured post"}
+          >
+            <IconSparkle className="size-4" /> Restructure with AI
+          </Button>
+          {aiUndo && (
+            <Button type="button" variant="ghost" size="sm" onClick={undoAi}>
+              Undo AI
+            </Button>
+          )}
           {id && (
             <Button type="button" variant="secondary" size="sm" onClick={() => void openHistory()}>
               <IconClock className="size-4" /> History
@@ -768,6 +827,19 @@ export function NoteEditor({
           {content.length.toLocaleString("en-US")} characters · about {readingMinutes(content)} min read
         </p>
       </div>
+
+      {aiEnabled && (
+        <RestructureDialog
+          key={aiRun}
+          open={aiOpen}
+          onClose={() => setAiOpen(false)}
+          title={title}
+          content={content}
+          excerptSet={excerpt.trim() !== ""}
+          tagsSet={parseTags(tags).length > 0}
+          onApply={applyAi}
+        />
+      )}
 
       <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} label="Version history" variant="wide">
         <div className="space-y-4 p-6">

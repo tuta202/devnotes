@@ -36,6 +36,7 @@ performance (what was optimised and how it was measured), operations.
   editing command, so Ctrl+Z undoes them step by step.
 - **Paste or import a `.md` file**: paste a whole file into an empty note, drop it on the editor, or use "Import .md file".
   Front matter (`title`, `tags`, `description`, `slug`, `draft`/`status`) fills the fields; without it, a first `# Heading` becomes the title.
+- **Restructure with AI** (optional): in the editor, one click turns a raw, pasted note into a well-organised post (same facts, clearer structure; it never "corrects" your text). You see the original next to the result, with a list of things to double-check and a check that no code, link or image was lost; nothing changes until you choose "Use this version" and Save, and "Undo AI" / History bring your text back. Needs `OPENAI_API_KEY` (see `.env.example`); your note is sent to OpenAI only when you click.
 - **Pages**: the home page and each tag list 12 posts at a time with Previous / Next (`/page/2`, `/tag/x/page/2`, cached like the rest); the admin list shows 25 per page and keeps the status filter. Search shows the 30 best matches.
 - **Three states**: `private` (only you), `unlisted` (anyone with the link, never listed, `noindex`), `published` (listed, searchable, in RSS and sitemap).
 - **Images**: paste a screenshot, drop image files, or use the "Image" button in the editor. They go to the public Storage bucket
@@ -119,6 +120,8 @@ Vercel Cron calls `/api/cron/review-digest` once a day (`vercel.json`, 01:00 UTC
    (sender `onboarding@resend.dev`), which is all you need here. Free plan: 100 e-mails a day.
 4. Vercel → Settings → Environment Variables (Production), then redeploy: `CRON_SECRET` (the secret from step 2), `RESEND_API_KEY`,
    `REVIEW_EMAIL_TO` (your Resend account e-mail), optionally `REVIEW_EMAIL_FROM`.
+
+For "Restructure with AI": apply `supabase/migrations/20261207000100_snapshot_note.sql`, create an API key at platform.openai.com (set a monthly spend limit there), add `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`, default `gpt-6-luna`) in Vercel, then redeploy.
 5. Try it: `curl -H "Authorization: Bearer $CRON_SECRET" "https://YOUR-SITE/api/cron/review-digest?dry=1"` shows how many posts are due without sending;
    without `?dry=1` it sends the e-mail now.
 

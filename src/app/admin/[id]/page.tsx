@@ -29,6 +29,7 @@ export default async function EditNotePage({ params }: PageProps<"/admin/[id]">)
       seriesTitles={seriesTitles}
       noteIndex={noteIndex}
       reviewDueOn={review?.due_on ?? null}
+      aiEnabled={Boolean(process.env.OPENAI_API_KEY)}
     />
   );
 }

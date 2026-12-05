@@ -1,6 +1,6 @@
 # Mô hình dữ liệu
 
-Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 8 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
+Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 9 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
 
 ## 1. Bảng
 
@@ -86,5 +86,6 @@ Việc nặng làm **lúc lưu**; `search_notes()` không đổi và vẫn là m
 | `20261204000100_wikilink_sources` | `list_wikilink_sources` (backlinks nhẹ) |
 | `20261205000100_search_without_accents` | Tìm không dấu + dựng lại vector |
 | `20261206000100_series_admin` | Trigger bỏ qua đổi vị trí thuần, `admin_series_summary`, `reorder_series` |
+| `20261207000100_snapshot_note` | `snapshot_note(note)`: chép **bản hiện tại** của một bài vào lịch sử ngay, bất kể luật 5 phút (chỉ admin; không chép trùng bản mới nhất). "Restructure with AI" gọi nó trước khi thay chữ. |
 
 **Cả hai migration cuối chỉ thêm** (hoặc không đổi chữ ký hàm app đang gọi), nên áp lên cloud **trước** khi deploy code dùng chúng. Migration series giả định migration tìm không dấu đã có (trigger mới gọi `notes_search_vector`).

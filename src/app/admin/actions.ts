@@ -151,3 +151,19 @@ export async function gradeReview(formData: FormData) {
   const nextId = await nextDueNoteId(today, noteId);
   redirect(nextId ? `/admin/review/${nextId}` : "/admin/review?done=1");
 }
+
+/**
+ * Keeps the note's current saved text in its history before "Restructure with AI" replaces it in the editor, so the text
+ * being replaced can always be restored (the history otherwise keeps one version per 5 minutes). Admin only.
+ */
+export async function snapshotNote(noteId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const guard = await requireAdmin();
+  if (!guard.ok) return guard;
+  if (!UUID.test(noteId)) return { ok: false, error: "Invalid post." };
+  const { error } = await guard.supabase.rpc("snapshot_note", { p_note_id: noteId });
+  if (error) {
+    console.error("snapshotNote failed", error);
+    return { ok: false, error: "Could not keep the current version in the history." };
+  }
+  return { ok: true };
+}
