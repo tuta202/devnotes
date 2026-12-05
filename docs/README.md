@@ -1,6 +1,6 @@
 # DevNotes — tài liệu hệ thống
 
-> Cập nhật lần cuối: 2026-12-03. Đây là điểm bắt đầu: đọc trang này trước, rồi vào từng tài liệu chi tiết.
+> Cập nhật lần cuối: 2026-12-05. Đây là điểm bắt đầu: đọc trang này trước, rồi vào từng tài liệu chi tiết.
 
 DevNotes là blog + sổ tay kỹ thuật của một người dùng (chủ site). Chủ site viết ghi chú bằng **Markdown** ngay trên website; người đọc xem các bài
 công khai. Dự án chị em của `cloud-cert-prep` (cùng bộ thiết kế, cùng bộ UI, cùng cách tổ chức tài liệu).
@@ -25,7 +25,8 @@ khoản (admin)**; quyền đọc/ghi do RLS và các hàm trong database quyế
 | 6 | **Không mất chữ:** bản nháp chưa lưu được giữ trong trình duyệt và chỉ *đề nghị* khôi phục, không tự áp; lịch sử sửa (50 bản, tối đa 1 bản / 5 phút, chỉ đọc qua trigger); ảnh nén ngay ở trình duyệt. | [architecture.md](architecture.md) mục 6 |
 | 7 | **Nhắc ôn bài (spaced repetition):** 1, 3, 7, 14, 30, 60 rồi mỗi 120 ngày, chấm "nhớ tốt / mơ hồ / quên"; lịch nằm ở bảng riêng chỉ admin đọc; email nhắc hằng ngày qua Resend mà **không cần service-role key trên Vercel** (hàm database chỉ trả lời khi đúng token). | [security.md](security.md) mục 3, [operations.md](operations.md) |
 | 8 | **Bộ UI dùng chung với cloud-cert-prep** và script `check:ui-sync` để hai bản không lệch nhau. | [operations.md](operations.md) |
-| 9 | **Sao lưu đầy đủ một lệnh:** `npm run backup` xuất mọi bài (kể cả private/unlisted) ra `.md`, mọi bảng ra `.jsonl.gz`, tài khoản và manifest; lệnh lỗi thì thoát mã 1 và nêu phần nào hỏng. | [operations.md](operations.md) |
+| 9 | **Tính năng AI có người duyệt, không tự lưu:** *Restructure* biến chữ dán thô thành bài chuẩn (chỉ sắp xếp, không thêm/sửa sự thật, có kiểm tra mất code/link/ảnh và lịch sử để hoàn tác), *Suggest details* đề xuất tiêu đề/tóm tắt/tag/series, *Quiz me* hỏi lại chính ghi chú: bộ câu hỏi viết **một lần** rồi dùng lại (bắt đầu quiz không tốn token), có chế độ tự chấm miễn phí. Chỉ chạy khi bấm nút. | [ai-features.md](ai-features.md) |
+| 10 | **Sao lưu đầy đủ một lệnh:** `npm run backup` xuất mọi bài (kể cả private/unlisted) ra `.md`, mọi bảng ra `.jsonl.gz`, tài khoản và manifest; lệnh lỗi thì thoát mã 1 và nêu phần nào hỏng. | [operations.md](operations.md) |
 
 ## Mục lục
 
@@ -34,10 +35,11 @@ khoản (admin)**; quyền đọc/ghi do RLS và các hàm trong database quyế
 - [security.md](security.md) — mô hình mối đe doạ, RLS, ranh giới admin, các quyết định bảo mật và cách kiểm chứng.
 - [performance.md](performance.md) — những gì đã tối ưu (kèm số đo khi có), cách đo lại, việc còn mở.
 - [operations.md](operations.md) — cài đặt, biến môi trường, deploy đúng thứ tự, import, sao lưu, kiểm thử, bẫy khi sửa code.
+- [ai-features.md](ai-features.md) — ba tính năng AI (Restructure, Suggest details, Quiz me): nghiệp vụ, luồng người dùng, luồng kỹ thuật, dữ liệu, cấu hình, lỗi thường gặp.
 
 ## Số liệu nhanh (thời điểm viết)
 
-- 8 migration SQL (`supabase/migrations/`); 174 unit test (Vitest, 20 tệp); lint, `tsc` và `next build` sạch.
+- 10 migration SQL (`supabase/migrations/`); 211 unit test (Vitest, 22 tệp); lint, `tsc` và `next build` sạch.
 - Một tài khoản admin; không có đăng ký công khai.
 
 ## Lưu ý cho người (hoặc AI) sửa code
