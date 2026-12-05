@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { deleteNote, loadRevision, loadRevisions, saveNote, snapshotNote } from "@/app/admin/actions";
 import { MarkdownPreview } from "@/components/markdown-preview";
 import { Button, buttonClass } from "@/components/ui/button";
+import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
 import { IconClock, IconDownload, IconExternal, IconImage, IconTrash, IconUpload } from "@/components/ui/icons";
 import { Field, Input, RequiredMark, Textarea, inputClass } from "@/components/ui/input";
@@ -112,6 +113,8 @@ export function NoteEditor({
   const [suggestRun, setSuggestRun] = useState(0);
   const [quizOpen, setQuizOpen] = useState(false);
   const [quizRun, setQuizRun] = useState(0);
+  const [quizWorking, setQuizWorking] = useState(false);
+  const quizGuard = useCloseGuard(quizWorking, () => setQuizOpen(false));
   // What the fields held just before the AI version went in: "Undo AI" puts it back, until the next save.
   const [aiUndo, setAiUndo] = useState<{ title: string; slug: string; slugTouched: boolean; excerpt: string; tags: string; content: string; series: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -909,20 +912,21 @@ export function NoteEditor({
       )}
 
       {aiEnabled && id && (
-        <Dialog open={quizOpen} onClose={() => setQuizOpen(false)} label="Quiz me" variant="wide">
+        <Dialog open={quizOpen} onClose={quizGuard.requestClose} guard={quizWorking} label="Quiz me" variant="wide">
           <div className="space-y-4 p-6">
             <div className="flex items-start justify-between gap-4">
               <h2 className="text-card font-semibold">Quiz me: {title || "this post"}</h2>
-              <Button variant="ghost" size="sm" onClick={() => setQuizOpen(false)}>
+              <Button variant="ghost" size="sm" onClick={quizGuard.requestClose}>
                 Close
               </Button>
             </div>
+            <CloseWarning guard={quizGuard}>Your answers have not been checked yet. If you close now, they are lost and the quiz starts again next time.</CloseWarning>
             {dirty && (
               <p role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
                 You have changes that are not saved. The quiz uses the saved version of this post; save first if the questions should follow your edits.
               </p>
             )}
-            {quizOpen && <QuizPanel key={`q${quizRun}`} noteId={id} />}
+            {quizOpen && <QuizPanel key={`q${quizRun}`} noteId={id} onWorkChange={setQuizWorking} />}
           </div>
         </Dialog>
       )}

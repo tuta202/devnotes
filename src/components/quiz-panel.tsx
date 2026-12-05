@@ -61,7 +61,7 @@ const POLL_MS = 4000;
  * the AI check your answers against the note, or look at the saved answers and mark yourself (free). The result is recorded. It never
  * answers the reminder for you: it only says which answer it looks like.
  */
-export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteId: string; /** the three reminder buttons are on the same page: point at them */ showReminderHint?: boolean; /** what the page already knows; without it the panel asks the server when it opens */ initial?: QuizOverview }) {
+export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkChange }: { noteId: string; /** told when closing the window would lose something: answers being checked, or answers typed and not checked yet */ onWorkChange?: (working: boolean) => void; /** the three reminder buttons are on the same page: point at them */ showReminderHint?: boolean; /** what the page already knows; without it the panel asks the server when it opens */ initial?: QuizOverview }) {
   const [overview, setOverview] = useState<QuizOverview | null>(initial ?? null);
   const [phase, setPhase] = useState<Phase>(initial ? (initial.generating || writingNow.has(noteId) ? "writing" : "home") : "loading");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -189,6 +189,14 @@ export function QuizPanel({ noteId, showReminderHint = false, initial }: { noteI
       poller.abort();
     };
   }, [remote, noteId, since]);
+
+  // Work that closing the window would throw away: a check in flight, or answers typed and not checked or saved yet (the questions being written are kept either way).
+  const working =
+    phase === "grading" || phase === "revealing" || phase === "saving" || ((phase === "answering" || phase === "selfcheck") && answers.some((a) => a.trim() !== ""));
+  useEffect(() => {
+    onWorkChange?.(working);
+    return () => onWorkChange?.(false);
+  }, [working, onWorkChange]);
 
   const size = overview?.size ?? 0;
   // Questions whose passage of the note has changed are left out of automatic choices (they can still be ticked).

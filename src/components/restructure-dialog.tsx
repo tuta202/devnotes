@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MarkdownPreview } from "@/components/markdown-preview";
 import { Button } from "@/components/ui/button";
+import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/input";
 import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, shrunkTo, type Missing, type NoteKind, type RestructureResult, type Usage } from "@/lib/restructure";
@@ -43,6 +44,7 @@ export function RestructureDialog({
   const [error, setError] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const abort = useRef<AbortController | null>(null);
+  const guard = useCloseGuard(phase === "loading", onClose);
 
   // Closing the dialog drops the request in flight (and with it the cost of waiting for an answer nobody will read).
   useEffect(() => {
@@ -94,7 +96,7 @@ export function RestructureDialog({
 
   const r = answer?.result;
   return (
-    <Dialog open={open} onClose={onClose} label="Restructure with AI" variant="wide">
+    <Dialog open={open} onClose={guard.requestClose} guard={guard.working} label="Restructure with AI" variant="wide">
       <div className="space-y-4 p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -105,10 +107,11 @@ export function RestructureDialog({
               The AI reorganises your text into a post: same facts, clearer structure. It does not touch the title, summary or tags (use “Suggest details” for those). Nothing changes in the editor until you choose “Use this version”. Your note is sent to OpenAI only when you click “Restructure”.
             </p>
           </div>
-          <Button variant="ghost" size="sm" onClick={onClose}>
+          <Button variant="ghost" size="sm" onClick={guard.requestClose}>
             Close
           </Button>
         </div>
+        <CloseWarning guard={guard}>The AI is still restructuring your text. If you close now, the result is thrown away and you will have to start again.</CloseWarning>
 
         <div className="space-y-2">
           <label className="block space-y-1.5">

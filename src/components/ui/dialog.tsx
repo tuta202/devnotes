@@ -12,10 +12,14 @@ const variants: Record<Variant, string> = {
   left: "fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] rounded-none border-y-0 border-l-0 animate-slide-left",
 };
 
-/** Modal built on the native <dialog>: focus trap, Esc to close and inert background come from the browser. */
+/**
+ * Modal built on the native <dialog>: focus trap, Esc to close and inert background come from the browser.
+ * `guard`: closing needs a confirmation (see close-guard.tsx). Esc is then not left to the browser, which would close the element
+ * before the question can be asked; `onClose` is called instead and the parent decides.
+ */
 export function Dialog({
-  open, onClose, label, variant = "center", children,
-}: { open: boolean; onClose: () => void; label: string; variant?: Variant; children: React.ReactNode }) {
+  open, onClose, label, variant = "center", guard = false, children,
+}: { open: boolean; onClose: () => void; label: string; variant?: Variant; guard?: boolean; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -29,7 +33,17 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-label={label}
-      onClose={onClose}
+      onCancel={(e) => {
+        if (!guard) return;
+        e.preventDefault();
+        onClose();
+      }}
+      onClose={() => {
+        if (!open) return; // closed by the parent: it already knows
+        // The browser closed it anyway (it lets a second Esc through): put it back if a confirmation is still needed.
+        if (guard) ref.current?.showModal();
+        onClose();
+      }}
       onClick={(e) => { if (e.target === ref.current) onClose(); }}
       className={cn("overflow-y-auto border border-border bg-surface p-0 text-fg shadow-xl", variants[variant])}
     >

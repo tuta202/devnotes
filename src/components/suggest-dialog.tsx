@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IconSparkle } from "@/components/restructure-dialog";
 import { Button } from "@/components/ui/button";
+import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
 import type { Suggestion } from "@/lib/suggest";
 import type { Usage } from "@/lib/ai";
@@ -30,6 +31,7 @@ export function SuggestDialog({
   const [error, setError] = useState<string | null>(null);
   const [pick, setPick] = useState<SuggestPick>({ title: false, excerpt: false, tags: false, series: false });
   const abort = useRef<AbortController | null>(null);
+  const guard = useCloseGuard(phase === "loading", onClose);
 
   useEffect(() => {
     if (!open) {
@@ -79,7 +81,7 @@ export function SuggestDialog({
     : [];
 
   return (
-    <Dialog open={open} onClose={onClose} label="Suggest details" variant="wide">
+    <Dialog open={open} onClose={guard.requestClose} guard={guard.working} label="Suggest details" variant="wide">
       <div className="space-y-4 p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -90,10 +92,11 @@ export function SuggestDialog({
               The AI proposes a title, summary, tags and (if it clearly fits) one of your series, from the text of this post. Your text is not changed. It is sent to OpenAI only when you click “Suggest”.
             </p>
           </div>
-          <Button variant="ghost" size="sm" onClick={onClose}>
+          <Button variant="ghost" size="sm" onClick={guard.requestClose}>
             Close
           </Button>
         </div>
+        <CloseWarning guard={guard}>The AI is still working on the suggestions. If you close now, they are thrown away and you will have to ask again.</CloseWarning>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" onClick={() => void run()} disabled={phase === "loading" || content.trim() === ""}>

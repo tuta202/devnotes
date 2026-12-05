@@ -299,6 +299,8 @@ Tổng 19 câu (khoảng 2.180 / 120), mỗi nhóm một lần gọi, chạy t�
 
 Các thao tác còn lại (lấy câu hỏi, chấm, xem đáp án, lưu tự chấm) **bị huỷ** khi panel đóng, giống Restructure và Suggest: không ai đọc kết quả nên không tốn thêm token.
 
+**Hỏi trước khi đóng.** Để lỡ tay (Esc, bấm ra ngoài, nút Close) không làm mất việc, hộp thoại hỏi lại "Keep waiting / Close anyway" khi đang có việc dở: đang chấm, đang lấy đáp án, đang lưu, hoặc đã gõ câu trả lời mà chưa chấm. Đang viết bộ câu hỏi thì **không** hỏi, vì đóng cũng không mất gì. Cơ chế dùng chung với Restructure và Suggest (chỉ hỏi khi đang chờ AI): `src/components/ui/close-guard.tsx`, và `Dialog` có prop `guard` để Esc không đóng thẳng.
+
 ### 2.4 Đoạn nguồn: đánh số khối, model chỉ trả số
 
 Model **không chép lại đoạn văn** (nó có thể diễn đạt lại hoặc bịa, và rất khó kiểm tra). Thay vào đó:
