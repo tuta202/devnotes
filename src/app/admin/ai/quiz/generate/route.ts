@@ -1,28 +1,42 @@
 import { z } from "zod";
+import { AI_ERROR_TEXT, AiError } from "@/lib/ai";
 import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
-import { QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, callQuestionGroups, splitIntoGroups, worthReplacing } from "@/lib/quiz";
+import { QUIZ_KINDS, QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, callQuestionGroups, splitIntoGroups, worthReplacing, type QuizKind, type StoredQuestion } from "@/lib/quiz";
+import { callKindGroups, kindCounts } from "@/lib/quiz-kinds";
 import { beginWriting, endWriting } from "@/lib/quiz-lock";
-import { contentHash, loadBank, quizOverview, replaceBank } from "@/lib/quiz-store";
+import { contentHash, loadBank, quizOverview, replaceKind } from "@/lib/quiz-store";
 import { wordCount } from "@/lib/restructure";
 
 export const maxDuration = 90;
 const MAX_SECONDS = 90; // keep equal to maxDuration (aiSignal ends the call a little before it)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const bodySchema = z.object({ note_id: z.string().regex(UUID), replace: z.boolean().optional() });
+const bodySchema = z.object({
+  note_id: z.string().regex(UUID),
+  /** Which kinds to write (each is its own set of AI calls); without it, the open questions only, as before. */
+  kinds: z.array(z.enum(QUIZ_KINDS)).min(1).max(QUIZ_KINDS.length).optional(),
+  replace: z.boolean().optional(),
+});
+
+const KIND_LABEL: Record<QuizKind, string> = { essay: "open", blank: "fill-in-the-blank", choice: "multiple-choice" };
+const failText = (e: unknown) => AI_ERROR_TEXT[e instanceof AiError ? e.code : "upstream"];
 
 /**
- * POST { note_id, replace? } -> the AI writes the questions of that note and they are saved (the only place a quiz calls the model to
- * write). It never replaces what is saved by accident: when questions already exist, `replace: true` must be sent, which is what
- * the panel's confirmation sends. About one question per 120 words; a long note is written in several calls, one per group of "##"
- * sections, so every part gets questions. A new set that is much smaller than what is saved is refused (the saved questions, with
- * their history, stay). The note is read from the database with the person's own session, never taken from the request.
+ * POST { note_id, kinds?, replace? } -> the AI writes the questions of that note, one set per kind asked for, and they are saved (the only
+ * place a quiz calls the model to write). The kinds are open questions (the AI checks them later), fill-in-the-blank ones and multiple-choice
+ * ones (the app checks those itself). Each kind is its own calls, its own checks and its own save: a kind that fails leaves the others
+ * as they are, and writing one kind never touches the saved questions of another. It never replaces what is saved by accident: when a
+ * kind already has questions, `replace: true` must be sent, which is what the panel's confirmation sends. A long note is written in
+ * several calls, one per group of "##" sections, so every part gets questions. A new set that is much smaller than what is saved is
+ * refused (the saved questions, with their history, stay). The note is read from the database with the person's own session, never
+ * taken from the request.
  */
 export async function POST(request: Request) {
   const g = await aiGuard(request);
   if (!g.ok) return g.response;
   const parsed = bodySchema.safeParse(g.body);
   if (!parsed.success) return aiFail(400, "bad_request", "The request is not valid.");
+  const kinds = [...new Set(parsed.data.kinds ?? (["essay"] as QuizKind[]))];
 
   const loaded = await aiNote(parsed.data.note_id);
   if (!loaded.ok) return loaded.response;
@@ -34,30 +48,87 @@ export async function POST(request: Request) {
   if (!beginWriting(note.id)) return aiFail(409, "busy", "The questions for this post are already being written. Wait a moment, then try again.");
   try {
     const saved = await loadBank(note.id);
-    if (saved.length > 0 && !parsed.data.replace) {
-      return aiFail(409, "exists", "This post already has saved questions. Writing new ones replaces them: confirm that first.");
+    const have = (k: QuizKind) => saved.filter((q) => q.kind === k).length;
+    const existing = kinds.filter((k) => have(k) > 0);
+    if (existing.length > 0 && !parsed.data.replace) {
+      return aiFail(409, "exists", `This post already has saved ${existing.map((k) => KIND_LABEL[k]).join(" and ")} questions. Writing new ones replaces them: confirm that first.`);
     }
     // A short note is one call; a long one is cut at its "##" headings and every group gets its share of the questions.
     const groups = splitIntoGroups(text);
-    const counts = allocateQuestions(groups.map(wordCount));
-    const want = counts.reduce((n, c) => n + c, 0);
-    // One use for the whole bank, however many calls the groups take. Given back when the model could not answer at all.
-    const spent = await aiSpend(g);
-    if (!spent.ok) return spent.response;
-    let made;
-    try {
-      made = await callQuestionGroups({ ...g.settings, title: note.title, groups, counts, signal: aiSignal(request, MAX_SECONDS) });
-    } catch (e) {
-      await spent.refund();
-      throw e;
+    const words = groups.map(wordCount);
+    const counts = (k: QuizKind) => (k === "essay" ? allocateQuestions(words) : kindCounts(k, words));
+
+    // One use of the daily allowance for each kind (each is its own calls). All taken first: if the allowance runs out partway, nothing is started.
+    const spends: { kind: QuizKind; refund: () => Promise<void>; record: (tokens: number) => Promise<void> }[] = [];
+    for (const kind of kinds) {
+      const spent = await aiSpend(g);
+      if (!spent.ok) {
+        await Promise.all(spends.map((s) => s.refund()));
+        return spent.response;
+      }
+      spends.push({ kind, refund: spent.refund, record: spent.record });
     }
-    await spent.record(made.usage.total);
-    if (made.questions.length === 0) return aiFail(502, "bad_output", "The AI did not produce any questions. Please try again.");
-    if (!worthReplacing(made.questions.length, want, saved.length)) {
-      return aiFail(502, "bad_output", `The AI wrote only ${made.questions.length} questions, fewer than the ${saved.length} saved ones, so the saved questions were kept. Please try again.`);
+
+    const signal = aiSignal(request, MAX_SECONDS);
+    // Each kind runs its own groups a few at a time; with several kinds at once each gets a share of the concurrency.
+    const concurrency = Math.max(1, Math.floor(4 / kinds.length));
+    const hash = contentHash(text);
+    type Outcome = { kind: QuizKind; wrote: number; dropped: number; tokens: number } | { kind: QuizKind; error: unknown };
+
+    const runKind = async (kind: QuizKind): Promise<Outcome> => {
+      const spend = spends.find((s) => s.kind === kind)!;
+      let answered = false;
+      try {
+        let questions: StoredQuestion[];
+        let tokens: number;
+        let dropped = 0;
+        if (kind === "essay") {
+          const made = await callQuestionGroups({ ...g.settings, title: note.title, groups, counts: counts(kind), concurrency, signal });
+          questions = made.questions;
+          tokens = made.usage.total;
+        } else {
+          const made = await callKindGroups({ ...g.settings, kind, title: note.title, groups, counts: counts(kind), concurrency, signal });
+          questions = made.questions;
+          tokens = made.usage.total;
+          dropped = made.dropped;
+        }
+        answered = true; // the model answered: the tokens are spent whatever happens next
+        await spend.record(tokens);
+        const want = counts(kind).reduce((n, c) => n + c, 0);
+        if (questions.length === 0) throw new AiError("bad_output", "no usable questions");
+        if (!worthReplacing(questions.length, want, have(kind))) {
+          return { kind, error: new Error(`The AI wrote only ${questions.length} ${KIND_LABEL[kind]} questions, fewer than the ${have(kind)} saved ones, so the saved questions were kept. Please try again.`) };
+        }
+        await replaceKind(note.id, kind, hash, questions);
+        return { kind, wrote: questions.length, dropped, tokens };
+      } catch (e) {
+        // a call that never got an answer is given back
+        if (!answered) await spend.refund();
+        return { kind, error: e };
+      }
+    };
+
+    const outcomes = await Promise.all(kinds.map(runKind));
+    const done = outcomes.filter((o): o is Extract<Outcome, { wrote: number }> => "wrote" in o);
+    const failed = outcomes.filter((o): o is Extract<Outcome, { error: unknown }> => "error" in o);
+
+    if (done.length === 0) {
+      const first = failed[0]?.error;
+      if (first instanceof Error && first.message.startsWith("quiz store")) throw first;
+      if (first instanceof AiError && first.message === "no usable questions") return aiFail(502, "bad_output", `The AI did not produce any usable ${KIND_LABEL[failed[0].kind]} questions. Please try again.`);
+      if (first instanceof AiError) return aiError(first);
+      return aiFail(502, "bad_output", first instanceof Error ? first.message : "The AI did not produce any questions. Please try again.");
     }
-    await replaceBank(note.id, contentHash(text), made.questions);
-    return aiReply(200, { ok: true, wrote: made.questions.length, overview: { ...(await quizOverview(note.id, note.content_md)), generating: false }, usage: made.usage });
+
+    const usage = { prompt: 0, completion: 0, total: done.reduce((n, o) => n + o.tokens, 0) };
+    return aiReply(200, {
+      ok: true,
+      wrote: done.reduce((n, o) => n + o.wrote, 0),
+      perKind: Object.fromEntries(done.map((o) => [o.kind, { wrote: o.wrote, dropped: o.dropped }])),
+      failed: Object.fromEntries(failed.map((o) => [o.kind, o.error instanceof AiError ? (o.error.message === "no usable questions" ? `No usable ${KIND_LABEL[o.kind]} questions came back.` : failText(o.error)) : o.error instanceof Error && o.error.message.startsWith("The AI wrote only") ? o.error.message : "Could not save them."])),
+      overview: { ...(await quizOverview(note.id, note.content_md)), generating: false },
+      usage,
+    });
   } catch (e) {
     if (e instanceof Error && e.message.startsWith("quiz store")) {
       console.error("quiz store failed", e);

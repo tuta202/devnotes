@@ -18,7 +18,7 @@ Tài liệu liên quan: [../architecture.md](../architecture.md) (trình soạn 
 |---|---|---|---|---|
 | **[Restructure with AI](restructure-and-suggest.md)** | Trình soạn thảo, thanh nút trên cùng | Biến chữ dán thô thành một bài có cấu trúc: cùng ý, sắp xếp lại, thêm tiêu đề mục, danh sách, bảng, code block | Mỗi lần bấm "Restructure" trong hộp thoại | Không gì cả. Chỉ khi bạn bấm "Use this version" thì **bản đã lưu cũ** được chép vào lịch sử (`snapshot_note`); chữ mới vẫn phải bấm Save |
 | **[Suggest details](restructure-and-suggest.md)** | Trình soạn thảo, cạnh Restructure | Đề xuất tiêu đề, tag và (nếu rõ ràng) một series có sẵn | Mỗi lần bấm "Suggest" trong hộp thoại | Không gì cả (điền vào ô, vẫn phải Save) |
-| **[Quiz me](quiz.md)** | Trang "Read again" (nhắc ôn), và trình soạn thảo cho bài đã lưu | Hiện **bộ câu hỏi đã lưu** của bài (hoặc nói rõ là chưa có); bạn chọn câu hoặc số câu (có thể ngẫu nhiên), trả lời từ trí nhớ, rồi chấm | Khi bạn bấm **"Write questions with AI"** (viết bộ câu hỏi, có ghi chi phí trước) và mỗi lần **"Check with AI"** (chấm); **không** gọi khi mở quiz, khi bắt đầu quiz, hay khi dùng "Show answers" | Bộ câu hỏi của bài và kết quả mỗi lần làm (`note_quiz_questions`, `note_quiz_attempts`) |
+| **[Quiz me](quiz.md)** (ba loại: mở, điền chỗ trống, chọn đáp án) | Trang "Read again" (nhắc ôn), và trình soạn thảo cho bài đã lưu | Hiện **bộ câu hỏi đã lưu** của bài (hoặc nói rõ là chưa có); bạn chọn câu hoặc số câu (có thể ngẫu nhiên), trả lời từ trí nhớ, rồi chấm | Khi bạn bấm **"Write questions with AI"** (viết bộ câu hỏi, có ghi chi phí trước) và mỗi lần **"Check with AI"** (chấm); **không** gọi khi mở quiz, khi bắt đầu quiz, hay khi dùng "Show answers" | Bộ câu hỏi của bài và kết quả mỗi lần làm (`note_quiz_questions`, `note_quiz_attempts`) |
 
 Cả ba dùng chung một lõi gọi OpenAI và cùng cấu hình (mục 4). Khi chưa có `OPENAI_API_KEY`, các nút hiện nhưng bị khoá kèm lời giải thích.
 
@@ -88,7 +88,7 @@ flowchart LR
 | `src/app/admin/ai/**/route.ts` | Tám route: `restructure`, `suggest`, `quiz` (chọn câu, không AI), `quiz/bank` (xem bộ, không AI), `quiz/generate` (viết bộ, gọi AI), `quiz/grade`, `quiz/answers`, `quiz/self` |
 | `src/components/restructure-dialog.tsx`, `suggest-dialog.tsx`, `quiz-panel.tsx`, `quiz-suggestion.tsx` | Giao diện (`quiz-suggestion.tsx`: chuyển gợi ý của quiz sang nút nhắc ôn) |
 | `src/components/note-editor.tsx` | Gắn các nút, xử lý "Use this version", "Undo AI" |
-| `supabase/migrations/20261207000100_snapshot_note.sql`, `20261208000100_note_quiz.sql`, `20261209000100_quiz_limits.sql`, `20261210000100_quiz_source.sql` | `snapshot_note`; bảng và hàm của Quiz; nâng trần (bộ tới 40 câu, một quiz tới 20 câu); cột `source` (đoạn nguồn của từng câu) |
+| `supabase/migrations/20261207000100_snapshot_note.sql`, `20261208000100_note_quiz.sql`, `20261209000100_quiz_limits.sql`, `20261210000100_quiz_source.sql`, `20261221000100_quiz_kinds.sql` | `snapshot_note`; bảng và hàm của Quiz; nâng trần (bộ tới 40 câu, một quiz tới 20 câu); cột `source` (đoạn nguồn của từng câu) |
 
 **Luồng chung của một lần gọi AI** (mọi route đi qua đây trước, trừ khi ghi chú khác):
 

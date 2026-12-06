@@ -16,7 +16,10 @@ export const QUIZ_MAX_CHARS = 60_000;
 export const WORDS_PER_QUESTION = 120;
 export const BANK_MIN = 6;
 export const BANK_MAX = 40;
-export const bankSize = (words: number) => Math.min(BANK_MAX, Math.max(BANK_MIN, Math.round(words / WORDS_PER_QUESTION)));
+/** How many questions a kind asks for: about one per `per` words, between `min` and `max`. */
+export type Sizing = { per: number; min: number; max: number };
+const ESSAY_SIZING: Sizing = { per: 120, min: 6, max: 40 };
+export const bankSize = (words: number, z: Sizing = ESSAY_SIZING) => Math.min(z.max, Math.max(z.min, Math.round(words / z.per)));
 /** A note shorter than this has too little in it to ask several questions about. */
 export const QUIZ_MIN_CHARS = 120;
 /** The most questions one quiz asks (the person chooses how many, up to this and the size of the bank). The database checks the same number. */
@@ -27,11 +30,20 @@ export const MAX_ANSWER_CHARS = 2_000;
 
 /* ───────────── questions ───────────── */
 
+/** The kinds of question: an open one (answered in your own words), a sentence with its key term hidden, and a multiple-choice one. */
+export const QUIZ_KINDS = ["essay", "blank", "choice"] as const;
+export type QuizKind = (typeof QUIZ_KINDS)[number];
+
+/** What a kind keeps besides its question and reference answer (see migration 20261221000100): the hidden terms of a blank question, the options of a choice question. */
+export type BlankData = { answers: string[] };
+export type ChoiceOption = { text: string; correct: boolean; why: string };
+export type ChoiceData = { options: ChoiceOption[] };
+
 export const questionsSchema = z.object({ questions: z.array(z.object({ question: z.string(), topic: z.string(), reference: z.string(), source: z.array(z.number().int()) })) });
 /** A question as the model writes it: `source` lists the numbers of the passages ([#n] in the text it was given) the question comes from. */
 export type QuizQuestion = z.infer<typeof questionsSchema>["questions"][number];
 /** A question as it is saved: `source` is the text of those passages, taken from the note by the server (never typed by the model). */
-export type StoredQuestion = { question: string; topic: string; reference: string; source: string };
+export type StoredQuestion = { question: string; topic: string; reference: string; source: string; /** absent = essay */ kind?: QuizKind; data?: BlankData | ChoiceData };
 
 export const QUESTIONS_JSON_SCHEMA = {
   type: "object",
@@ -165,12 +177,12 @@ export function splitIntoGroups(note: string): string[] {
  * per WORDS_PER_QUESTION words overall, between BANK_MIN and BANK_MAX, shared out by size with at least two each (so no part of the note is
  * left without a question, and the total never passes BANK_MAX whatever the sum of the parts would be).
  */
-export function allocateQuestions(words: number[]): number[] {
+export function allocateQuestions(words: number[], z: Sizing = ESSAY_SIZING): number[] {
   const g = words.length;
   if (g === 0) return [];
-  if (g === 1) return [bankSize(words[0])];
-  const wanted = words.reduce((n, w) => n + Math.round(w / WORDS_PER_QUESTION), 0);
-  const target = Math.min(BANK_MAX, Math.max(BANK_MIN, wanted, 2 * g));
+  if (g === 1) return [bankSize(words[0], z)];
+  const wanted = words.reduce((n, w) => n + Math.round(w / z.per), 0);
+  const target = Math.min(z.max, Math.max(z.min, wanted, 2 * g));
   const floor = Math.min(2, Math.floor(target / g));
   const rest = target - floor * g;
   const total = words.reduce((n, w) => n + w, 0) || 1;
@@ -201,7 +213,7 @@ export const cleanQuestions = (q: QuizQuestion[], max: number): QuizQuestion[] =
 /* ───────────── picking from the bank ───────────── */
 
 /** A saved question as the quiz sees it: what to ask, and how it went the last times. */
-export type BankQuestion = { id: string; question: string; topic: string; reference: string; /** the passage of the note it was written from ("" for questions saved before passages were kept) */ source: string; asked_count: number; last_asked_at: string | null; last_verdict: Verdict | null };
+export type BankQuestion = { id: string; /** what kind of question it is, and (for the other kinds) what it needs to be checked */ kind: QuizKind; data: unknown; question: string; topic: string; reference: string; /** the passage of the note it was written from ("" for questions saved before passages were kept) */ source: string; asked_count: number; last_asked_at: string | null; last_verdict: Verdict | null };
 
 /** Lower is asked sooner: never asked, then the ones that went badly, then partly right, then right. */
 const tier = (q: BankQuestion) => (q.asked_count === 0 || q.last_verdict === null ? 0 : q.last_verdict === "wrong" || q.last_verdict === "skipped" ? 1 : q.last_verdict === "partial" ? 2 : 3);
@@ -240,13 +252,14 @@ export function pickRandom(bank: BankQuestion[], count: number, random: () => nu
  *  - otherwise `count` (at least 1, at most QUIZ_MAX_ITEMS and what is left of the bank), chosen `random`ly, or the ones that most need
  *    asking first; the questions in `skip` (the ones whose passage has changed) are left out, unless the person ticked them.
  */
-export function selectQuestions(bank: BankQuestion[], o: { count?: number; random?: boolean; ids?: string[]; skip?: ReadonlySet<string> }, random: () => number = Math.random): BankQuestion[] | null {
+export function selectQuestions(bank: BankQuestion[], o: { count?: number; random?: boolean; ids?: string[]; skip?: ReadonlySet<string>; kinds?: readonly QuizKind[] }, random: () => number = Math.random): BankQuestion[] | null {
   if (o.ids && o.ids.length > 0) {
     const want = new Set(o.ids);
     const picked = bank.filter((q) => want.has(q.id));
     return picked.length === want.size && want.size <= QUIZ_MAX_ITEMS ? picked : null;
   }
-  const pool = o.skip && o.skip.size > 0 ? bank.filter((q) => !o.skip!.has(q.id)) : bank;
+  let pool = o.skip && o.skip.size > 0 ? bank.filter((q) => !o.skip!.has(q.id)) : bank;
+  if (o.kinds && o.kinds.length > 0) pool = pool.filter((q) => o.kinds!.includes(q.kind));
   const count = Math.min(QUIZ_MAX_ITEMS, Math.max(1, Math.floor(o.count ?? 5)), pool.length);
   return o.random ? pickRandom(pool, count, random) : pickQuestions(pool, count, random);
 }
@@ -260,7 +273,20 @@ export const VERDICTS = ["correct", "partial", "wrong", "skipped"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
 export const gradesSchema = z.object({ grades: z.array(z.object({ index: z.number().int(), verdict: z.enum(VERDICTS), feedback: z.string() })) });
-export type Grade = { verdict: Verdict; feedback: string; reference: string };
+/** How a question the app checked by itself went, for the result screen (never saved; the browser gets it only after the answer is in). */
+export type GradeDetail =
+  | { kind: "blank"; blanks: { given: string; expected: string; ok: boolean }[] }
+  | { kind: "choice"; options: { text: string; correct: boolean; picked: boolean; why: string }[] };
+
+export type Grade = {
+  verdict: Verdict;
+  feedback: string;
+  reference: string;
+  detail?: GradeDetail;
+  /** For a question that was not answered right: the passage of the note it was written from, and the id of the heading it is under (to open the note there). */
+  source?: string;
+  anchor?: string | null;
+};
 
 export const GRADES_JSON_SCHEMA = {
   type: "object",
@@ -382,7 +408,7 @@ export function summarize(grades: Grade[]): { points: number; total: number; per
 
 /* ───────────── the two calls ───────────── */
 
-type Call = { apiKey: string; model: string; baseUrl?: string; reasoningEffort?: string; signal?: AbortSignal; fetchImpl?: typeof fetch };
+export type Call = { apiKey: string; model: string; baseUrl?: string; reasoningEffort?: string; signal?: AbortSignal; fetchImpl?: typeof fetch };
 
 export async function callQuestions(o: Call & { messages: Message[]; count: number }): Promise<{ questions: QuizQuestion[]; usage: Usage }> {
   const { data, usage } = await callStructured({ ...o, schemaName: "quiz_questions", jsonSchema: QUESTIONS_JSON_SCHEMA, schema: questionsSchema, maxCompletionTokens: 10_000 });
@@ -481,15 +507,17 @@ export function outdatedFlags(sources: string[], noteText: string): (boolean | n
 }
 
 /**
- * Writes the questions of a long note: one call per group, a few at a time, the answers joined in order. All or nothing: when one call
- * fails (or a group comes back nearly empty, which would leave that part of the note without questions) the others are stopped and
- * the error is the one that came first, so nothing half-written reaches the database.
+ * Runs `job` for each group of a long note, a few at a time, and joins what they return in order. All or nothing: when one job fails the
+ * others are stopped and the error is the one that came first, so nothing half-written reaches the database.
  */
-export async function callQuestionGroups(o: Call & { title: string; groups: string[]; counts: number[]; concurrency?: number }): Promise<{ questions: StoredQuestion[]; usage: Usage }> {
-  const { title, groups, counts, concurrency = GROUP_CONCURRENCY, signal: parent, ...call } = o;
+export async function runGroups<T>(
+  o: { groups: string[]; concurrency?: number; signal?: AbortSignal },
+  job: (index: number, labeled: Labeled, signal: AbortSignal) => Promise<{ items: T[]; usage: Usage }>,
+): Promise<{ items: T[]; usage: Usage }> {
+  const { groups, concurrency = GROUP_CONCURRENCY, signal: parent } = o;
   const stop = new AbortController();
   const signal = parent ? AbortSignal.any([parent, stop.signal]) : stop.signal;
-  const results: { questions: StoredQuestion[]; usage: Usage }[] = new Array(groups.length);
+  const results: { items: T[]; usage: Usage }[] = new Array(groups.length);
   let next = 0;
   let failure: unknown;
   let failed = false;
@@ -499,11 +527,7 @@ export async function callQuestionGroups(o: Call & { title: string; groups: stri
       const i = next++;
       if (i >= groups.length) return;
       try {
-        const part = groups.length > 1 ? { index: i + 1, of: groups.length } : undefined;
-        const labeled = labelBlocks(groups[i]);
-        const r = await callQuestions({ ...call, signal, messages: buildQuestionMessages({ title, content: labeled.text, count: counts[i], part }), count: counts[i] });
-        if (r.questions.length < Math.max(1, Math.ceil(counts[i] / 2))) throw new AiError("bad_output", `group ${i + 1} too thin`);
-        results[i] = { questions: r.questions.map((q) => withSource(q, labeled)), usage: r.usage };
+        results[i] = await job(i, labelBlocks(groups[i]), signal);
       } catch (e) {
         if (!failed) {
           failed = true;
@@ -518,7 +542,22 @@ export async function callQuestionGroups(o: Call & { title: string; groups: stri
   if (failed) throw failure;
 
   const usage = results.reduce<Usage>((u, r) => ({ prompt: u.prompt + r.usage.prompt, completion: u.completion + r.usage.completion, total: u.total + r.usage.total }), { prompt: 0, completion: 0, total: 0 });
-  return { questions: results.flatMap((r) => r.questions), usage };
+  return { items: results.flatMap((r) => r.items), usage };
+}
+
+/**
+ * Writes the open questions of a long note: one call per group. When one call fails (or a group comes back nearly empty, which would
+ * leave that part of the note without questions) the others are stopped and nothing is returned.
+ */
+export async function callQuestionGroups(o: Call & { title: string; groups: string[]; counts: number[]; concurrency?: number }): Promise<{ questions: StoredQuestion[]; usage: Usage }> {
+  const { title, groups, counts, concurrency, signal, ...call } = o;
+  const r = await runGroups<StoredQuestion>({ groups, concurrency, signal }, async (i, labeled, sig) => {
+    const part = groups.length > 1 ? { index: i + 1, of: groups.length } : undefined;
+    const made = await callQuestions({ ...call, signal: sig, messages: buildQuestionMessages({ title, content: labeled.text, count: counts[i], part }), count: counts[i] });
+    if (made.questions.length < Math.max(1, Math.ceil(counts[i] / 2))) throw new AiError("bad_output", `group ${i + 1} too thin`);
+    return { items: made.questions.map((q) => withSource(q, labeled)), usage: made.usage };
+  });
+  return { questions: r.items, usage: r.usage };
 }
 
 /**

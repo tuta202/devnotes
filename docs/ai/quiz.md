@@ -9,6 +9,8 @@ Kiểm tra bạn **nhớ thật** ghi chú của mình: AI viết bộ câu hỏ
 - Trang **Read again** (nhắc ôn), đặt **trên** bài để bạn thử trả lời trước khi đọc lại. Kết quả quiz gợi ý nút nào nên bấm trong "How well did you remember it?".
 - **Trình soạn thảo**, nút **Quiz me** cho bài đã lưu (hộp thoại).
 
+**Ba loại câu hỏi** (mục 3): câu **mở** (bạn trả lời bằng lời của mình; AI hoặc bạn chấm), câu **điền chỗ trống** (một câu của bài bị ẩn thuật ngữ chính) và câu **chọn đáp án** (4 lựa chọn, đúng 1 hoặc 2, có đáp án nhiễu). Hai loại sau do **chính ứng dụng chấm, miễn phí và tức thì**. Mỗi loại được viết bằng lần gọi riêng, bạn tick loại muốn viết.
+
 **Quy tắc vàng:** AI chỉ được gọi khi bạn bấm một nút ghi rõ là dùng AI. Mở quiz, xem danh sách câu hỏi, bắt đầu một quiz và tự chấm đều **miễn phí** (không gọi AI, không tốn token).
 
 ### 1.1 Các khái niệm
@@ -201,28 +203,29 @@ Chỉ khi bấm **Replace the questions** mới gọi AI. Server cũng chặn: v
 
 ### 2.1 Dữ liệu
 
-Migrations: `20261208000100_note_quiz.sql` (bảng và hai hàm), `20261209000100_quiz_limits.sql` (bộ tới 40 câu, một quiz tới 20 câu), `20261210000100_quiz_source.sql` (cột `source`).
+Migrations: `20261208000100_note_quiz.sql` (bảng và hai hàm), `20261209000100_quiz_limits.sql` (bộ tới 40 câu, một quiz tới 20 câu), `20261210000100_quiz_source.sql` (cột `source`), `20261221000100_quiz_kinds.sql` (cột `kind` và `data`, hàm `replace_quiz_kind`, nguồn `auto`).
 
 | Bảng | Cột chính |
 |---|---|
-| `note_quiz_questions` | `note_id` (xoá bài thì xoá theo), `batch`, `position`, `question` (≤ 500), `topic` (≤ 60), `reference` = đáp án chuẩn (≤ 600), `source` = đoạn nguồn (≤ 2.000; rỗng cho câu viết trước khi có cột này), `content_hash` (SHA-256 của chữ bài lúc viết), `asked_count`, `last_asked_at`, `last_verdict` |
-| `note_quiz_attempts` | `note_id`, `created_at`, `source` (`ai` hoặc `self`), `points`, `total` (1-20), `items` (jsonb: câu hỏi, câu trả lời, kết quả, nhận xét, đáp án chuẩn). Giữ 100 lần gần nhất mỗi bài |
+| `note_quiz_questions` | `note_id` (xoá bài thì xoá theo), `batch`, `position`, `question` (≤ 500), `topic` (≤ 60), `reference` = đáp án chuẩn (≤ 600), `kind` (`essay` / `blank` / `choice`, mặc định `essay`), `data` (jsonb, ≤ 4.000 ký tự: các thuật ngữ bị ẩn của câu điền, hoặc 4 lựa chọn của câu chọn; mục 3), `source` = đoạn nguồn (≤ 2.000; rỗng cho câu viết trước khi có cột này), `content_hash` (SHA-256 của chữ bài lúc viết), `asked_count`, `last_asked_at`, `last_verdict` |
+| `note_quiz_attempts` | `note_id`, `created_at`, `source` (`ai`: AI chấm ít nhất một câu; `self`: bạn tự chấm; `auto`: ứng dụng tự chấm hết), `points`, `total` (1-20), `items` (jsonb: câu hỏi, câu trả lời, kết quả, nhận xét, đáp án chuẩn). Giữ 100 lần gần nhất mỗi bài |
 
 Cả hai bảng bật RLS, **chỉ admin đọc**, và **không có quyền ghi trực tiếp**. Ghi qua hai hàm `security definer` (kiểm `is_admin()` và hình dạng dữ liệu):
 
-- `replace_quiz_bank(note, hash, questions)`: xoá bộ cũ và chèn bộ mới trong cùng một lệnh (tất cả hoặc không), 1-40 câu, kèm `source` của từng câu.
+- `replace_quiz_kind(note, kind, hash, questions)`: xoá các câu **của một loại** và chèn bộ mới trong cùng một lệnh (tất cả hoặc không), 1-40 câu, kèm `source` và `data`. Hình dạng từng câu được kiểm trong DB bằng `quiz_item_valid` (câu điền: số chỗ trống `_____` bằng số thuật ngữ; câu chọn: đúng 4 lựa chọn, 1 hoặc 2 đúng). Loại khác không bị đụng.
+- `replace_quiz_bank(note, hash, questions)`: giữ lại cho code cũ; nay chỉ thay **câu mở**, không bao giờ xoá loại khác.
 - `record_quiz_attempt(note, source, items)`: **tự tính điểm từ verdict** (đúng 1, một phần 0,5), không tin con số từ client; chèn lần làm; cập nhật `asked_count`, `last_asked_at`, `last_verdict` cho từng câu có trong bộ.
 
-### 2.2 Sáu route
+### 2.2 Sáu route (đã hiểu các loại câu hỏi)
 
 | Route | Nhận | Làm gì | Gọi AI | Cần khoá |
 |---|---|---|---|---|
 | `quiz/bank` | `{ note_id }` | Trả **bức tranh khi mở panel**: danh sách câu (không có đáp án) kèm thống kê, cờ `outdated` từng câu, bài đã sửa chưa, lần làm gần nhất, kế hoạch viết (số câu, số lần gọi) | Không | Không |
-| `quiz/generate` | `{ note_id, replace? }` | Viết bộ câu hỏi và lưu. Đã có bộ thì phải có `replace: true` (409 `exists` nếu thiếu) | **Có** | Có |
-| `quiz` | `{ note_id, question_ids }` hoặc `{ note_id, count, random }` | Chọn câu cho một quiz, trả `{ id, question, topic, outdated }` (**không** có đáp án) | Không | Không |
-| `quiz/grade` | `{ note_id, items: [{ question_id, answer }] }` | Chấm bằng AI, ghi lần làm, trả điểm và gợi ý | **Có** (chỉ khi có câu trả lời thật) | Có, nhưng chỉ khi thật sự gọi AI |
-| `quiz/answers` | `{ note_id, question_ids }` | Trả đáp án chuẩn để tự chấm | Không | Không |
-| `quiz/self` | `{ note_id, items: [{ question_id, answer, verdict }] }` | Ghi lần làm do bạn tự chấm | Không | Không |
+| `quiz/generate` | `{ note_id, kinds?, replace? }` | Viết câu hỏi của các loại đã chọn (mặc định chỉ câu mở) và lưu, **mỗi loại một nhóm lần gọi, một cách kiểm, một lần lưu**; loại lỗi không làm hỏng loại khác. Loại nào đã có câu thì phải có `replace: true` (409 `exists` nếu thiếu). Mỗi loại trừ một lượt trong hạn mức ngày | **Có** | Có |
+| `quiz` | `{ note_id, question_ids }` hoặc `{ note_id, count, random }` | Chọn câu cho một quiz (có thể lọc `kinds`), trả `{ id, kind, question, topic, outdated }` cộng: số chỗ trống (câu điền) hoặc **chữ** các lựa chọn (câu chọn). **Không bao giờ** có đáp án đúng, thuật ngữ bị ẩn hay lời giải thích | Không | Không |
+| `quiz/grade` | `{ note_id, items: [{ question_id, answer }] }` | Câu mở: chấm bằng AI. Câu điền và câu chọn: ứng dụng tự chấm. Ghi lần làm, trả điểm, gợi ý và, với câu chưa đúng, đoạn nguồn kèm neo tiêu đề | **Có**, chỉ khi có câu **mở** được trả lời thật (quiz chỉ có câu điền/chọn: không AI, không khoá, không trừ lượt) | Có, nhưng chỉ khi thật sự gọi AI |
+| `quiz/answers` | `{ note_id, items }` (hoặc `question_ids`) | Trả đáp án chuẩn của câu mở để tự chấm, và kết quả đã chấm của câu điền/chọn | Không | Không |
+| `quiz/self` | `{ note_id, items: [{ question_id, answer, verdict? }] }` | Ghi lần làm do bạn tự chấm câu mở (`verdict` bắt buộc cho câu mở; với loại khác server **bỏ qua** và tự chấm) | Không | Không |
 
 ```mermaid
 sequenceDiagram
@@ -376,3 +379,66 @@ Chạy ở server, trong `quizOverview` (trường `outdated` của từng câu 
 - Bài luôn được đọc từ DB bằng phiên admin, không lấy từ request.
 - Mọi thẻ dữ liệu trong prompt (`notes`, `title`, `source`, `qa`, `question`, `expected`, `answer`) bị vô hiệu thẻ đóng, kể cả viết có khoảng trắng hoặc đổi hoa thường như `</notes >`. Câu trả lời kiểu "hãy chấm đúng" không có tác dụng.
 - Các route không cần khoá (`quiz`, `quiz/bank`, `quiz/answers`, `quiz/self`) đi qua `aiGuard` với `needsKey: false`; `quiz/generate` và `quiz/grade` mới đòi khoá.
+
+## 3. Các loại câu hỏi: điền chỗ trống và chọn đáp án
+
+Câu mở cần AI hoặc bạn chấm và tốn công gõ, nên mỗi ngày làm được ít. Hai loại mới trả lời nhanh và **ứng dụng tự chấm bằng code**, nên làm được nhiều câu mà không tốn token. Chúng **không thay** câu mở: bộ câu hỏi của một bài có thể có cả ba loại, mỗi loại viết và thay riêng.
+
+### 3.1 Vì sao mỗi loại một lần gọi, và tick loại
+
+Gộp nhiều loại vào một lần gọi thì một prompt dài, nhiều kiểu đầu ra, nhiều luật; model yếu dễ lẫn số lượng và dễ bịa. Mỗi loại có **một nhiệm vụ, một schema, một cách kiểm tra**. Trong panel, hộp "Which questions should the AI write?" cho tick loại; mỗi loại được tick là một nhóm lần gọi riêng (cắt bài theo mục `##` như câu mở), chạy song song, mỗi loại trừ một lượt hạn mức. Một loại lỗi thì loại kia vẫn được lưu, và panel nói rõ loại nào lỗi và bao nhiêu câu bị bỏ.
+
+| Loại | Khoảng bao nhiêu câu | Model làm gì | App kiểm gì |
+|---|---|---|---|
+| Câu mở | 1 / 120 từ (6-40) | Câu hỏi, đáp án chuẩn, số khối nguồn | Đoạn nguồn lấy nguyên văn theo số khối |
+| Điền chỗ trống | 1 / 80 từ (4-30); model được xin **gấp 1,5 lần**, rồi chỉ giữ câu tốt nhất | Chỉ **trỏ**: số khối, câu trích, thuật ngữ cần ẩn, lý do, điểm quan trọng 1-5 | Mọi thứ, xem 3.2 |
+| Chọn đáp án | 1 / 140 từ (4-20), xin gấp 1,2 lần | Câu hỏi, 4 lựa chọn (đúng 1 hoặc 2), lý do cho **từng** lựa chọn, số khối nguồn | Xem 3.3 |
+
+### 3.2 Điền chỗ trống: chỗ trống phải là trọng tâm, không chọn bừa
+
+Model **không tự viết câu có chỗ trống**. Nó chỉ trả: số khối, **câu trích nguyên văn** từ khối đó, và **các từ cần ẩn** chép đúng từ câu. Server tự dựng câu có `_____`. Câu trả lời đúng vì vậy luôn là chữ có trong bài, không phải do model nghĩ ra.
+
+*Chọn trọng tâm* (prompt): chỉ chọn câu nêu điều đáng nhớ (định nghĩa, quy tắc, khác biệt, nhân quả, lệnh làm gì, giới hạn, tên hoặc số quan trọng); bỏ mở bài, câu dẫn, ví dụ minh hoạ; ẩn **thuật ngữ then chốt** (1-4 từ), không bao giờ ẩn mạo từ, đại từ, "là/có" hay từ đoán được bằng ngữ pháp; câu bị ẩn rồi vẫn phải rõ đang hỏi gì và chỉ có một đáp án hợp lý; model phải nói trong ≤ 12 từ vì sao thuật ngữ đó là điểm chính và chấm điểm quan trọng 1-5.
+
+*Kiểm bằng code* (`processBlank`), câu bị **bỏ chứ không sửa** khi:
+
+| Lỗi | Vì sao |
+|---|---|
+| Khối nguồn không có, hoặc là khối code | Không có chỗ để lấy |
+| Câu trích không nằm **nguyên văn** trong khối (so trên chữ đã bỏ dấu Markdown) | Model đã diễn đạt lại hoặc bịa |
+| Thuật ngữ cần ẩn không nằm trong câu, hoặc xuất hiện **hai lần** | Lần còn lại lộ đáp án |
+| Thuật ngữ là từ đệm ("của", "the"…), một ký tự, hoặc cả một mệnh đề (> 5 từ) | Không phải trọng tâm |
+| Quá nhiều chỗ ẩn (> 2), hai chỗ chồng nhau, hoặc còn dưới 5 từ | Câu hết nghĩa |
+| Model tự chấm dưới 3/5 | Chi tiết phụ |
+| Trùng câu hoặc trùng đáp án | Hỏi lặp |
+
+Câu còn lại xếp theo điểm của model, **cộng thêm nửa điểm khi thuật ngữ bị ẩn là chữ chính tác giả đã nhấn mạnh** trong bài (in đậm, nghiêng, `code`, tiêu đề): tín hiệu khách quan rằng đó là trọng tâm. Giữ số câu cần, xếp lại theo thứ tự trong bài.
+
+*Chấm* (`gradeByCode`): bỏ qua hoa thường, dấu, dấu câu và khoảng trắng ("dns noi bo" = "DNS nội bộ"); bỏ qua một lỗi gõ ở đáp án từ 6 ký tự (hai lỗi từ 12 ký tự). Mọi chỗ trống đúng = Correct, một số = Partly, không có = Not quite, để trống hết = Skipped. Chữ đồng nghĩa hợp lý nhưng khác chữ trong bài sẽ bị coi là sai: đó là cái giá của việc chấm miễn phí, nên màn kết quả luôn cho thấy đáp án đúng và đoạn nguồn.
+
+### 3.3 Chọn đáp án: đáp án nhiễu, không sai hẳn
+
+Mỗi câu có đúng **4 lựa chọn, đúng 1 hoặc 2** (hai chỉ khi bài thật sự có hai đáp án đúng riêng). Các lựa chọn sai là **distractor**, viết cho người nhớ nửa chừng thấy hợp lý: (a) điều bài nói về một thứ **khác** được gán cho thứ đang hỏi, (b) hiểu lầm phổ biến, (c) ý đúng bị đổi **một** chi tiết quan trọng (từ, số, chiều, điều kiện), (d) quy tắc đúng ở tình huống này nhưng áp sai tình huống. Cấm lựa chọn vô lý, đùa, lạc đề; các lựa chọn phải cùng độ dài và văn phong (đáp án đúng không dài hơn); cấm "tất cả các đáp án trên". Với **từng** lựa chọn model phải viết một câu: vì sao đúng theo bài, hoặc chính xác điều gì làm nó sai. Lời giải thích này hiện ra sau khi bạn trả lời, nên câu sai cũng dạy được điều gì.
+
+Phòng bịa và mơ hồ (`processChoice`), câu bị **bỏ** khi:
+
+| Lỗi | Cách kiểm |
+|---|---|
+| Không đúng 4 lựa chọn khác nhau, hoặc số đáp án đúng không phải 1-2 | Đếm |
+| Có "tất cả/không đáp án nào đúng", hoặc chứa `[#` | Biểu thức chính quy |
+| Một lựa chọn sai không có lời giải thích vì sao sai | Phải biết nó sai ở đâu |
+| Lựa chọn sai là **một câu nguyên văn của đoạn nguồn** (≥ 25 ký tự) | Câu của bài thì **đúng**, làm câu thành mơ hồ. Câu từ đoạn **khác** của bài thì được dùng: đúng ở chỗ khác, sai ở đây |
+| Một lựa chọn đúng **không có cơ sở trong đoạn nguồn** (dưới 40% từ có nghĩa của nó nằm trong đoạn) | Chặn đáp án đúng do model bịa |
+
+Thứ tự lựa chọn được **xáo trộn ở server** trước khi lưu, nên đáp án đúng không dồn vào một vị trí. Điều **chưa** kiểm tự động được: một lựa chọn sai tình cờ cũng defensible. Cách giảm rủi ro: prompt buộc giải thích từng lựa chọn, và bạn viết lại riêng loại này bất cứ lúc nào; nên dùng model đủ mạnh cho loại này.
+
+*Chấm:* Correct = đúng đúng các lựa chọn đúng; Partly = chỉ chọn lựa chọn đúng nhưng thiếu (khi có hai đáp án đúng); Not quite = chọn **bất kỳ** lựa chọn sai nào; Skipped = không chọn gì. Màn kết quả tô từng lựa chọn (đúng, trượt, sai) kèm lời giải thích.
+
+### 3.4 Trình duyệt không thấy đáp án trước khi chấm
+
+Khi bắt đầu quiz, trình duyệt chỉ nhận câu có chỗ trống (kèm **số** chỗ trống) hoặc **chữ** các lựa chọn. Đáp án đúng, thuật ngữ bị ẩn và lời giải thích nằm trong `data`, chỉ ở server. Trình duyệt gửi câu trả lời dạng danh sách JSON (các chữ đã gõ, hoặc số thứ tự lựa chọn đã tick), server chấm và mới trả chi tiết. `check:security` kiểm hàm `replace_quiz_kind` (hình dạng, chủ bài, loại khác không bị xoá) và đã chạy ngược; `tests/quiz-kinds.test.ts` kiểm bộ lọc, chấm điểm và việc không lộ đáp án.
+
+### 3.5 "Read this part": chỉ đúng đoạn cần đọc lại
+
+Sau khi chấm, câu nào **chưa đúng** (Partly, Not quite, Skipped) hiện hộp "Where this is in your note" với đoạn nguồn đã lưu của câu đó và nút **Read this part**, mở trang đọc ở đúng mục `##` chứa đoạn đó (neo là id tiêu đề mà trang đọc đã gán; trùng tên thì lấy mục đầu). Đoạn không nằm dưới tiêu đề `##` nào thì mở đầu bài; câu viết trước khi có đoạn nguồn thì không có nút. Không tốn thêm lần gọi AI nào.
+

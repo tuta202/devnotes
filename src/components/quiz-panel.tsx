@@ -3,17 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/input";
 import { useReportQuizSuggestion } from "@/components/quiz-suggestion";
 import { useLeaveWarning } from "@/components/use-leave-warning";
 import { IconSparkle } from "@/components/restructure-dialog";
 import { GRADE_LABEL, type ReviewGrade } from "@/lib/review";
-import { MAX_ANSWER_CHARS, MIN_QUESTIONS_TO_SUGGEST, QUIZ_MAX_ITEMS, type Grade, type Verdict } from "@/lib/quiz";
+import { AnswerField, CheckedDetail, KindBadge, ReadPoint, WritePicker, emptyAnswer, isFilled, showAnswer, type AskedQuestion } from "@/components/quiz-kinds-ui";
+import { MIN_QUESTIONS_TO_SUGGEST, QUIZ_KINDS, QUIZ_MAX_ITEMS, type Grade, type QuizKind, type Verdict } from "@/lib/quiz";
 import type { QuizOverview } from "@/lib/quiz-store";
 import type { Usage } from "@/lib/ai";
 
 type Summary = { points: number; total: number; percent: number; suggestion: ReviewGrade | null };
-type Asked = { id: string; question: string; topic: string; /** the text it was written from has changed since */ outdated?: boolean };
+type Asked = AskedQuestion;
+/** What a write run reports: how many of each kind were written, how many items were left out for failing a check, and the kinds that failed. */
+type WriteReport = { wrote: number; perKind?: Partial<Record<QuizKind, { wrote: number; dropped: number }>>; failed?: Partial<Record<QuizKind, string>>; overview: QuizOverview; usage: Usage };
 type Phase = "loading" | "loadfailed" | "home" | "writing" | "starting" | "answering" | "grading" | "revealing" | "selfcheck" | "saving" | "done";
 
 const VERDICT: Record<Verdict, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
@@ -43,7 +45,18 @@ async function post<T>(path: string, body: object, signal: AbortSignal): Promise
   }
 }
 
-type Written = Awaited<ReturnType<typeof post<{ wrote: number; overview: QuizOverview; usage: Usage }>>>;
+type Written = Awaited<ReturnType<typeof post<WriteReport>>>;
+
+const KIND_WORD: Record<QuizKind, string> = { essay: "open", blank: "fill-in-the-blank", choice: "multiple-choice" };
+/** The sentences that tell what a write run did: what was saved, what was left out, what failed. */
+function describeWrite(r: Pick<WriteReport, "perKind" | "failed">): string[] {
+  const notes: string[] = [];
+  for (const [k, v] of Object.entries(r.perKind ?? {}) as [QuizKind, { wrote: number; dropped: number }][]) {
+    if (v.dropped > 0) notes.push(`${plural(v.dropped, "suggested " + KIND_WORD[k] + " question")} ${v.dropped === 1 ? "was" : "were"} left out because ${v.dropped === 1 ? "it" : "they"} did not match the post closely enough.`);
+  }
+  for (const [k, v] of Object.entries(r.failed ?? {}) as [QuizKind, string][]) notes.push(`The ${KIND_WORD[k]} questions were not written: ${v}`);
+  return notes;
+}
 
 /**
  * Questions being written from this browser tab, by note. Closing the window does not stop them (the server finishes and saves), so a
@@ -68,8 +81,13 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [countText, setCountText] = useState("5");
   const [random, setRandom] = useState(false);
-  const [confirmReplace, setConfirmReplace] = useState(false);
-  const [wrote, setWrote] = useState<{ count: number; tokens: number | null } | null>(null);
+  const [wrote, setWrote] = useState<{ count: number; tokens: number | null; notes: string[] } | null>(null);
+  /** The "which kinds" chooser is open (when questions are already saved; with none saved it is always shown). */
+  const [picker, setPicker] = useState(false);
+  /** Kinds left out of a quiz chosen by number (every kind is in by default). */
+  const [leftOut, setLeftOut] = useState<Set<QuizKind>>(new Set());
+  /** How each question the app checks by itself went, once "Show answers" has been pressed (null: the person marks it). */
+  const [coded, setCoded] = useState<(Grade | null)[]>([]);
   /** The server said another run is already writing them (started in another window): wait for it. */
   const [elsewhere, setElsewhere] = useState(false);
   const [questions, setQuestions] = useState<Asked[]>([]);
@@ -142,7 +160,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
       if (r.ok) {
         setOverview(r.data.overview);
         setSelected(new Set());
-        setWrote({ count: r.data.wrote, tokens: r.data.usage.total });
+        setWrote({ count: r.data.wrote, tokens: r.data.usage.total, notes: describeWrite(r.data) });
         setPhase("home");
       } else if (r.code === "busy") {
         setElsewhere(true); // another window is writing them: wait for that one
@@ -179,7 +197,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
       setOverview(o);
       setSelected(new Set());
       setElsewhere(false);
-      if (o.createdAt !== since) setWrote({ count: o.size, tokens: null });
+      if (o.createdAt !== since) setWrote({ count: o.size, tokens: null, notes: [] });
       else setError("The questions were not written this time. You can try again.");
       setPhase("home");
     };
@@ -193,7 +211,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
 
   // Work that closing the window would throw away: a check in flight, or answers typed and not checked or saved yet (the questions being written are kept either way).
   const working =
-    phase === "grading" || phase === "revealing" || phase === "saving" || ((phase === "answering" || phase === "selfcheck") && answers.some((a) => a.trim() !== ""));
+    phase === "grading" || phase === "revealing" || phase === "saving" || ((phase === "answering" || phase === "selfcheck") && questions.some((q, i) => isFilled(q, answers[i] ?? "")));
   useLeaveWarning(working, "Your answers have not been checked yet. Leave this page and lose them?");
   useEffect(() => {
     onWorkChange?.(working);
@@ -201,10 +219,13 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
   }, [working, onWorkChange]);
 
   const size = overview?.size ?? 0;
+  const kindsSaved = QUIZ_KINDS.filter((k) => (overview?.kinds[k].saved ?? 0) > 0);
+  const useKinds = kindsSaved.filter((k) => !leftOut.has(k));
+  const filtered = kindsSaved.length > 1 && useKinds.length < kindsSaved.length;
   // Questions whose passage of the note has changed are left out of automatic choices (they can still be ticked).
   const outdatedN = overview?.questions.filter((q) => q.outdated === true).length ?? 0;
   const unknownN = overview?.questions.filter((q) => q.outdated === null).length ?? 0;
-  const usable = size - outdatedN;
+  const usable = (filtered ? overview?.questions.filter((q) => useKinds.includes(q.kind)).length ?? 0 : size) - (filtered ? overview?.questions.filter((q) => useKinds.includes(q.kind) && q.outdated === true).length ?? 0 : outdatedN);
   const maxCount = Math.min(usable, QUIZ_MAX_ITEMS);
   const parsedCount = Number.parseInt(countText, 10);
   const count = Number.isFinite(parsedCount) ? Math.min(maxCount, Math.max(1, parsedCount)) : Math.min(5, maxCount);
@@ -221,14 +242,14 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
     if (wasSaved) void loadOverview(); // the list shows how each question went
   };
 
-  /** Write the questions with the AI. When some are saved already, `replace` is what the confirmation sends. */
-  function writeQuestions(replace: boolean) {
-    setConfirmReplace(false);
+  /** Write the questions of the chosen kinds with the AI. When some of those kinds are saved already, `replace` is what the confirmation sends. */
+  function writeQuestions(kinds: QuizKind[], replace: boolean) {
+    setPicker(false);
     setError(null);
     setWrote(null);
     setElsewhere(false);
     const c = new AbortController();
-    const done = post<{ wrote: number; overview: QuizOverview; usage: Usage }>("/admin/ai/quiz/generate", { note_id: noteId, replace }, c.signal);
+    const done = post<WriteReport>("/admin/ai/quiz/generate", { note_id: noteId, kinds, replace }, c.signal);
     const run = { abort: c, done };
     writingNow.set(noteId, run);
     void done.finally(() => {
@@ -244,7 +265,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
     setError(null);
     setWrote(null);
     report(null); // a new quiz: the old suggestion no longer describes what you remember
-    const body = picking ? { note_id: noteId, question_ids: [...selected] } : { note_id: noteId, count, random };
+    const body = picking ? { note_id: noteId, question_ids: [...selected] } : { note_id: noteId, count, random, ...(filtered ? { kinds: useKinds } : {}) };
     const r = await post<{ questions: Asked[] }>("/admin/ai/quiz", body, c.signal);
     if (!r.ok) {
       if (r.error) setError(r.error);
@@ -254,7 +275,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
     }
     setTokens(0);
     setQuestions(r.data.questions);
-    setAnswers(r.data.questions.map(() => ""));
+    setAnswers(r.data.questions.map(emptyAnswer));
     setPhase("answering");
   }
 
@@ -262,7 +283,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
     const c = controller();
     setPhase("grading");
     setError(null);
-    const items = questions.map((q, i) => ({ question_id: q.id, answer: answers[i] ?? "" }));
+    const items = questions.map((q, i) => ({ question_id: q.id, answer: answers[i] ?? emptyAnswer(q) }));
     const r = await post<{ grades: Grade[]; summary: Summary; usage: Usage; saved: boolean }>("/admin/ai/quiz/grade", { note_id: noteId, items }, c.signal);
     if (!r.ok) {
       if (r.error) setError(r.error);
@@ -277,14 +298,17 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
     const c = controller();
     setPhase("revealing");
     setError(null);
-    const r = await post<{ references: string[] }>("/admin/ai/quiz/answers", { note_id: noteId, question_ids: questions.map((q) => q.id) }, c.signal);
+    const items = questions.map((q, i) => ({ question_id: q.id, answer: answers[i] ?? emptyAnswer(q) }));
+    const r = await post<{ references: string[]; grades: (Grade | null)[] }>("/admin/ai/quiz/answers", { note_id: noteId, items }, c.signal);
     if (!r.ok) {
       if (r.error) setError(r.error);
       setPhase("answering");
       return;
     }
     setReferences(r.data.references);
-    setMarks(questions.map(() => null));
+    setCoded(r.data.grades);
+    // The app has already marked the questions it checks itself: only the open ones are left to the person.
+    setMarks(r.data.grades.map((g) => g?.verdict ?? null));
     setPhase("selfcheck");
   }
 
@@ -292,7 +316,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
     const c = controller();
     setPhase("saving");
     setError(null);
-    const items = questions.map((q, i) => ({ question_id: q.id, answer: answers[i] ?? "", verdict: marks[i] ?? "skipped" }));
+    const items = questions.map((q, i) => ({ question_id: q.id, answer: answers[i] ?? emptyAnswer(q), verdict: marks[i] ?? "skipped" }));
     const r = await post<{ grades: Grade[]; summary: Summary }>("/admin/ai/quiz/self", { note_id: noteId, items }, c.signal);
     if (!r.ok) {
       if (r.error) setError(r.error);
@@ -303,7 +327,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
   }
 
   const busy = phase === "starting" || phase === "writing" || phase === "grading" || phase === "revealing" || phase === "saving";
-  const answered = (i: number) => (answers[i] ?? "").trim() !== "";
+  const hasOpen = questions.some((q) => q.kind === "essay");
   const toggle = (id: string) =>
     setSelected((cur) => {
       const next = new Set(cur);
@@ -312,8 +336,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
       return next;
     });
   const plan = overview?.plan;
-  const totalAsked = overview?.questions.reduce((n, q) => n + q.asked_count, 0) ?? 0;
-  const cost = plan ? `about ${plural(plan.questions, "question")}, written in ${plural(plan.calls, "AI call")}` : "";
+
 
   return (
     <div className="space-y-4">
@@ -346,6 +369,11 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
             <p role="status" className="rounded-lg bg-success-subtle px-3 py-2 text-meta text-success-fg">
               Wrote and saved {plural(wrote.count, "question")}
               {wrote.tokens !== null && ` (${wrote.tokens.toLocaleString("en-US")} tokens)`}. Choose how to use them below.
+              {wrote.notes.map((n) => (
+                <span key={n} className="mt-1 block text-warning-fg">
+                  {n}
+                </span>
+              ))}
             </p>
           )}
 
@@ -359,12 +387,8 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
                 <p className="text-meta text-fg-muted">This post is too long for a quiz (the limit is 60,000 characters).</p>
               ) : (
                 <>
-                  <p className="text-meta text-fg-muted">
-                    The AI reads the post once and writes questions with the right answers taken from it ({cost}). That <strong className="font-semibold text-fg">uses tokens</strong>. The questions are then saved: every quiz after that is free.
-                  </p>
-                  <Button type="button" onClick={() => writeQuestions(false)} disabled={busy}>
-                    <IconSparkle className="size-4" /> Write questions with AI
-                  </Button>
+                  <p className="text-meta text-fg-muted">The AI reads the post and writes questions with the right answers taken from it. The questions are then saved: every quiz after that is free to start.</p>
+                  <WritePicker overview={overview} disabled={busy} onWrite={writeQuestions} />
                 </>
               )}
             </div>
@@ -422,6 +446,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
                               {i + 1}. {q.question}
                             </span>
                             <span className="flex flex-wrap items-center gap-1.5 text-label text-fg-muted">
+                              {kindsSaved.length > 1 && <KindBadge kind={q.kind} />}
                               {q.topic && <Badge>{q.topic}</Badge>}
                               {q.outdated === true && <Badge tone="warning">Out of date</Badge>}
                               {q.asked_count === 0 || !v ? (
@@ -452,6 +477,33 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
                   </p>
                 ) : (
                   <div className="space-y-2">
+                    {kindsSaved.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kinds of question to include">
+                        <span className="text-meta text-fg">Include</span>
+                        {kindsSaved.map((k) => {
+                          const on = !leftOut.has(k);
+                          return (
+                            <button
+                              key={k}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() =>
+                                setLeftOut((cur) => {
+                                  const next = new Set(cur);
+                                  if (next.has(k)) next.delete(k);
+                                  else if (kindsSaved.length - next.size > 1) next.add(k); // at least one kind stays
+                                  return next;
+                                })
+                              }
+                              className={`rounded-full px-3 py-1 text-label font-medium transition-colors ${on ? "bg-brand text-on-brand" : "bg-surface text-fg-muted hover:text-fg"}`}
+                            >
+                              {on ? "✓ " : ""}
+                              {k === "essay" ? "Open" : k === "blank" ? "Fill in the blank" : "Multiple choice"} ({overview.kinds[k].saved})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                       <label className="flex items-center gap-2 text-meta text-fg">
                         How many questions
@@ -495,30 +547,17 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
                 </div>
               </div>
 
-              {/* ── writing new questions: out of the way, and it asks first ── */}
-              {confirmReplace ? (
-                <div role="group" aria-label="Confirm writing new questions" className="space-y-3 rounded-xl border border-danger-solid/40 bg-danger-subtle px-4 py-3 text-meta text-danger-fg">
-                  <p className="font-semibold">Replace the {plural(size, "saved question")}?</p>
-                  <ul className="list-disc space-y-1 pl-5">
-                    <li>The saved questions are deleted, with the record of how you did on each{totalAsked > 0 ? ` (${plural(totalAsked, "time")} asked in all)` : ""}. This cannot be undone.</li>
-                    <li>Your past quiz results stay in the history.</li>
-                    <li>It uses tokens: {cost}.</li>
-                  </ul>
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="danger" size="sm" onClick={() => writeQuestions(true)} disabled={busy}>
-                      Replace the questions
-                    </Button>
-                    <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmReplace(false)}>
-                      Keep the current questions
-                    </Button>
-                  </div>
+              {/* ── writing more or new questions: out of the way, and it asks before it replaces anything ── */}
+              {picker ? (
+                <div className="space-y-3 rounded-xl border border-border px-4 py-3">
+                  <WritePicker overview={overview} disabled={busy || plan.tooShort || plan.tooLong} onWrite={writeQuestions} initial={QUIZ_KINDS.filter((k) => overview.kinds[k].saved === 0 && k !== "essay").slice(0, 1)} onCancel={() => setPicker(false)} />
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2 text-label text-fg-muted">
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmReplace(true)} disabled={busy || plan.tooShort || plan.tooLong}>
-                    Write new questions…
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setPicker(true)} disabled={busy || plan.tooShort || plan.tooLong}>
+                    Write questions…
                   </Button>
-                  <span>{outdatedN > 0 ? `Recommended: ${plural(outdatedN, "question")} out of date.` : overview.stale ? "The post changed; the questions still match its text." : "Only if these no longer fit the post."}</span>
+                  <span>{outdatedN > 0 ? `Recommended: ${plural(outdatedN, "question")} out of date.` : overview.stale ? "The post changed; the questions still match its text." : kindsSaved.length < QUIZ_KINDS.length ? "Add fill-in-the-blank or multiple-choice questions, or write a kind again." : "Only if these no longer fit the post."}</span>
                 </div>
               )}
             </>
@@ -586,7 +625,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-meta text-fg-muted">Answer from memory, in your own words. Leave one empty to skip it.</p>
+            <p className="text-meta text-fg-muted">Answer from memory. Leave one empty to skip it.{questions.some((q) => q.kind !== "essay") && " Fill-in and multiple-choice questions are checked by the app, free."}</p>
             <Button type="button" variant="ghost" size="sm" onClick={() => setPhase("home")} disabled={busy}>
               Stop this quiz
             </Button>
@@ -595,28 +634,23 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
             {questions.map((q, i) => (
               <li key={q.id} className="space-y-1.5">
                 <p className="text-meta font-medium text-fg">
-                  {i + 1}. {q.question} {q.topic && <Badge className="ml-1 align-middle">{q.topic}</Badge>}
+                  {q.kind === "blank" ? <>{i + 1}. Fill in the blank{q.topic && <Badge className="ml-1 align-middle">{q.topic}</Badge>}</> : <>{i + 1}. {q.question} {q.topic && <Badge className="ml-1 align-middle">{q.topic}</Badge>}</>}
                   {q.outdated && <Badge tone="warning" className="ml-1 align-middle">Out of date</Badge>}
                 </p>
-                <Textarea
-                  value={answers[i] ?? ""}
-                  onChange={(e) => setAnswers((a) => a.map((x, j) => (j === i ? e.target.value : x)))}
-                  rows={3}
-                  maxLength={MAX_ANSWER_CHARS}
-                  disabled={busy}
-                  aria-label={`Answer to question ${i + 1}`}
-                  className="min-h-0 text-meta"
-                />
+                <AnswerField q={q} index={i} value={answers[i] ?? ""} onChange={(v) => setAnswers((a) => a.map((x, j) => (j === i ? v : x)))} disabled={busy} />
               </li>
             ))}
           </ol>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" onClick={() => void checkWithAi()} disabled={busy}>
-              <IconSparkle className="size-4" /> Check with AI
+              {hasOpen && <IconSparkle className="size-4" />} {hasOpen ? "Check with AI" : "Check answers"}
             </Button>
-            <Button type="button" variant="secondary" onClick={() => void showAnswers()} disabled={busy} title="Shows the saved answers so you can mark yourself. No AI, no tokens.">
-              Show answers (free)
-            </Button>
+            {hasOpen && (
+              <Button type="button" variant="secondary" onClick={() => void showAnswers()} disabled={busy} title="Shows the saved answers so you can mark yourself. No AI, no tokens.">
+                Show answers (free)
+              </Button>
+            )}
+            {!hasOpen && <span className="text-label text-fg-muted">Checked by the app: free, no AI.</span>}
           </div>
         </div>
       )}
@@ -625,34 +659,51 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
         <div className="space-y-4">
           <p className="text-meta text-fg-muted">Compare with the saved answers and mark yourself. No AI is used for this.</p>
           <ol className="space-y-3">
-            {questions.map((q, i) => (
-              <li key={q.id} className="space-y-1.5 rounded-xl border border-border p-3 text-meta">
-                <p className="font-medium text-fg">
-                  {i + 1}. {q.question} {q.outdated && <Badge tone="warning" className="ml-1 align-middle">Out of date</Badge>}
-                </p>
-                <p className="whitespace-pre-wrap break-words text-fg-muted">
-                  <span className="font-medium">You: </span>
-                  {answered(i) ? answers[i] : "(no answer)"}
-                </p>
-                <p className="rounded-lg bg-surface-2 px-2.5 py-2 text-fg-muted">
-                  <span className="font-medium text-fg">From your note{q.outdated ? " (as it was)" : ""}: </span>
-                  {references[i] || "(no saved answer)"}
-                </p>
-                <div role="group" aria-label={`How did you do on question ${i + 1}?`} className="flex flex-wrap gap-1.5 pt-0.5">
-                  {SELF_MARKS.map((m) => (
-                    <button
-                      key={m.verdict}
-                      type="button"
-                      aria-pressed={marks[i] === m.verdict}
-                      onClick={() => setMarks((cur) => cur.map((x, j) => (j === i ? m.verdict : x)))}
-                      className={`rounded-full px-3 py-1 text-label font-medium transition-colors ${marks[i] === m.verdict ? "bg-brand text-on-brand" : "bg-surface-2 text-fg-muted hover:text-fg"}`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-              </li>
-            ))}
+            {questions.map((q, i) => {
+              const auto = coded[i];
+              return (
+                <li key={q.id} className="space-y-1.5 rounded-xl border border-border p-3 text-meta">
+                  <p className="flex flex-wrap items-center gap-2 font-medium text-fg">
+                    <span>
+                      {i + 1}. {q.kind === "blank" ? "Fill in the blank" : q.question}
+                    </span>
+                    {auto && <Badge tone={VERDICT[auto.verdict].tone}>{VERDICT[auto.verdict].label}</Badge>}
+                    {q.outdated && <Badge tone="warning">Out of date</Badge>}
+                  </p>
+                  {auto ? (
+                    <>
+                      <CheckedDetail q={q} grade={auto} />
+                      {auto.feedback && <p className="text-fg">{auto.feedback}</p>}
+                      <ReadPoint noteId={noteId} grade={auto} />
+                    </>
+                  ) : (
+                    <>
+                      <p className="whitespace-pre-wrap break-words text-fg-muted">
+                        <span className="font-medium">You: </span>
+                        {showAnswer(q, answers[i] ?? "")}
+                      </p>
+                      <p className="rounded-lg bg-surface-2 px-2.5 py-2 text-fg-muted">
+                        <span className="font-medium text-fg">From your note{q.outdated ? " (as it was)" : ""}: </span>
+                        {references[i] || "(no saved answer)"}
+                      </p>
+                      <div role="group" aria-label={`How did you do on question ${i + 1}?`} className="flex flex-wrap gap-1.5 pt-0.5">
+                        {SELF_MARKS.map((m) => (
+                          <button
+                            key={m.verdict}
+                            type="button"
+                            aria-pressed={marks[i] === m.verdict}
+                            onClick={() => setMarks((cur) => cur.map((x, j) => (j === i ? m.verdict : x)))}
+                            className={`rounded-full px-3 py-1 text-label font-medium transition-colors ${marks[i] === m.verdict ? "bg-brand text-on-brand" : "bg-surface-2 text-fg-muted hover:text-fg"}`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ol>
           <Button type="button" onClick={() => void saveSelf()} disabled={phase === "saving" || marks.some((m) => m === null)}>
             Save my marks
@@ -681,22 +732,33 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
                 <li key={q.id} className="space-y-1.5 rounded-xl border border-border p-3 text-meta">
                   <p className="flex flex-wrap items-center gap-2 font-medium text-fg">
                     <span>
-                      {i + 1}. {q.question}
+                      {i + 1}. {q.kind === "blank" ? "Fill in the blank" : q.question}
                     </span>
                     <Badge tone={VERDICT[g.verdict].tone}>{VERDICT[g.verdict].label}</Badge>
                     {q.outdated && <Badge tone="warning">Out of date</Badge>}
                   </p>
-                  <p className="whitespace-pre-wrap break-words text-fg-muted">
-                    <span className="font-medium">You: </span>
-                    {answered(i) ? answers[i] : "(no answer)"}
-                  </p>
-                  {g.feedback && <p className="text-fg">{g.feedback}</p>}
-                  {g.reference && (
-                    <p className="rounded-lg bg-surface-2 px-2.5 py-2 text-fg-muted">
-                      <span className="font-medium text-fg">From your note{q.outdated ? " (as it was)" : ""}: </span>
-                      {g.reference}
-                    </p>
+                  {q.kind === "essay" ? (
+                    <>
+                      <p className="whitespace-pre-wrap break-words text-fg-muted">
+                        <span className="font-medium">You: </span>
+                        {showAnswer(q, answers[i] ?? "")}
+                      </p>
+                      {g.feedback && <p className="text-fg">{g.feedback}</p>}
+                      {g.reference && (
+                        <p className="rounded-lg bg-surface-2 px-2.5 py-2 text-fg-muted">
+                          <span className="font-medium text-fg">From your note{q.outdated ? " (as it was)" : ""}: </span>
+                          {g.reference}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {q.kind === "choice" && <p className="text-fg">{q.question}</p>}
+                      <CheckedDetail q={q} grade={g} />
+                      {g.feedback && g.verdict !== "wrong" && <p className="text-fg">{g.feedback}</p>}
+                    </>
                   )}
+                  <ReadPoint noteId={noteId} grade={g} />
                 </li>
               );
             })}
@@ -705,7 +767,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
             <Button type="button" variant="secondary" onClick={() => setPhase("home")}>
               Back to the questions
             </Button>
-            <span className="text-label text-fg-muted">{source === "self" ? "Marked by you: no tokens used." : `${tokens.toLocaleString("en-US")} tokens used for this quiz.`}</span>
+            <span className="text-label text-fg-muted">{source === "self" ? "Marked by you: no tokens used." : tokens === 0 ? "Checked by the app: no tokens used." : `${tokens.toLocaleString("en-US")} tokens used for this quiz.`}</span>
           </div>
         </div>
       )}

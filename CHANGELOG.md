@@ -5,6 +5,14 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added (more kinds of quiz question)
+- **Quiz me has three kinds of question now.** Open questions are as before (you answer in your own words; the AI or you check them). New: **fill in the blank** (a sentence of the post with its key term hidden) and **multiple choice** (four options, one or two right, with tempting wrong ones). The app checks these two itself: instantly, no AI, no tokens, and a quiz made only of them takes no AI use at all.
+- **Each kind is written by its own AI calls, and you tick which kinds to write.** Putting everything in one call would make a weaker model mix up the jobs and invent more. Writing one kind replaces only that kind; a kind that fails leaves the others saved, and the panel says what was left out and why.
+- **Blanks are the key terms, not random words.** The model only points (a passage and the exact words to hide); the app builds the sentence itself and drops anything it cannot find word for word in the passage, a term that appears twice in the sentence, filler words and long clauses. Sentences are ranked by the model's own importance score, plus a bonus when the hidden term is one you emphasised in the post (bold, italic, code, heading).
+- **Wrong options are near-misses, not absurd ones**: something true of a different thing, a common misconception, the right idea with one critical detail changed. Each option comes with a one-sentence reason shown after you answer. The app drops a question whose right option is not backed by its passage, or whose wrong option is a sentence of that passage (it would be true), and shuffles the options.
+- **"Read this part" after a quiz:** a question you did not get right shows the passage it was written from and opens the post at that section. No extra AI call.
+- New migration `20261221000100_quiz_kinds` (additive: apply BEFORE deploying): `kind` and `data` columns, `replace_quiz_kind`, and the `auto` source for a quiz the app checked by itself. `replace_quiz_bank` now replaces the open questions only. `check:security` covers it and was also run backwards (a weakened shape check, and a `replace_quiz_bank` that deletes every kind, both make it fail). Details: `docs/ai/quiz.md`, section 3.
+
 ### Added (series on the reading pages)
 - **Your own reading page shows the series.** A post in a series has "Part 2 of 5 · series name" above the title and, under the text, a box with the previous and next post (they open for reading) and the whole list; "put in order" is one click away.
 - **A shared page says where the post is in its series, in words only:** "Part 2 of 5 · series name". There is no link and no title of another post, because every shared post has a secret link of its own and a link to the next post would hand it to somebody who was given only this one. The count includes private posts of the series (the visitor learns how many, not which).

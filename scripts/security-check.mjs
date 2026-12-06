@@ -141,6 +141,52 @@ try {
   check("B cannot rewrite A's quiz bank", denied(r), r);
   r = await b("POST", "/rest/v1/rpc/record_quiz_attempt", { body: { p_note_id: x.id, p_source: "self", p_items: [{ question: "q", answer: "a", verdict: "correct" }] } });
   check("B cannot record a quiz on A's note", denied(r), r);
+  console.log("== Quiz question kinds ==");
+  const blankQ = { question: "Bridge has no _____ so containers use _____.", topic: "t", reference: "Bridge has no DNS so containers use IP.", source: "s", data: { answers: ["DNS", "IP"] } };
+  const choiceQ = { question: "Which?", topic: "t", reference: "r", source: "s", data: { options: [{ text: "a", correct: true, why: "w" }, { text: "b", correct: false, why: "w" }, { text: "c", correct: false, why: "w" }, { text: "d", correct: true, why: "w" }] } };
+  const kindsOf = () => sql(`select kind || ':' || count(*) from public.note_quiz_questions where note_id = '${x.id}' group by kind order by kind`).split("\n").join(",");
+  r = await a("POST", "/rest/v1/rpc/replace_quiz_kind", { body: { p_note_id: x.id, p_kind: "blank", p_hash: "c".repeat(64), p_questions: [blankQ] } });
+  check("A writes fill-in-the-blank questions", r.status < 300, r);
+  r = await a("POST", "/rest/v1/rpc/replace_quiz_kind", { body: { p_note_id: x.id, p_kind: "choice", p_hash: "c".repeat(64), p_questions: [choiceQ] } });
+  check("A writes multiple-choice questions (one or two right)", r.status < 300, r);
+  check("each kind is kept apart: the essays are still there next to the new kinds", kindsOf() === "blank:1,choice:1,essay:1", kindsOf());
+  r = await a("POST", "/rest/v1/rpc/replace_quiz_kind", { body: { p_note_id: x.id, p_kind: "blank", p_hash: "d".repeat(64), p_questions: [blankQ, blankQ] } });
+  check("writing a kind again replaces only that kind", r.status < 300 && kindsOf() === "blank:2,choice:1,essay:1", kindsOf());
+  r = await a("POST", "/rest/v1/rpc/replace_quiz_bank", { body: { p_note_id: x.id, p_hash: "e".repeat(64), p_questions: [{ question: "New essay?", topic: "t", reference: "r", source: "s" }] } });
+  check("the function the old code calls (replace_quiz_bank) replaces the essays and never the other kinds", r.status < 300 && kindsOf() === "blank:2,choice:1,essay:1", kindsOf());
+  for (const [what, kind, q] of [
+    ["a blank question whose blanks do not match its hidden terms", "blank", { ...blankQ, question: "Only one _____ here." }],
+    ["a blank question without hidden terms", "blank", { question: "x _____", topic: "t", reference: "r", source: "s" }],
+    ["a blank answer that is not text", "blank", { ...blankQ, data: { answers: [1, 2] } }],
+    ["a choice question with three options", "choice", { ...choiceQ, data: { options: choiceQ.data.options.slice(0, 3) } }],
+    ["a choice question with no right option", "choice", { ...choiceQ, data: { options: choiceQ.data.options.map((o) => ({ ...o, correct: false })) } }],
+    ["a choice question with three right options", "choice", { ...choiceQ, data: { options: choiceQ.data.options.map((o, i) => ({ ...o, correct: i < 3 })) } }],
+    ["a choice option whose 'correct' is not a boolean", "choice", { ...choiceQ, data: { options: choiceQ.data.options.map((o) => ({ ...o, correct: "true" })) } }],
+    ["a question with no text", "essay", { question: "  " }],
+  ]) {
+    r = await a("POST", "/rest/v1/rpc/replace_quiz_kind", { body: { p_note_id: x.id, p_kind: kind, p_hash: "f".repeat(64), p_questions: [q] } });
+    check(`a malformed question is refused: ${what}`, denied(r), r);
+  }
+  check("…and the refused calls changed nothing", kindsOf() === "blank:2,choice:1,essay:1", kindsOf());
+  r = await a("POST", "/rest/v1/rpc/replace_quiz_kind", { body: { p_note_id: x.id, p_kind: "scenario", p_hash: "f".repeat(64), p_questions: [blankQ] } });
+  check("an unknown kind is refused", denied(r), r);
+  r = await b("POST", "/rest/v1/rpc/replace_quiz_kind", { body: { p_note_id: x.id, p_kind: "choice", p_hash: "b".repeat(64), p_questions: [choiceQ] } });
+  check("B cannot write questions of any kind on A's note", denied(r) && kindsOf() === "blank:2,choice:1,essay:1", r);
+  r = await call("POST", "/rest/v1/rpc/replace_quiz_kind", { body: { p_note_id: x.id, p_kind: "choice", p_hash: "b".repeat(64), p_questions: [choiceQ] } });
+  check("a visitor who is not signed in cannot either", denied(r), r);
+  r = await a("POST", "/rest/v1/rpc/quiz_item_valid", { body: { p_kind: "essay", q: { question: "x" } } });
+  check("the helper that checks the shape is not callable from outside", denied(r), r);
+  r = await a("POST", "/rest/v1/rpc/record_quiz_attempt", { body: { p_note_id: x.id, p_source: "auto", p_items: [{ question: "Q?", answer: "a", verdict: "correct" }] } });
+  check("a quiz the app checked by itself can be recorded (source 'auto')", r.status < 300, r);
+  r = await a("POST", "/rest/v1/rpc/record_quiz_attempt", { body: { p_note_id: x.id, p_source: "robot", p_items: [{ question: "Q?", answer: "a", verdict: "correct" }] } });
+  check("any other source is refused", denied(r), r);
+  r = await a("PATCH", `/rest/v1/note_quiz_questions?note_id=eq.${x.id}`, { body: { data: { options: [] } }, headers: REP });
+  check("nobody writes the questions table directly, not even the owner", emptyOrDenied(r), r);
+  r = await a("GET", `/rest/v1/note_quiz_questions?select=kind,data&note_id=eq.${x.id}&kind=eq.choice`);
+  check("the owner can read their own questions with their kinds", r.status < 300 && r.json?.length === 1 && r.json[0].data.options.length === 4, r);
+  r = await b("GET", `/rest/v1/note_quiz_questions?select=kind,data&note_id=eq.${x.id}`);
+  check("B reads none of A's questions of any kind (the right answers are in them)", emptyOrDenied(r), r);
+
   await b("POST", "/rest/v1/rpc/snapshot_note", { body: { p_note_id: x.id } });
   r = await a("GET", `/rest/v1/note_revisions?select=id&note_id=eq.${x.id}`);
   check("snapshot_note by B added nothing to A's history", Array.isArray(r.json) && r.json.length === 1, r);

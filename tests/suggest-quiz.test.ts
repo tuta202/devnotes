@@ -102,7 +102,7 @@ describe("prompt blocks stay closed", () => {
 });
 
 describe("picking from the bank", () => {
-  const q = (id: string, asked: number, verdict: Verdict | null, at: string | null): BankQuestion => ({ id, question: id, topic: "", reference: "", source: "", asked_count: asked, last_asked_at: at, last_verdict: verdict });
+  const q = (id: string, asked: number, verdict: Verdict | null, at: string | null): BankQuestion => ({ id, kind: "essay", data: {}, question: id, topic: "", reference: "", source: "", asked_count: asked, last_asked_at: at, last_verdict: verdict });
   const bank = [
     q("right-old", 3, "correct", "2026-12-01T00:00:00Z"),
     q("never-b", 0, null, null),
@@ -365,7 +365,7 @@ describe("a quiz of a few questions suggests nothing", () => {
 });
 
 describe("selectQuestions", () => {
-  const q = (id: string, over: Partial<BankQuestion> = {}): BankQuestion => ({ id, question: id, topic: "", reference: "r", source: "", asked_count: 0, last_asked_at: null, last_verdict: null, ...over });
+  const q = (id: string, over: Partial<BankQuestion> = {}): BankQuestion => ({ id, kind: "essay", data: {}, question: id, topic: "", reference: "r", source: "", asked_count: 0, last_asked_at: null, last_verdict: null, ...over });
   const bank = Array.from({ length: 30 }, (_, i) => q(`q${i}`));
   const ids = (r: BankQuestion[] | null) => (r ?? []).map((x) => x.id);
 
@@ -539,7 +539,7 @@ describe("outdatedFlags", () => {
 });
 
 describe("selectQuestions leaves out the questions whose text changed, unless they are ticked", () => {
-  const q = (id: string): BankQuestion => ({ id, question: id, topic: "", reference: "r", source: "", asked_count: 0, last_asked_at: null, last_verdict: null });
+  const q = (id: string): BankQuestion => ({ id, kind: "essay", data: {}, question: id, topic: "", reference: "r", source: "", asked_count: 0, last_asked_at: null, last_verdict: null });
   const bank = ["a", "b", "c", "d", "e", "f"].map(q);
   const skip = new Set(["a", "b"]);
   const ids = (r: BankQuestion[] | null) => (r ?? []).map((x) => x.id).sort();
