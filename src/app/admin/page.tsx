@@ -95,7 +95,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
           {notes.map((n) => (
             <li key={n.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:gap-4">
               <div className="min-w-0 flex-1 space-y-1">
-                <Link href={`/admin/${n.id}`} className="block truncate text-card font-semibold text-fg hover:underline">
+                <Link href={`/admin/${n.id}/read`} className="block truncate text-card font-semibold text-fg hover:underline">
                   {n.title}
                 </Link>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">

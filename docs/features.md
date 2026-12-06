@@ -26,7 +26,7 @@ Danh sách đầy đủ những gì DevNotes làm được, gom theo việc bạ
 ## 3. Đọc một bài
 
 Có hai trang đọc, **cùng một bộ công cụ** (component `NoteReader`):
-- **Trang đọc của bạn** `/admin/<id>/read`: mở được với **mọi** bài của bạn, kể cả `private` (bài private không có trang chia sẻ nên đây là nơi duy nhất đọc chúng cho dễ chịu). Cần đăng nhập; bài của người khác là 404. Nút **Read** có ở danh sách bài và trong trình soạn thảo (mở tab mới, hiện bản đã lưu); có thêm nút Edit, và với bài unlisted có nút mở trang chia sẻ. `[[liên kết]]` tới bài khác của bạn mở thẳng trang đọc của bài đó. Chế độ tập trung ẩn cả thanh bên và thanh trên của ứng dụng.
+- **Trang đọc của bạn** `/admin/<id>/read`: mở được với **mọi** bài của bạn, kể cả `private` (bài private không có trang chia sẻ nên đây là nơi duy nhất đọc chúng cho dễ chịu). Cần đăng nhập; bài của người khác là 404. Bấm tiêu đề bài trong danh sách mở trang này (sửa bài thì bấm nút **Edit**); nút **Read** cũng có trong trình soạn thảo (mở tab mới, hiện bản đã lưu); có thêm nút Edit, và với bài unlisted có nút mở trang chia sẻ. `[[liên kết]]` tới bài khác của bạn mở thẳng trang đọc của bài đó. Chế độ tập trung ẩn cả thanh bên và thanh trên của ứng dụng.
 - **Trang chia sẻ** `/p/<slug>` là trang **duy nhất** mở được mà không cần đăng nhập, và chỉ cho bài `unlisted`. Nó nhẹ có chủ đích: tiêu đề, nội dung, mục lục. Không có tên tác giả, thẻ, series, bài liên quan hay liên kết sang bài khác của bạn.
 
 Công cụ đọc dưới đây dùng cho cả hai trang (dấu tô và vị trí đọc nhớ theo slug của bài, nên hai trang chia sẻ chung):
