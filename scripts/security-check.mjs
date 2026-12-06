@@ -1,0 +1,235 @@
+// Black-box access-control test against the LOCAL Supabase stack: `npm run check:security`.
+//
+// It plays the people who can reach the API and checks that none of them gets at somebody else's notes:
+//   A  the owner of the site (a row in `admins`)         B  a second person with an account of their own        nobody  not signed in
+// Every attempt by B to read, change, delete or reach through to A's notes (history, review schedule, quiz, series, images), to publish,
+// to hand a note over or to take a slug that is already shared must fail. Run it after any change to a migration (RLS, grants, functions).
+//
+// Test accounts are created in the local database (Admin API with the local service key, which is never printed) and deleted at the end.
+// It refuses to run against anything but localhost, so it can never create accounts on the cloud project.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const env = Object.fromEntries(
+  readFileSync(new URL("../.env.local", import.meta.url), "utf8")
+    .split("\n").filter((l) => l.includes("="))
+    .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]),
+);
+const URL_ = env.NEXT_PUBLIC_SUPABASE_URL;
+const KEY = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const SERVICE_KEY = env.SUPABASE_SERVICE_ROLE_KEY;
+if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(URL_ ?? "")) {
+  console.error(`Refusing to run: NEXT_PUBLIC_SUPABASE_URL is "${URL_}", not a local Supabase.`);
+  process.exit(2);
+}
+if (!KEY || !SERVICE_KEY) {
+  console.error("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and SUPABASE_SERVICE_ROLE_KEY (local) are needed in .env.local.");
+  process.exit(2);
+}
+const DB_CONTAINER = process.env.SUPABASE_DB_CONTAINER ?? "supabase_db_devnotes";
+const sql = (s) => execFileSync("docker", ["exec", "-i", DB_CONTAINER, "psql", "-U", "postgres", "-d", "postgres", "-At", "-F", " ", "-c", s]).toString().trim();
+
+async function call(method, path, { token, body, headers = {}, raw } = {}) {
+  const r = await fetch(`${URL_}${path}`, {
+    method,
+    // A content type only when there is a body: the Storage API rejects "application/json" with an empty body (which would make a refused delete look refused).
+    headers: { apikey: KEY, Authorization: `Bearer ${token ?? KEY}`, ...(body ? { "Content-Type": "application/json" } : {}), ...headers },
+    body: raw ?? (body ? JSON.stringify(body) : undefined),
+  });
+  const text = await r.text();
+  let json;
+  try { json = JSON.parse(text); } catch { json = text; }
+  return { status: r.status, json };
+}
+const short = (x) => (JSON.stringify(x) ?? "").slice(0, 160);
+const denied = (r) => r.status >= 400;
+const emptyOrDenied = (r) => r.status >= 400 || (Array.isArray(r.json) && r.json.length === 0);
+let failed = 0;
+function check(name, ok, detail) {
+  if (!ok) failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  <-- ${short(detail)}`}`);
+}
+const REP = { Prefer: "return=representation" };
+// A 1x1 PNG, enough for the bucket (it only accepts images).
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+// Self sign-up is switched off, so test accounts are made the way a server would: through the Admin API.
+async function signUp(prefix) {
+  const email = `${prefix}-${Date.now()}@example.test`;
+  const password = "Test-pass-12345";
+  const made = await call("POST", "/auth/v1/admin/users", { token: SERVICE_KEY, body: { email, password, email_confirm: true } });
+  if (!made.json.id) throw new Error(`could not create test account: ${short(made)}`);
+  const login = await call("POST", "/auth/v1/token?grant_type=password", { body: { email, password } });
+  if (!login.json.access_token) throw new Error(`test account could not sign in: ${short(login)}`);
+  return { token: login.json.access_token, uid: made.json.id };
+}
+
+const created = [];
+const objects = [];
+let savedDigest = null;
+try {
+  console.log("== Setup ==");
+  const A = await signUp("owner");
+  created.push(A.uid);
+  const B = await signUp("invited");
+  created.push(B.uid);
+  sql(`insert into public.admins (user_id) values ('${A.uid}')`); // A owns the site (in the real database this is the one existing administrator)
+  const a = (m, p, o = {}) => call(m, p, { ...o, token: A.token });
+  const b = (m, p, o = {}) => call(m, p, { ...o, token: B.token });
+  const stamp = Date.now().toString(36);
+
+  // A writes: a private note, an unlisted one, and two posts of a series.
+  const mk = async (who, row) => (await who("POST", "/rest/v1/notes", { body: row, headers: REP })).json?.[0];
+  const x = await mk(a, { slug: `x-${stamp}`, title: "A private", content_md: "secret of A", status: "private" });
+  const u = await mk(a, { slug: `u-${stamp}`, title: "A unlisted", content_md: "shared by A", status: "unlisted" });
+  const r1 = await mk(a, { slug: `r1-${stamp}`, title: "A react 1", status: "private", series_title: "react", series_slug: `react-${stamp}`, series_order: 1 });
+  const r2 = await mk(a, { slug: `r2-${stamp}`, title: "A react 2", status: "private", series_title: "react", series_slug: `react-${stamp}`, series_order: 2 });
+  if (!x?.id || !u?.id || !r1?.id || !r2?.id) throw new Error("the owner could not create notes: apply the migrations to the local database first");
+  check("each note is stamped with its owner", x.owner_id === A.uid, x);
+  await a("PATCH", `/rest/v1/notes?id=eq.${x.id}`, { body: { content_md: "secret of A, edited" } }); // takes a history snapshot
+  await a("POST", "/rest/v1/note_reviews", { body: { note_id: x.id, due_on: new Date().toISOString().slice(0, 10) } });
+  await a("POST", "/rest/v1/rpc/replace_quiz_bank", { body: { p_note_id: x.id, p_hash: "a".repeat(64), p_questions: [{ question: "Q?", topic: "t", reference: "r", source: "s" }] } });
+  await a("POST", "/rest/v1/rpc/record_quiz_attempt", { body: { p_note_id: x.id, p_source: "self", p_items: [{ question: "Q?", answer: "a", verdict: "correct" }] } });
+  const legacy = `2026/12/legacy-check-${stamp}.png`;
+  objects.push(`${A.uid}/a.png`, legacy);
+  let r = await a("POST", `/storage/v1/object/note-images/${A.uid}/a.png`, { raw: PNG, headers: { "Content-Type": "image/png" } });
+  check("A uploads under their own folder", r.status < 300, r);
+  r = await a("POST", `/storage/v1/object/note-images/${legacy}`, { raw: PNG, headers: { "Content-Type": "image/png" } });
+  check("A (the site owner) can still use the old date folders", r.status < 300, r);
+
+  // ---------------------------------------------------------------- B reads and writes A's notes
+  console.log("== B (a second person) ==");
+  r = await b("GET", `/rest/v1/notes?select=id&owner_id=eq.${A.uid}&status=neq.published`);
+  check("B reads none of A's non-public notes", emptyOrDenied(r), r);
+  r = await b("GET", `/rest/v1/notes?select=id,content_md&id=eq.${x.id}`);
+  check("B cannot read A's private note by id", emptyOrDenied(r), r);
+  r = await b("GET", `/rest/v1/notes?select=id&id=eq.${u.id}`);
+  check("B cannot list A's unlisted note (unlisted is reached by slug only)", emptyOrDenied(r), r);
+  r = await b("PATCH", `/rest/v1/notes?id=eq.${x.id}`, { body: { title: "hacked" }, headers: REP });
+  check("B cannot edit A's note", emptyOrDenied(r), r);
+  r = await b("DELETE", `/rest/v1/notes?id=eq.${x.id}`, { headers: REP });
+  check("B cannot delete A's note", emptyOrDenied(r), r);
+  r = await b("POST", "/rest/v1/notes", { body: { slug: `bx-${stamp}`, title: "t", owner_id: A.uid }, headers: REP });
+  check("B cannot create a note owned by A", denied(r), r);
+  r = await b("POST", "/rest/v1/notes", { body: { slug: `pub-${stamp}`, title: "t", status: "published" }, headers: REP });
+  check("B cannot publish (only the owner of the site may)", denied(r), r);
+  r = await b("POST", "/rest/v1/notes", { body: { slug: `u-${stamp}`, title: "t", status: "unlisted" }, headers: REP });
+  check("B cannot take the slug of A's unlisted note", denied(r), r);
+  r = await b("POST", "/rest/v1/notes", { body: { slug: `x-${stamp}`, title: "B private", content_md: "secret of B" }, headers: REP });
+  const bx = r.json?.[0];
+  check("B may use the same slug as A's PRIVATE note (slugs are per person)", r.status < 300 && bx?.owner_id === B.uid, r);
+  r = await b("PATCH", `/rest/v1/notes?id=eq.${bx?.id}`, { body: { owner_id: A.uid }, headers: REP });
+  check("B cannot hand a note to A", denied(r), r);
+  r = await b("PATCH", `/rest/v1/notes?id=eq.${bx?.id}`, { body: { status: "published" }, headers: REP });
+  check("B cannot publish an own note either", denied(r), r);
+  r = await a("GET", `/rest/v1/notes?select=id&owner_id=eq.${B.uid}`);
+  check("A (the site owner) does not see B's notes either", emptyOrDenied(r), r);
+
+  console.log("== What hangs on a note ==");
+  for (const [table, what] of [["note_revisions", "history"], ["note_reviews", "review schedule"], ["note_quiz_questions", "quiz questions"], ["note_quiz_attempts", "quiz results"]]) {
+    r = await b("GET", `/rest/v1/${table}?select=*&note_id=eq.${x.id}`);
+    check(`B reads none of A's ${what}`, emptyOrDenied(r), r);
+    r = await a("GET", `/rest/v1/${table}?select=*&note_id=eq.${x.id}`);
+    check(`A reads their own ${what}`, r.status < 300 && Array.isArray(r.json) && r.json.length > 0, r);
+  }
+  r = await b("POST", "/rest/v1/note_reviews", { body: { note_id: x.id, due_on: "2030-01-01" } });
+  check("B cannot put A's note in a review schedule", denied(r), r);
+  r = await b("POST", "/rest/v1/rpc/replace_quiz_bank", { body: { p_note_id: x.id, p_hash: "b".repeat(64), p_questions: [{ question: "hijack" }] } });
+  check("B cannot rewrite A's quiz bank", denied(r), r);
+  r = await b("POST", "/rest/v1/rpc/record_quiz_attempt", { body: { p_note_id: x.id, p_source: "self", p_items: [{ question: "q", answer: "a", verdict: "correct" }] } });
+  check("B cannot record a quiz on A's note", denied(r), r);
+  await b("POST", "/rest/v1/rpc/snapshot_note", { body: { p_note_id: x.id } });
+  r = await a("GET", `/rest/v1/note_revisions?select=id&note_id=eq.${x.id}`);
+  check("snapshot_note by B added nothing to A's history", Array.isArray(r.json) && r.json.length === 1, r);
+
+  console.log("== Series ==");
+  r = await b("POST", "/rest/v1/notes", { body: { slug: `b1-${stamp}`, title: "B react 1", series_title: "react", series_slug: `react-${stamp}`, series_order: 1 }, headers: REP });
+  const b1 = r.json?.[0];
+  r = await b("POST", "/rest/v1/rpc/admin_series_summary", { body: {} });
+  check("B's series list holds only B's series (one post)", Array.isArray(r.json) && r.json.length === 1 && Number(r.json[0].note_count) === 1, r);
+  r = await b("POST", "/rest/v1/rpc/reorder_series", { body: { p_series_slug: `react-${stamp}`, p_ids: [r1.id, r2.id] } });
+  check("B cannot reorder A's series by naming A's posts", denied(r), r);
+  r = await b("POST", "/rest/v1/rpc/reorder_series", { body: { p_series_slug: `react-${stamp}`, p_ids: [b1?.id] } });
+  check("B can reorder their own series", r.status < 300, r);
+  r = await a("POST", "/rest/v1/rpc/reorder_series", { body: { p_series_slug: `react-${stamp}`, p_ids: [r2.id, r1.id] } });
+  check("A can reorder their own series (B's post with the same series name is not in it)", r.status < 300, r);
+
+  console.log("== Daily e-mail ==");
+  savedDigest = sql("select value from public.private_config where key = 'digest_token_sha256'");
+  sql(`insert into public.private_config (key, value) values ('digest_token_sha256', encode(sha256(convert_to('digest-token-for-checks', 'utf8')), 'hex')) on conflict (key) do update set value = excluded.value`);
+  await b("POST", "/rest/v1/note_reviews", { body: { note_id: bx.id, due_on: "2000-01-01" } });
+  r = await call("POST", "/rest/v1/rpc/review_digest", { body: { p_token: "digest-token-for-checks", p_today: "2100-01-01" } });
+  const titles = (Array.isArray(r.json) ? r.json : []).map((n) => n.title);
+  check("the digest lists the owner's due note", titles.includes("A private"), r);
+  check("the digest never lists B's titles", !titles.includes("B private"), r);
+  r = await call("POST", "/rest/v1/rpc/review_digest", { body: { p_token: "wrong-token-0123456789", p_today: "2100-01-01" } });
+  check("the digest with a wrong token is empty", Array.isArray(r.json) && r.json.length === 0, r);
+
+  console.log("== Images ==");
+  objects.push(`${B.uid}/b.png`);
+  r = await b("POST", `/storage/v1/object/note-images/${B.uid}/b.png`, { raw: PNG, headers: { "Content-Type": "image/png" } });
+  check("B uploads under their own folder", r.status < 300, r);
+  r = await b("POST", `/storage/v1/object/note-images/${A.uid}/evil.png`, { raw: PNG, headers: { "Content-Type": "image/png" } });
+  check("B cannot upload into A's folder", denied(r), r);
+  r = await b("POST", "/storage/v1/object/note-images/2026/12/evil.png", { raw: PNG, headers: { "Content-Type": "image/png" } });
+  check("B cannot upload into an old date folder", denied(r), r);
+  r = await b("POST", "/storage/v1/object/list/note-images", { body: { prefix: A.uid, limit: 10 } });
+  check("B cannot list A's folder", r.status >= 400 || (Array.isArray(r.json) && r.json.length === 0), r);
+  r = await b("DELETE", `/storage/v1/object/note-images/${A.uid}/a.png`);
+  const still = await call("GET", `/storage/v1/object/public/note-images/${A.uid}/a.png`);
+  check("B cannot delete A's image", still.status === 200, { delete: r, after: still.status });
+  r = await b("DELETE", `/storage/v1/object/note-images/${legacy}`);
+  const stillLegacy = await call("GET", `/storage/v1/object/public/note-images/${legacy}`);
+  check("B cannot delete an image of an old date folder", stillLegacy.status === 200, { delete: r, after: stillLegacy.status });
+  r = await b("DELETE", `/storage/v1/object/note-images/${B.uid}/b.png`);
+  const gone = await call("GET", `/storage/v1/object/public/note-images/${B.uid}/b.png`);
+  check("B deletes their own image", gone.status >= 400, { delete: r, after: gone.status });
+  r = await call("GET", `/storage/v1/object/public/note-images/${A.uid}/a.png`);
+  check("images stay readable by everyone (public bucket)", r.status === 200, r.status);
+
+  console.log("== Not signed in ==");
+  r = await call("GET", "/rest/v1/notes?select=id&status=neq.published");
+  check("nobody reads a non-public note", emptyOrDenied(r), r);
+  r = await call("POST", "/rest/v1/rpc/get_public_note", { body: { p_slug: `u-${stamp}` } });
+  check("an unlisted note opens by its slug", Array.isArray(r.json) && r.json.length === 1, r);
+  r = await call("POST", "/rest/v1/rpc/get_public_note", { body: { p_slug: `x-${stamp}` } });
+  check("a private note does not open by its slug", Array.isArray(r.json) && r.json.length === 0, r);
+  for (const [fn, body] of [
+    ["replace_quiz_bank", { p_note_id: x.id, p_hash: "a".repeat(64), p_questions: [] }],
+    ["record_quiz_attempt", { p_note_id: x.id, p_source: "self", p_items: [] }],
+    ["snapshot_note", { p_note_id: x.id }],
+    ["reorder_series", { p_series_slug: `react-${stamp}`, p_ids: [r1.id] }],
+    ["admin_series_summary", {}],
+  ]) {
+    r = await call("POST", `/rest/v1/rpc/${fn}`, { body });
+    check(`rpc ${fn}: refused`, denied(r), r);
+  }
+  for (const table of ["note_reviews", "note_revisions", "note_quiz_questions", "note_quiz_attempts", "admins", "private_config"]) {
+    r = await call("GET", `/rest/v1/${table}?select=*&limit=1`);
+    check(`${table}: refused or empty`, emptyOrDenied(r), r);
+  }
+  r = await call("POST", "/auth/v1/signup", { body: { email: `selfsignup-${Date.now()}@example.test`, password: "Test-pass-12345" } });
+  check("self sign-up is refused", r.status >= 400 && r.json?.error_code === "signup_disabled", r);
+
+  console.log("== The owner of the site ==");
+  r = await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { status: "published" }, headers: REP });
+  check("A may publish", r.status < 300 && r.json?.[0]?.status === "published", r);
+  r = await b("GET", `/rest/v1/notes?select=id&id=eq.${u.id}`);
+  check("a published note is readable by B (public)", Array.isArray(r.json) && r.json.length === 1, r);
+  r = await b("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { title: "hacked" }, headers: REP });
+  check("…but still not editable by B", emptyOrDenied(r), r);
+} finally {
+  try {
+    if (savedDigest !== null && savedDigest !== "") sql(`update public.private_config set value = '${savedDigest.replace(/'/g, "''")}' where key = 'digest_token_sha256'`);
+    else sql("delete from public.private_config where key = 'digest_token_sha256'");
+  } catch { /* best effort */ }
+  for (const path of objects) {
+    try { await call("DELETE", `/storage/v1/object/note-images/${path}`, { token: SERVICE_KEY }); } catch { /* best effort */ }
+  }
+  for (const id of created) {
+    try { sql(`delete from auth.users where id='${id}'`); } catch { /* best effort */ }
+  }
+}
+
+console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) FAILED.`);
+process.exit(failed === 0 ? 0 : 1);

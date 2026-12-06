@@ -1,12 +1,13 @@
 # Mô hình dữ liệu
 
-Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 10 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
+Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 13 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
 
 ## 1. Bảng
 
 ```mermaid
 erDiagram
-  auth_users ||--o| admins : "là admin"
+  auth_users ||--o| admins : "là chủ site"
+  auth_users ||--o{ notes : "sở hữu"
   notes ||--o{ note_revisions : "lịch sử"
   notes ||--o| note_reviews : "lịch ôn"
 ```
@@ -14,9 +15,9 @@ erDiagram
 | Bảng | Nội dung | Ai đọc / ghi |
 |---|---|---|
 | `admins` | `user_id` của tài khoản admin. Thêm **bằng tay** (SQL editor hoặc `create-admin.mjs`), không từ app. | Không ai qua API (đã `revoke all`); chỉ `is_admin()` đọc. |
-| `notes` | Một bài: `slug` (duy nhất), `title`, `content_md` (nguồn sự thật), `excerpt`, `status` (`private` / `unlisted` / `published`), `tags text[]`, `search tsvector`, `created_at`, `updated_at`, `published_at` (đặt lần đầu bài được public), và 3 cột series. | `anon`/`authenticated` đọc bài `published`; admin đọc/ghi tất cả (policy `is_admin()`). Bài `unlisted` **không có policy SELECT**. |
-| `note_revisions` | Trạng thái của bài **trước** một lần đổi nội dung (tiêu đề, văn bản, tóm tắt, tag) cùng `content_length`. | Chỉ admin đọc; chỉ trigger ghi. |
-| `note_reviews` | Lịch ôn của một bài: `step` (0..20), `due_on`, `last_reviewed_on`, `review_count`. Khoá chính `note_id`, xoá theo bài. | Chỉ admin (cả đọc lẫn ghi); role `anon` không có quyền gì. |
+| `notes` | Một bài: `owner_id` (**người sở hữu**, mặc định là người đang đăng nhập), `slug` (duy nhất **trong sổ của mỗi người**; trên toàn site chỉ duy nhất giữa bài `published` và `unlisted`, vì người đọc mở chúng chỉ bằng slug), `title`, `content_md` (nguồn sự thật), `excerpt`, `status` (`private` / `unlisted` / `published`), `tags text[]`, `search tsvector`, `created_at`, `updated_at`, `published_at` (đặt lần đầu bài được public), và 3 cột series. | `anon`/`authenticated` đọc bài `published`; mỗi người đọc và ghi **bài của chính mình** (`owner_id = auth.uid()`); chỉ chủ site (`admins`) được đặt `published`. Không thể chuyển bài cho người khác. Bài `unlisted` **không có policy SELECT**. |
+| `note_revisions` | Trạng thái của bài **trước** một lần đổi nội dung (tiêu đề, văn bản, tóm tắt, tag) cùng `content_length`. | Chủ của bài đọc; chỉ trigger ghi. |
+| `note_reviews` | Lịch ôn của một bài: `step` (0..20), `due_on`, `last_reviewed_on`, `review_count`. Khoá chính `note_id`, xoá theo bài. | Chủ của bài (cả đọc lẫn ghi); role `anon` không có quyền gì. Mỗi bài thuộc một người nên **lịch ôn tự tách theo người**. |
 | `private_config` | Cặp khoá–giá trị bí mật của server (hiện chỉ `digest_token_sha256`: **băm SHA-256** của token cron). Bật RLS, **không có policy nào**. | Không ai qua API. |
 
 Ràng buộc đáng chú ý trên `notes`: `slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'` và ≤ 100 ký tự; tiêu đề 1..200; tóm tắt ≤ 500; **`content_md` ≤ 200.000 ký tự** (giữ vector tìm kiếm xa giới hạn 1 MB của `tsvector`); tối đa 10 thẻ; cột series hoặc có cả `series_title` và `series_slug` hoặc không có cái nào; `series_order` trong 0..9999. Luật ở form (`note-schema.ts`, zod) khớp với các ràng buộc này, nên lỗi hiện ra ở form trước khi DB phải từ chối.
@@ -33,8 +34,8 @@ Chỉ mục: `notes(published_at desc) where status='published'` (trang chủ, R
 | `list_tags()` | security invoker | Thẻ của bài public kèm số bài. |
 | `get_series(slug)`, `list_series()` | security invoker | Bài public của một series theo thứ tự đọc; mọi series có bài public. |
 | `list_wikilink_sources()` | security invoker | Mỗi bài public có `[[…]]` kèm **chỉ các đích liên kết** (mảng nhỏ), tối đa 2.000 dòng. Dùng cho "Mentioned in". |
-| `admin_series_summary()` | security invoker | Một dòng cho mỗi series (mọi trạng thái): số bài, số bài public, lần sửa gần nhất. **Rỗng nếu người gọi không phải admin.** |
-| `reorder_series(series_slug, ids[])` | security invoker | Đặt thứ tự một series (mục 5). Chỉ admin; trả về slug các bài public/unlisted. |
+| `admin_series_summary()` | security invoker | Một dòng cho mỗi series **của người gọi** (mọi trạng thái): số bài, số bài public, lần sửa gần nhất. Hai người có thể cùng có series "react"; mỗi người chỉ thấy của mình. |
+| `reorder_series(series_slug, ids[])` | security invoker | Đặt thứ tự một series **của người gọi** (mục 5); trả về slug các bài public/unlisted. |
 | `review_digest(token, today)` | security definer | Danh sách bài đến hạn ôn cho email hằng ngày; **chỉ trả lời khi token đúng** (mục 6). |
 | `fold_accents(text)`, `notes_search_vector(...)` | hàm nội bộ | Tính vector tìm kiếm; `revoke` khỏi mọi role API. |
 
@@ -62,7 +63,7 @@ Việc nặng làm **lúc lưu**; `search_notes()` không đổi và vẫn là m
 
 Đầu vào: slug series và **danh sách id của MỌI bài trong series**, từ đầu đến cuối. Thứ tự các bước (một giao dịch):
 
-1. Chỉ admin (`42501`); từ chối danh sách rỗng / quá 500 bài (`22023`) hoặc có id lặp.
+1. Phải đăng nhập (`42501`); chỉ xét bài của chính người gọi; từ chối danh sách rỗng / quá 500 bài (`22023`) hoặc có id lặp.
 2. `perform 1 … for update`: **khoá mọi bài của series** (sắp theo `id` để tránh khoá chéo), nên hai lần lưu cùng lúc xếp hàng chứ không xen kẽ.
 3. Đếm: số bài của series phải **bằng** số id gửi lên và **mọi** id phải thuộc series. Sai một chút (thiếu, thừa, id lạ) là từ chối cả lần gọi với `the series has changed`, không ghi gì. Đây là hàng rào chống "trang cũ": một tab mở từ trước không thể làm xáo trộn series đã đổi từ chỗ khác.
 4. **Một câu `UPDATE … FROM unnest(ids) WITH ORDINALITY`** đặt `series_order = vị trí`, kèm `series_order is distinct from vị trí`: **chỉ ghi các dòng thật sự đổi chỗ** (đổi chỗ hai bài ghi hai dòng, không ghi cả series). Nhờ trigger ở mục 3, mỗi dòng ghi rất rẻ.
@@ -86,9 +87,12 @@ Việc nặng làm **lúc lưu**; `search_notes()` không đổi và vẫn là m
 | `20261204000100_wikilink_sources` | `list_wikilink_sources` (backlinks nhẹ) |
 | `20261205000100_search_without_accents` | Tìm không dấu + dựng lại vector |
 | `20261206000100_series_admin` | Trigger bỏ qua đổi vị trí thuần, `admin_series_summary`, `reorder_series` |
-| `20261208000100_note_quiz` | `note_quiz_questions` (bộ câu hỏi của một bài + thống kê từng câu), `note_quiz_attempts` (mỗi lần quiz), `replace_quiz_bank`, `record_quiz_attempt`. Cả hai bảng chỉ admin đọc được và **không có quyền ghi trực tiếp**: ghi qua hai hàm (kiểm `is_admin()` và hình dạng dữ liệu; điểm do DB tính từ verdict, không tin client). Xoá bài thì xoá theo (cascade). |
+| `20261208000100_note_quiz` | `note_quiz_questions` (bộ câu hỏi của một bài + thống kê từng câu), `note_quiz_attempts` (mỗi lần quiz), `replace_quiz_bank`, `record_quiz_attempt`. Cả hai bảng chỉ **chủ của bài** đọc được và **không có quyền ghi trực tiếp**: ghi qua hai hàm (kiểm bài **thuộc người gọi** và hình dạng dữ liệu; điểm do DB tính từ verdict, không tin client). Xoá bài thì xoá theo (cascade). |
 | `20261209000100_quiz_limits` | Nâng trần của Quiz, **không đổi dữ liệu**: `replace_quiz_bank` nhận 1 tới **40** câu (trước 30), `record_quiz_attempt` nhận 1 tới **20** câu (trước 8) và ràng buộc `total` của `note_quiz_attempts` rộng ra 1 tới 20. Hai hàm được tạo lại cùng thân, chỉ đổi con số. Áp lên cloud **trước** khi deploy code cần các trần mới. |
 | `20261210000100_quiz_source` | Thêm cột `source text not null default ''` (≤ 2.000 ký tự) vào `note_quiz_questions`: **đoạn của bài mà câu hỏi được viết ra từ đó**, server lấy nguyên văn theo số khối model chỉ ra. Dùng khi chấm thay cho cả bài. Hàm `replace_quiz_bank` được tạo lại cùng thân, thêm trường `source`. Chỉ thêm: câu cũ có `source` rỗng và vẫn dùng được. Áp **trước** khi deploy code đọc cột này (mọi route quiz đọc `source`). |
-| `20261207000100_snapshot_note` | `snapshot_note(note)`: chép **bản hiện tại** của một bài vào lịch sử ngay, bất kể luật 5 phút (chỉ admin; không chép trùng bản mới nhất). "Restructure with AI" gọi nó trước khi thay chữ. |
+| `20261211000100_note_owner` | **Mỗi bài thuộc một người.** Thêm `notes.owner_id` (bài hiện có được gán cho admin duy nhất; nếu có số admin khác 1 thì migration dừng, không đoán), đổi chỉ mục slug (duy nhất theo người; duy nhất toàn site cho bài public/unlisted), thay mọi policy "admin" bằng "chủ bài" cho `notes`, `note_revisions`, `note_reviews`, hai bảng quiz; `replace_quiz_bank`, `record_quiz_attempt`, `snapshot_note` kiểm bài thuộc người gọi (chúng là security definer nên **phải** kiểm); `reorder_series`, `admin_series_summary` chỉ xét bài của người gọi; `review_digest` chỉ liệt kê bài của admin (email gửi tới admin, không lộ tiêu đề của người khác); ảnh mới nằm dưới thư mục `<user id>/`, thư mục ngày cũ vẫn mở cho admin. Có policy SELECT trên ảnh của mình để Storage API cho phép thay/xoá. |
+| `20261207000100_snapshot_note` | `snapshot_note(note)`: chép **bản hiện tại** của một bài vào lịch sử ngay, bất kể luật 5 phút (chỉ bài của người gọi; không chép trùng bản mới nhất). "Restructure with AI" gọi nó trước khi thay chữ. |
 
-**Cả hai migration cuối chỉ thêm** (hoặc không đổi chữ ký hàm app đang gọi), nên áp lên cloud **trước** khi deploy code dùng chúng. Migration series giả định migration tìm không dấu đã có (trigger mới gọi `notes_search_vector`).
+**`20261211000100_note_owner` áp lên cloud TRƯỚC khi deploy code mới** (code cũ vẫn chạy được với nó: bài đều của admin, `owner_id` mặc định theo người gọi, thư mục ảnh cũ còn mở cho admin). Thêm bước: chạy `npm run check:security` trên Supabase local sau khi áp.
+
+**Hai migration trước đó chỉ thêm** (hoặc không đổi chữ ký hàm app đang gọi), nên áp lên cloud **trước** khi deploy code dùng chúng. Migration series giả định migration tìm không dấu đã có (trigger mới gọi `notes_search_vector`).

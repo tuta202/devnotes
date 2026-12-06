@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireUser } from "@/lib/admin-guard";
 import { parseOrderInput, seriesErrorMessage } from "@/lib/series-order";
 
 export type SaveOrderResult = { ok: true } | { ok: false; error: string };
@@ -12,7 +12,7 @@ export type SaveOrderResult = { ok: true } | { ok: false; error: string };
  * and unlisted posts. Those are the pages that show the series box, so only they (and the two series pages) are refreshed, not the whole site.
  */
 export async function saveSeriesOrder(slug: string, ids: string[]): Promise<SaveOrderResult> {
-  const guard = await requireAdmin();
+  const guard = await requireUser();
   if (!guard.ok) return guard;
 
   const parsed = parseOrderInput(slug, ids);

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireUser } from "@/lib/admin-guard";
 import { noteInputSchema, type NoteInput } from "@/lib/note-schema";
 import { getRevision, listRevisions, type Revision, type RevisionRow } from "@/lib/notes";
 import { getReview, nextDueNoteId } from "@/lib/reviews";
@@ -17,7 +17,7 @@ function refreshPublicPages() {
 }
 
 export async function saveNote(input: NoteInput): Promise<SaveResult> {
-  const guard = await requireAdmin();
+  const guard = await requireUser();
   if (!guard.ok) return guard;
 
   const parsed = noteInputSchema.safeParse(input);
@@ -29,7 +29,7 @@ export async function saveNote(input: NoteInput): Promise<SaveResult> {
   if (series) {
     const seriesSlug = slugify(series, 100);
     if (!seriesSlug) return { ok: false, error: "The series name needs at least one letter or digit." };
-    let others = guard.supabase.from("notes").select("series_title,series_order").eq("series_slug", seriesSlug);
+    let others = guard.supabase.from("notes").select("series_title,series_order").eq("owner_id", guard.userId).eq("series_slug", seriesSlug);
     if (id) others = others.neq("id", id);
     // Only the last post matters (its title and position): the first row of this order, so one row is enough.
     const { data: peers } = await others.order("series_order", { ascending: false, nullsFirst: false }).limit(1);
@@ -59,7 +59,7 @@ export async function saveNote(input: NoteInput): Promise<SaveResult> {
 }
 
 export async function deleteNote(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const guard = await requireAdmin();
+  const guard = await requireUser();
   if (!guard.ok) return guard;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Invalid post." };
   const { error } = await guard.supabase.from("notes").delete().eq("id", id);
@@ -75,7 +75,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Earlier versions of a note (the editor's history). */
 export async function loadRevisions(noteId: string): Promise<{ ok: true; revisions: RevisionRow[] } | { ok: false; error: string }> {
-  const guard = await requireAdmin();
+  const guard = await requireUser();
   if (!guard.ok) return guard;
   if (!UUID.test(noteId)) return { ok: false, error: "Invalid post." };
   try {
@@ -86,7 +86,7 @@ export async function loadRevisions(noteId: string): Promise<{ ok: true; revisio
 }
 
 export async function loadRevision(id: string): Promise<{ ok: true; revision: Revision } | { ok: false; error: string }> {
-  const guard = await requireAdmin();
+  const guard = await requireUser();
   if (!guard.ok) return guard;
   if (!UUID.test(id)) return { ok: false, error: "Invalid version." };
   try {
@@ -101,7 +101,7 @@ export async function loadRevision(id: string): Promise<{ ok: true; revision: Re
 
 /** Puts a note into the reminder schedule (first reminder tomorrow) or takes it out. */
 export async function setReviewEnabled(noteId: string, enabled: boolean): Promise<{ ok: true; dueOn: string | null } | { ok: false; error: string }> {
-  const guard = await requireAdmin();
+  const guard = await requireUser();
   if (!guard.ok) return guard;
   if (!UUID.test(noteId)) return { ok: false, error: "Invalid post." };
 
@@ -129,7 +129,7 @@ export async function setReviewEnabled(noteId: string, enabled: boolean): Promis
 
 /** Form action behind the three buttons on the review page: records the self-assessment, then moves to the next due note. */
 export async function gradeReview(formData: FormData) {
-  const guard = await requireAdmin();
+  const guard = await requireUser();
   if (!guard.ok) redirect("/login");
   const noteId = String(formData.get("note_id") ?? "");
   const grade = formData.get("grade");
@@ -157,7 +157,7 @@ export async function gradeReview(formData: FormData) {
  * being replaced can always be restored (the history otherwise keeps one version per 5 minutes). Admin only.
  */
 export async function snapshotNote(noteId: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  const guard = await requireAdmin();
+  const guard = await requireUser();
   if (!guard.ok) return guard;
   if (!UUID.test(noteId)) return { ok: false, error: "Invalid post." };
   const { error } = await guard.supabase.rpc("snapshot_note", { p_note_id: noteId });

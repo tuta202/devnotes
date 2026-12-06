@@ -1,14 +1,15 @@
 # Bảo mật
 
-Mô hình đơn giản có chủ đích: **một chủ site (admin), nhiều người đọc ẩn danh**. Không có đăng ký công khai, không có dữ liệu cá nhân của người đọc. Điều cần bảo vệ là
-(a) bài `private` và `unlisted` không lộ ra, (b) chỉ admin ghi được, (c) nội dung Markdown không chèn được script, (d) các bí mật của server (token cron, khoá email).
+Mô hình: **mỗi người có sổ ghi chú riêng** (người được chủ site mời, không có đăng ký công khai), cộng **một chủ site** (`admins`) và người đọc ẩn danh. Điều cần bảo vệ là
+(a) bài `private` và `unlisted` không lộ ra, và **bài của người này không đọc, sửa, xoá được bởi người khác** (kể cả chủ site), (b) chỉ chủ của bài ghi được, (c) nội dung Markdown không chèn được script, (d) các bí mật của server (token cron, khoá email).
 
 ## 1. Ai là ai
 
 | Vai | Cách xác định | Làm được |
 |---|---|---|
 | Người đọc ẩn danh | Khoá công khai (`anon`) | Đọc bài `published`; mở bài `unlisted` **nếu biết slug** (qua `get_public_note`) |
-| Admin | Đăng nhập email + mật khẩu; có dòng trong `admins` | Đọc/ghi mọi bài, lịch sử, lịch ôn, ảnh |
+| Người dùng | Đăng nhập email + mật khẩu | Đọc/ghi **bài của chính mình** cùng lịch sử, lịch ôn, quiz, ảnh trong thư mục của mình; không đặt được `published` |
+| Chủ site | Như người dùng, và có dòng trong `admins` | Thêm: đặt bài `published`, dùng các tính năng AI (cho tới khi có hạn mức theo người); **không** đọc được bài của người khác |
 | Vercel Cron | `Authorization: Bearer CRON_SECRET` | Gọi `/api/cron/review-digest` |
 
 Tài khoản admin tạo **một lần** bằng `scripts/create-admin.mjs` (service-role key chỉ dùng ở máy cá nhân), việc đặt cờ admin là một dòng SQL chạy tay. Đăng ký công khai tắt ở cả cloud lẫn local (`enable_signup = false`).
@@ -16,20 +17,20 @@ Tài khoản admin tạo **một lần** bằng `scripts/create-admin.mjs` (serv
 ## 2. Các lớp bảo vệ
 
 ### 2.1 RLS và quyền bảng (lớp chính)
-- `notes`: `anon` và `authenticated` chỉ **SELECT** được bài `published` (policy `published notes are public`); admin có policy riêng cho SELECT/INSERT/UPDATE/DELETE, tất cả dùng `(select public.is_admin())`.
+- `notes`: `anon` và `authenticated` chỉ **SELECT** được bài `published` (policy `published notes are public`); chủ bài có policy riêng cho SELECT/INSERT/UPDATE/DELETE, tất cả dùng `owner_id = (select auth.uid())`; thêm `with check` để **không chuyển được bài cho người khác** và chỉ chủ site đặt được `published`.
 - **Bài `unlisted` không có policy SELECT.** Chúng chỉ đến được qua hàm `get_public_note(slug)` (security definer, kiểm `status in ('published','unlisted')`). Hệ quả: API (REST/GraphQL) **không liệt kê được** chúng; ai không có liên kết thì không thấy. Trang của chúng có `noindex` và không nằm trong danh sách, RSS, sitemap hay tìm kiếm.
 - `admins`, `private_config`: `revoke all` khỏi `anon`/`authenticated` (và RLS bật, `private_config` không có policy).
-- `note_revisions`: chỉ admin đọc, **chỉ trigger ghi** (security definer); không có policy INSERT/UPDATE/DELETE cho role API.
-- `note_reviews`: mọi policy yêu cầu admin; `anon` không có quyền nào.
-- Bucket `note-images`: công khai để đọc, **chỉ admin thêm / thay / xoá**; bucket tự từ chối mọi thứ trừ PNG/JPG/WebP/GIF và tệp > 5 MB. **SVG bị loại có chủ đích** (mở trực tiếp, SVG có thể chạy script).
+- `note_revisions`: chỉ chủ của bài đọc (policy kiểm qua bảng `notes`), **chỉ trigger ghi** (security definer); không có policy INSERT/UPDATE/DELETE cho role API.
+- `note_reviews`, `note_quiz_questions`, `note_quiz_attempts`: mọi policy kiểm bài **thuộc người gọi**; `anon` không có quyền nào.
+- Bucket `note-images`: công khai để đọc, mỗi người chỉ thêm / thay / xoá trong thư mục `<user id>/` của mình (thư mục ngày cũ chỉ chủ site); bucket tự từ chối mọi thứ trừ PNG/JPG/WebP/GIF và tệp > 5 MB. **SVG bị loại có chủ đích** (mở trực tiếp, SVG có thể chạy script).
 
-### 2.2 Mọi thao tác ghi kiểm tra lại admin
-Mỗi server action gọi `requireAdmin()` (`lib/admin-guard.ts`): lấy `getClaims()` rồi hỏi `is_admin()` **bằng phiên của chính người gọi**, rồi mới dùng client theo phiên đó để ghi. Không có đường nào dùng quyền cao hơn. `/admin` còn có hai lớp nữa: `src/proxy.ts` (chuyển người chưa đăng nhập về `/login`) và layout admin. `/admin/export` tự kiểm tra phiên admin trong route, không chỉ dựa vào proxy.
+### 2.2 Mọi thao tác ghi kiểm tra lại người gọi
+Mỗi server action gọi `requireUser()` (`lib/admin-guard.ts`; `requireAdmin()` cho việc chỉ chủ site làm, hiện là các route AI): lấy `getClaims()` bằng **phiên của chính người gọi**, rồi dùng client theo phiên đó. Quyền thật do RLS quyết định; các truy vấn liệt kê còn lọc thêm `owner_id` để không lẫn bài public của người khác vào danh sách quản lý. Không có đường nào dùng quyền cao hơn. `/admin` còn có hai lớp nữa: `src/proxy.ts` (chuyển người chưa đăng nhập về `/login`) và layout admin. `/admin/export` tự kiểm tra phiên trong route và chỉ xuất bài của người gọi.
 
 ### 2.3 Hàm database
 - Mọi hàm: `set search_path = ''`, `revoke … from public` rồi cấp lại đúng role.
-- Hàm đọc là **security invoker** (RLS vẫn áp); hàm security definer chỉ có ba loại và đều tự kiểm tra: `is_admin`, `get_public_note` (chỉ trả bài đã public/unlisted), `review_digest` (token), cộng hai trigger và hàm tính vector (chỉ tính giá trị cho dòng đang ghi, `revoke` khỏi role API).
-- Hàm quản trị series: `reorder_series` và `admin_series_summary` là **security invoker** và tự kiểm `is_admin()`. `reorder_series` ném `42501` với người không phải admin; `admin_series_summary` trả rỗng. Người ngoài (không đăng nhập) không có quyền `execute` (`revoke … from public, anon`). RLS bảo đảm một lần nữa: dù gọi thẳng, người không phải admin không sửa được dòng nào.
+- Hàm đọc là **security invoker** (RLS vẫn áp); hàm security definer đều tự kiểm tra: `is_admin`, `get_public_note` (chỉ trả bài đã public/unlisted), `review_digest` (token, chỉ bài của chủ site), `replace_quiz_bank` / `record_quiz_attempt` / `snapshot_note` (bài phải **thuộc người gọi**: vì chúng bỏ qua RLS nên nếu thiếu kiểm này, ai biết id bài là sửa được), cộng hai trigger và hàm tính vector (chỉ tính giá trị cho dòng đang ghi, `revoke` khỏi role API).
+- Hàm quản trị series: `reorder_series` và `admin_series_summary` là **security invoker** và chỉ xét bài của chính người gọi. `reorder_series` ném `42501` với người chưa đăng nhập. Người ngoài (không đăng nhập) không có quyền `execute` (`revoke … from public, anon`). RLS bảo đảm một lần nữa: dù gọi thẳng, người không phải admin không sửa được dòng nào.
 - Đầu vào của `reorder_series`: kiểu `uuid[]` (không nối chuỗi SQL), ≤ 500 phần tử, không lặp; danh sách phải **khớp đúng** tập bài hiện có của series nên không thể dùng nó để đụng tới bài của series khác (`n.series_slug = p_series_slug` có trong cả điều kiện cập nhật).
 
 ### 2.4 Markdown không chạy được script
@@ -78,3 +79,7 @@ Bản nháp ở `localStorage` có thể chứa chữ của bài private. Nó ch
 | Thấp | Slug bài `unlisted` là thứ duy nhất che giấu bài: nó không phải bí mật mạnh (chọn slug khó đoán nếu cần), và ai có liên kết đều xem được, kể cả khi chia sẻ lại. |
 | Biết trước | Email nhắc ôn chứa tiêu đề bài private. |
 | Biết trước | "Restructure with AI" gửi chữ của bài (kể cả private) tới OpenAI khi bấm nút. |
+
+## Kiểm thử tấn công giữa hai người dùng
+
+`npm run check:security` (cần Supabase local đang chạy và đã áp mọi migration; nó từ chối chạy nếu `NEXT_PUBLIC_SUPABASE_URL` không phải localhost) tạo hai tài khoản thử, A (chủ site) và B (người được mời), rồi từ phía B thử đọc, sửa, xoá, chuyển giao bài của A; xem lịch sử, lịch ôn, quiz của A; gọi hàm quiz, `snapshot_note`, `reorder_series` lên bài của A; lấy slug đã chia sẻ; xuất bản; tải ảnh vào thư mục của A hoặc xoá ảnh của A; lấy tiêu đề của B qua email nhắc. Mọi thử nghiệm đều phải bị từ chối. Chạy sau **mọi** thay đổi migration (RLS, quyền, hàm). Script đã được thử ngược: mở cố ý một policy rò rỉ thì nó báo FAIL đúng chỗ. CI không chạy nó vì cần Docker và Supabase local.

@@ -9,6 +9,7 @@ npm test                 # Vitest
 npm run lint && npx tsc --noEmit
 npm run build            # tạo lại .next/types; xem bẫy bên dưới
 npm run check:ui-sync    # bộ UI dùng chung phải khớp ../cloud-cert-prep
+npm run check:security   # hai người dùng thử tấn công nhau (cần Supabase local, đã áp mọi migration)
 ```
 
 Khi thêm hoặc sửa hàm / policy / trigger: thử trong `psql` trên DB local, trong một giao dịch rồi `rollback` (đặt `set local role authenticated; set local request.jwt.claims = '{"sub":"<uid>","role":"authenticated"}';` để giả làm admin; không đặt role để giả làm người ngoài bằng `set local role anon`). Dùng tài khoản thử tạo bằng Admin API và xoá sau khi xong, không dùng tài khoản thật.
@@ -46,4 +47,4 @@ Hai dự án **sao chép tay** một bộ UI nhỏ. `scripts/check-ui-sync.mjs` 
 
 - **Vì sao có `next typegen`:** kiểu `PageProps` và `LayoutProps` do Next.js sinh ra (xem bẫy "`.next/types` cũ" ở mục 3). Trên máy sạch không có thư mục `.next`, nên thiếu bước này `tsc` báo "Cannot find name 'PageProps'".
 - **Chạy lại đúng như CI ở máy bạn:** clone sạch rồi `npm ci && npm run lint && npx next typegen && npx tsc --noEmit && npm test`.
-- **CI không chạy:** `npm run build`, `npm run check:ui-sync` (cần repo kia nằm cạnh; thiếu thì script bỏ qua). Hai việc đó tự chạy tay khi đổi route, cấu hình hay bộ UI dùng chung.
+- **CI không chạy:** `npm run build`, `npm run check:security` (cần Docker và Supabase local), `npm run check:ui-sync` (cần repo kia nằm cạnh; thiếu thì script bỏ qua). Hai việc đó tự chạy tay khi đổi route, cấu hình hay bộ UI dùng chung.

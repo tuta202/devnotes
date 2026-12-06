@@ -5,7 +5,7 @@ import { IMAGE_BUCKET, MAX_INPUT_BYTES, extForType, imageProblem } from "@/lib/i
 export type UploadResult = { ok: true; url: string; before: number; after: number } | { ok: false; error: string };
 
 /**
- * Compresses one image (see compressImage), uploads it to the public bucket (the admin's own session is what allows it) and
+ * Compresses one image (see compressImage), uploads it to the public bucket (the person's own session is what allows it) and
  * returns its public URL with the size before and after.
  */
 export async function uploadNoteImage(original: File): Promise<UploadResult> {
@@ -18,8 +18,12 @@ export async function uploadNoteImage(original: File): Promise<UploadResult> {
   if (tooBig) return { ok: false, error: `${tooBig} Try a smaller or lower-resolution image.` };
 
   const supabase = createClient();
+  // A person's images live in a folder named after them (the storage policy allows nothing else), grouped by month.
+  const { data: auth } = await supabase.auth.getClaims();
+  const owner = auth?.claims?.sub;
+  if (typeof owner !== "string" || owner === "") return { ok: false, error: "Please sign in again, then retry." };
   const now = new Date();
-  const path = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${crypto.randomUUID()}.${extForType(type)}`;
+  const path = `${owner}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${crypto.randomUUID()}.${extForType(type)}`;
   const { error } = await supabase.storage.from(IMAGE_BUCKET).upload(path, file, { contentType: type, cacheControl: "31536000", upsert: false });
   if (error) return { ok: false, error: "Could not upload the image. Please try again." };
   return { ok: true, url: supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl, before, after };

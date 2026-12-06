@@ -6,6 +6,8 @@ The project is deployed continuously from `main` and has no numbered releases ye
 ## [Unreleased]
 
 ### Added
+- **Notes belong to a person** (step 1 of letting more than one person use DevNotes; nobody else can sign in yet). New migration `20261211000100_note_owner`: each note has an owner, and its history, review schedule, quiz and images follow it. A person reads and changes only their own notes; the owner of the site no longer reads other people's notes either. Existing notes are given to the one administrator. Apply the migration to the cloud BEFORE deploying.
+- `npm run check:security`: a two-person attack test against the local Supabase (reading, editing, deleting, handing over, quiz, series, e-mail digest, images). It was also run backwards: a deliberately opened leak makes it fail.
 - GitHub Actions CI (`.github/workflows/ci.yml`): lint, type check and unit tests on every push to `main` and every pull request.
 
 ### Fixed
@@ -16,6 +18,7 @@ The project is deployed continuously from `main` and has no numbered releases ye
 - The three review buttons ("How well did you remember it?") are disabled once one is pressed: a double click used to move the schedule two steps.
 
 ### Changed
+- Saving a note, deleting, reviews, series order and export now work for the signed-in person (`requireUser`); the AI features stay limited to the owner of the site until there is a daily limit per person. New images are uploaded under the uploader's own folder. The daily review e-mail lists only the administrator's notes.
 - Documentation reorganised: a short `README.md`; `docs/` split into getting started, features, development, operations and a `docs/ai/` folder; community files added (`LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, this changelog, GitHub issue and pull request templates).
 
 ## 2026-12-05

@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { currentUserId } from "@/lib/admin-guard";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { NOTE_STATUSES, type NoteStatus } from "@/lib/note-schema";
@@ -121,16 +122,25 @@ export async function searchNotes(query: string): Promise<NoteSummary[]> {
 
 /* ───────────── admin (uses the signed-in session; row level security lets only an admin through) ───────────── */
 
+/** The signed-in person's id: a person's own notes are asked for by owner (RLS also shows them the published notes of everyone, which are not theirs to manage). */
+async function ownerOrFail(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string> {
+  const id = await currentUserId(supabase);
+  if (!id) fail("Could not load notes", "not signed in");
+  return id;
+}
+
 /** Notes shown on a page of the admin list. */
 export const ADMIN_NOTES_PER_PAGE = 25;
 
 /** One page of the admin's note list (any status), newest edit first, with how many match in all. */
 export async function listAllNotes({ status, q, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; q?: string; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
   const supabase = await createClient();
+  const owner = await ownerOrFail(supabase);
   const from = (page - 1) * pageSize;
   let query = supabase
     .from("notes")
     .select("id,slug,title,status,tags,updated_at,published_at,series_slug,series_title,series_order", { count: "exact" })
+    .eq("owner_id", owner)
     .order("updated_at", { ascending: false })
     .range(from, from + pageSize - 1);
   if (status) query = query.eq("status", status);
@@ -145,8 +155,9 @@ export async function listAllNotes({ status, q, page = 1, pageSize = ADMIN_NOTES
 /** How many notes there are in each status (the numbers on the filter chips). Counts only: no rows are read. */
 export async function countNotesByStatus(): Promise<Record<NoteStatus | "all", number>> {
   const supabase = await createClient();
+  const owner = await ownerOrFail(supabase);
   const head = (status?: NoteStatus) => {
-    const q = supabase.from("notes").select("id", { count: "exact", head: true });
+    const q = supabase.from("notes").select("id", { count: "exact", head: true }).eq("owner_id", owner);
     return status ? q.eq("status", status) : q;
   };
   const [all, ...rest] = await Promise.all([head(), ...NOTE_STATUSES.map((s) => head(s))]);
@@ -157,7 +168,8 @@ export async function countNotesByStatus(): Promise<Record<NoteStatus | "all", n
 
 export async function getNoteById(id: string): Promise<AdminNote | null> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("notes").select("id,slug,title,status,tags,updated_at,published_at,content_md,excerpt,series_slug,series_title,series_order").eq("id", id).maybeSingle();
+  const owner = await ownerOrFail(supabase);
+  const { data, error } = await supabase.from("notes").select("id,slug,title,status,tags,updated_at,published_at,content_md,excerpt,series_slug,series_title,series_order").eq("owner_id", owner).eq("id", id).maybeSingle();
   if (error) fail("Could not load the note", error.message);
   return data as AdminNote | null;
 }
@@ -257,9 +269,11 @@ export async function listSeriesTitles(): Promise<string[]> {
  */
 export async function getAdminSeries(slug: string): Promise<{ title: string; posts: SeriesPost[] } | null> {
   const supabase = await createClient();
+  const owner = await ownerOrFail(supabase);
   const { data, error } = await supabase
     .from("notes")
     .select("id,slug,title,status,updated_at,series_title")
+    .eq("owner_id", owner)
     .eq("series_slug", slug)
     .order("series_order", { ascending: true, nullsFirst: false })
     .order("published_at", { ascending: true, nullsFirst: false })

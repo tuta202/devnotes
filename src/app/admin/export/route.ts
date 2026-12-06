@@ -1,20 +1,20 @@
 import { strToU8, zipSync } from "fflate";
 import { NextResponse, type NextRequest } from "next/server";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireUser } from "@/lib/admin-guard";
 import { toMarkdownFile, type ExportableNote } from "@/lib/frontmatter";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COLUMNS = "title,slug,tags,excerpt,status,published_at,content_md";
 
-/** GET /admin/export?id=<uuid> → one .md file. GET /admin/export → every note as a .zip of .md files. Admin only. */
+/** GET /admin/export?id=<uuid> → one .md file. GET /admin/export → every note as a .zip of .md files. Each person gets their own notes only. */
 export async function GET(request: NextRequest) {
-  const guard = await requireAdmin();
+  const guard = await requireUser();
   if (!guard.ok) return NextResponse.json({ error: guard.error }, { status: 401 });
 
   const id = request.nextUrl.searchParams.get("id");
   if (id) {
     if (!UUID.test(id)) return NextResponse.json({ error: "Invalid post." }, { status: 400 });
-    const { data, error } = await guard.supabase.from("notes").select(COLUMNS).eq("id", id).maybeSingle();
+    const { data, error } = await guard.supabase.from("notes").select(COLUMNS).eq("owner_id", guard.userId).eq("id", id).maybeSingle();
     if (error || !data) return NextResponse.json({ error: "Post not found." }, { status: 404 });
     const note = data as ExportableNote;
     return new Response(toMarkdownFile(note), {
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const { data, error } = await guard.supabase.from("notes").select(COLUMNS).order("created_at", { ascending: true }).limit(5000);
+  const { data, error } = await guard.supabase.from("notes").select(COLUMNS).eq("owner_id", guard.userId).order("created_at", { ascending: true }).limit(5000);
   if (error) return NextResponse.json({ error: "Could not read the list of posts." }, { status: 500 });
   const files: Record<string, Uint8Array> = {};
   for (const note of data as ExportableNote[]) files[`${note.slug}.md`] = strToU8(toMarkdownFile(note));

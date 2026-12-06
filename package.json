@@ -10,7 +10,8 @@
     "test": "vitest run",
     "import:notes": "tsx --env-file=.env.local scripts/import-notes.mts",
     "check:ui-sync": "node scripts/check-ui-sync.mjs",
-    "backup": "tsx --env-file=.env.local scripts/backup.mts"
+    "backup": "tsx --env-file=.env.local scripts/backup.mts",
+    "check:security": "node scripts/security-check.mjs"
   },
   "dependencies": {
     "@shikijs/rehype": "^3.0.0",

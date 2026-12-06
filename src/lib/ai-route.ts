@@ -39,6 +39,7 @@ export const aiConfigured = () => Boolean(process.env.OPENAI_API_KEY);
  */
 export async function aiGuard(request: Request, opts: { light?: boolean; /** false for routes that never call the model (they need no key) */ needsKey?: boolean } = {}) {
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return { ok: false as const, response: aiFail(415, "bad_request", "Send JSON.") };
+  // Owner of the site only, for now: invited people get the AI features once there is a daily limit on each person (it is the owner's key and money).
   const guard = await requireAdmin();
   if (!guard.ok) return { ok: false as const, response: aiFail(401, "forbidden", guard.error) };
   const apiKey = process.env.OPENAI_API_KEY;
