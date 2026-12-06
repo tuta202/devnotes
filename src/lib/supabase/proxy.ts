@@ -25,6 +25,14 @@ export async function updateSession(request: NextRequest) {
   const user = data?.claims;
   const { pathname } = request.nextUrl;
 
+  // The owner gave this person a temporary password: nothing but the account page (and sign-out) until they choose their own.
+  // A courtesy flow, not a security boundary: the flag lives in app_metadata, which only the service key can write.
+  if (user?.app_metadata?.must_change_password === true && pathname.startsWith("/admin") && !pathname.startsWith("/admin/account")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/admin/account";
+    url.search = "?required=1";
+    return NextResponse.redirect(url);
+  }
   if (!user && pathname.startsWith("/admin")) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";

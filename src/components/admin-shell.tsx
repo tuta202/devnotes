@@ -8,7 +8,7 @@ import { LogoMark } from "@/components/logo-mark";
 import { ThemeMenu } from "@/components/theme-menu";
 import { Dialog } from "@/components/ui/dialog";
 import { ToastProvider } from "@/components/ui/toast";
-import { IconChevronRight, IconClock, IconClose, IconMenu, IconNote, IconPlus, IconSearch, IconSignOut } from "@/components/ui/icons";
+import { IconChevronRight, IconClock, IconClose, IconMenu, IconNote, IconPlus, IconSearch, IconSignOut, IconUsers } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 
 type Variant = "rail" | "drawer";
@@ -72,12 +72,14 @@ function NavItem({
   );
 }
 
-function NavList({ variant, onNavigate, dueCount }: { variant: Variant; onNavigate?: () => void; dueCount: number }) {
+function NavList({ variant, onNavigate, dueCount, isOwner }: { variant: Variant; onNavigate?: () => void; dueCount: number; isOwner: boolean }) {
   const pathname = usePathname();
   const onNew = pathname === "/admin/new";
   const onReview = pathname === "/admin/review" || pathname.startsWith("/admin/review/");
   const onSeries = pathname === "/admin/series" || pathname.startsWith("/admin/series/");
-  const onPosts = pathname === "/admin" || (pathname.startsWith("/admin/") && !onNew && !onReview && !onSeries && !pathname.startsWith("/admin/export"));
+  const onPeople = pathname === "/admin/users" || pathname.startsWith("/admin/users/");
+  const onAccount = pathname === "/admin/account";
+  const onPosts = pathname === "/admin" || (pathname.startsWith("/admin/") && !onNew && !onReview && !onSeries && !onPeople && !onAccount && !pathname.startsWith("/admin/export"));
   const drawer = variant === "drawer";
   return (
     <nav aria-label="Admin" className={cn("flex flex-col", drawer ? "gap-1" : "items-center gap-2")}>
@@ -85,6 +87,7 @@ function NavList({ variant, onNavigate, dueCount }: { variant: Variant; onNaviga
       <NavItem href="/admin/series" label="Series" active={onSeries} icon={<IconSeries className="size-5" />} variant={variant} onNavigate={onNavigate} />
       <NavItem href="/admin/review" label="Review" active={onReview} badge={dueCount} icon={<IconClock className="size-5" />} variant={variant} onNavigate={onNavigate} />
       <NavItem href="/admin/new" label="New post" active={onNew} icon={<IconPlus className="size-5" />} variant={variant} onNavigate={onNavigate} />
+      {isOwner && <NavItem href="/admin/users" label="People" active={onPeople} icon={<IconUsers className="size-5" />} variant={variant} onNavigate={onNavigate} />}
       {drawer ? <span className="my-2 h-px bg-white/10" aria-hidden /> : <span className="my-1 h-px w-6 bg-white/10" aria-hidden />}
     </nav>
   );
@@ -128,7 +131,7 @@ function Logo({ className, mark }: { className?: string; mark: string }) {
 function Breadcrumbs() {
   const pathname = usePathname();
   const crumbs: { label: string; href?: string }[] =
-    pathname === "/admin/series" ? [{ label: "Series" }] : pathname.startsWith("/admin/series/") ? [{ label: "Series", href: "/admin/series" }, { label: "Order" }] : pathname === "/admin/review" ? [{ label: "Review" }] : pathname.startsWith("/admin/review/") ? [{ label: "Review", href: "/admin/review" }, { label: "Read again" }] : pathname === "/admin" ? [{ label: "Posts" }] : pathname === "/admin/new" ? [{ label: "Posts", href: "/admin" }, { label: "New post" }] : [{ label: "Posts", href: "/admin" }, { label: "Edit post" }];
+    pathname === "/admin/series" ? [{ label: "Series" }] : pathname.startsWith("/admin/series/") ? [{ label: "Series", href: "/admin/series" }, { label: "Order" }] : pathname === "/admin/review" ? [{ label: "Review" }] : pathname.startsWith("/admin/review/") ? [{ label: "Review", href: "/admin/review" }, { label: "Read again" }] : pathname === "/admin" ? [{ label: "Posts" }] : pathname === "/admin/users" ? [{ label: "People" }] : pathname === "/admin/users/new" ? [{ label: "People", href: "/admin/users" }, { label: "New person" }] : pathname.startsWith("/admin/users/") ? [{ label: "People", href: "/admin/users" }, { label: "Person" }] : pathname === "/admin/account" ? [{ label: "Account" }] : pathname === "/admin/new" ? [{ label: "Posts", href: "/admin" }, { label: "New post" }] : [{ label: "Posts", href: "/admin" }, { label: "Edit post" }];
   return (
     <nav aria-label="Breadcrumb" className="mb-4">
       <ol className="flex items-center gap-1.5 text-meta">
@@ -177,7 +180,7 @@ function PostSearch() {
  * The layout of cloud-cert-prep: a floating rounded icon rail on the left, and on the right a top bar with search,
  * the light/dark button and the account avatar. On a phone the rail becomes a drawer behind the menu button.
  */
-export function AdminShell({ user, dueCount = 0, children }: { user: { email: string }; dueCount?: number; children: React.ReactNode }) {
+export function AdminShell({ user, dueCount = 0, isOwner = false, children }: { user: { email: string }; dueCount?: number; /** the owner of the site: may add and manage people */ isOwner?: boolean; children: React.ReactNode }) {
   const pathname = usePathname();
   // The drawer is tied to the route it was opened on, so any navigation closes it.
   const [drawerPath, setDrawerPath] = useState<string | null>(null);
@@ -193,7 +196,7 @@ export function AdminShell({ user, dueCount = 0, children }: { user: { email: st
             <div className="flex h-full flex-col items-center rounded-[22px] bg-sidebar py-5 shadow-xl shadow-slate-900/10">
               <Logo mark="size-5" />
               <div className="mt-6 min-h-0 flex-1">
-                <NavList variant="rail" dueCount={dueCount} />
+                <NavList variant="rail" dueCount={dueCount} isOwner={isOwner} />
               </div>
               <SignOut variant="rail" />
             </div>
@@ -212,7 +215,7 @@ export function AdminShell({ user, dueCount = 0, children }: { user: { email: st
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto">
-                <NavList variant="drawer" onNavigate={() => setDrawer(false)} dueCount={dueCount} />
+                <NavList variant="drawer" onNavigate={() => setDrawer(false)} dueCount={dueCount} isOwner={isOwner} />
               </div>
               <div className="mt-4 border-t border-white/10 pt-3">
                 <p className="truncate px-3 pb-2 text-label text-sidebar-muted">{user.email}</p>

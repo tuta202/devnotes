@@ -11,9 +11,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) redirect("/login");
-  const dueCount = await countDueReviews(todayLocal());
+  const [dueCount, { data: isOwner }] = await Promise.all([countDueReviews(todayLocal()), supabase.rpc("is_admin")]);
   return (
-    <AdminShell user={{ email: String(data.claims.email ?? "") }} dueCount={dueCount}>
+    <AdminShell user={{ email: String(data.claims.email ?? "") }} dueCount={dueCount} isOwner={isOwner === true}>
       {children}
     </AdminShell>
   );

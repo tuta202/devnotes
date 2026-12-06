@@ -61,7 +61,7 @@ async function signUp(prefix) {
   if (!made.json.id) throw new Error(`could not create test account: ${short(made)}`);
   const login = await call("POST", "/auth/v1/token?grant_type=password", { body: { email, password } });
   if (!login.json.access_token) throw new Error(`test account could not sign in: ${short(login)}`);
-  return { token: login.json.access_token, uid: made.json.id };
+  return { token: login.json.access_token, refresh: login.json.refresh_token, uid: made.json.id, email };
 }
 
 const created = [];
@@ -211,6 +211,48 @@ try {
   r = await call("POST", "/auth/v1/signup", { body: { email: `selfsignup-${Date.now()}@example.test`, password: "Test-pass-12345" } });
   check("self sign-up is refused", r.status >= 400 && r.json?.error_code === "signup_disabled", r);
 
+  console.log("== People (only the owner of the site manages accounts) ==");
+  for (const [fn, body] of [
+    ["admin_list_users", {}],
+    ["admin_get_user", { p_user_id: A.uid }],
+    ["admin_list_audit", { p_limit: 5 }],
+    ["admin_log", { p_action: "user_created", p_target_id: A.uid, p_target_email: "x@example.test", p_details: {} }],
+    ["admin_revoke_sessions", { p_user_id: A.uid }],
+  ]) {
+    r = await b("POST", `/rest/v1/rpc/${fn}`, { body });
+    check(`B (not the owner): rpc ${fn} refused`, denied(r), r);
+    r = await call("POST", `/rest/v1/rpc/${fn}`, { body });
+    check(`nobody signed in: rpc ${fn} refused`, denied(r), r);
+  }
+  r = await a("POST", "/rest/v1/rpc/admin_list_users", { body: {} });
+  const emails = Array.isArray(r.json) ? r.json.map((u) => u.email) : [];
+  check("the owner lists the accounts", emails.includes(A.email) && emails.includes(B.email), r);
+  check("…and sees no note counts or any note content of anybody", Array.isArray(r.json) && r.json.every((u) => Object.keys(u).sort().join() === "created_at,email,id,is_admin,last_active"), r.json?.[0]);
+  r = await a("POST", "/rest/v1/rpc/admin_get_user", { body: { p_user_id: B.uid } });
+  check("the owner reads one account", r.status < 300 && r.json?.email === B.email && r.json?.is_admin === false, r);
+  r = await a("POST", "/rest/v1/rpc/admin_revoke_sessions", { body: { p_user_id: A.uid } });
+  check("the owner's own sessions cannot be revoked from here", denied(r), r);
+  r = await a("POST", "/rest/v1/rpc/admin_log", { body: { p_action: "user_created", p_target_id: B.uid, p_target_email: B.email, p_details: { check: stamp } } });
+  check("the owner writes a line in the activity log", r.status < 300, r);
+  r = await a("POST", "/rest/v1/rpc/admin_list_audit", { body: { p_limit: 5 } });
+  check("…and reads it back, with the actor taken from the session", Array.isArray(r.json) && r.json.some((x) => x.details?.check === stamp && x.actor_email === A.email), r);
+  r = await a("POST", "/rest/v1/rpc/admin_log", { body: { p_action: "made_up", p_target_id: null, p_target_email: "x", p_details: {} } });
+  check("the log accepts only the known actions", denied(r), r);
+  for (const [who, name] of [[a, "the owner"], [b, "B"], [(m, p, o) => call(m, p, o), "nobody signed in"]]) {
+    r = await who("GET", "/rest/v1/admin_audit?select=*&limit=1");
+    check(`${name}: the log table cannot be read directly`, emptyOrDenied(r), r);
+    r = await who("DELETE", "/rest/v1/admin_audit?id=gt.0");
+    check(`${name}: the log cannot be erased`, denied(r), r);
+  }
+  r = await a("POST", "/rest/v1/rpc/admin_list_audit", { body: { p_limit: 5 } });
+  check("…and the line written earlier is still there after those attempts", Array.isArray(r.json) && r.json.some((x) => x.details?.check === stamp), r);
+  const before = await call("POST", "/auth/v1/token?grant_type=refresh_token", { body: { refresh_token: B.refresh } });
+  check("B can renew their session before it is revoked", before.status === 200 && Boolean(before.json?.refresh_token), before);
+  r = await a("POST", "/rest/v1/rpc/admin_revoke_sessions", { body: { p_user_id: B.uid } });
+  check("the owner revokes B's sessions", r.status < 300, r);
+  const after = await call("POST", "/auth/v1/token?grant_type=refresh_token", { body: { refresh_token: before.json?.refresh_token ?? B.refresh } });
+  check("B can no longer renew their session", after.status >= 400, after);
+
   console.log("== Nothing is public ==");
   r = await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { status: "published" }, headers: REP });
   check("not even the owner of the site can publish a note (the database refuses it)", denied(r), r);
@@ -232,6 +274,7 @@ try {
     if (savedDigest !== null && savedDigest !== "") sql(`update public.private_config set value = '${savedDigest.replace(/'/g, "''")}' where key = 'digest_token_sha256'`);
     else sql("delete from public.private_config where key = 'digest_token_sha256'");
   } catch { /* best effort */ }
+  try { sql("delete from public.admin_audit where actor_email like '%@example.test'"); } catch { /* best effort */ }
   for (const path of objects) {
     try { await call("DELETE", `/storage/v1/object/note-images/${path}`, { token: SERVICE_KEY }); } catch { /* best effort */ }
   }
