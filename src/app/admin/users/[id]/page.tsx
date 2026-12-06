@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AiLimitForm } from "@/components/admin/ai-limit-form";
 import { ChangeEmailForm } from "@/components/admin/change-email-form";
 import { DeleteUserForm } from "@/components/admin/delete-user-form";
 import { ResetPasswordForm } from "@/components/admin/reset-password-form";
@@ -10,6 +11,8 @@ import { formatDate } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Person" };
 
+type AiRow = { user_id: string; ai_per_day: number; used_today: number; calls_7d: number; tokens_7d: number | string };
+
 export default async function ManageUserPage({ params, searchParams }: PageProps<"/admin/users/[id]">) {
   const { supabase } = await requireOwnerPage();
   const { id } = await params;
@@ -19,6 +22,8 @@ export default async function ManageUserPage({ params, searchParams }: PageProps
   const { data, error } = await supabase.rpc("admin_get_user", { p_user_id: id });
   if (error || !data) notFound();
   const u = data as TargetUser;
+  const { data: overview } = await supabase.rpc("admin_ai_overview");
+  const ai = (overview as AiRow[] | null)?.find((r) => r.user_id === u.id);
 
   return (
     <div className="space-y-6">
@@ -39,6 +44,16 @@ export default async function ManageUserPage({ params, searchParams }: PageProps
         <Card className="p-6 text-meta text-fg-muted">This account is the owner of the site. It is managed in the database, not here.</Card>
       ) : (
         <>
+          <Card className="max-w-xl space-y-4 p-5 sm:p-6">
+            <div className="space-y-1">
+              <h2 className="text-card font-semibold">AI</h2>
+              <p className="text-meta text-fg-muted">
+                AI runs on your OpenAI key, so each person has a daily allowance. New people start with none.
+                {ai && <> Today: {ai.used_today} of {ai.ai_per_day} used. Last 7 days: {ai.calls_7d} {ai.calls_7d === 1 ? "use" : "uses"}, {Number(ai.tokens_7d).toLocaleString("en-US")} tokens.</>}
+              </p>
+            </div>
+            <AiLimitForm userId={u.id} limit={ai?.ai_per_day ?? 0} />
+          </Card>
           <Card className="max-w-xl space-y-4 p-5 sm:p-6">
             <div className="space-y-1">
               <h2 className="text-card font-semibold">Email</h2>

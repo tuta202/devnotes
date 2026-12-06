@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildDigest } from "@/lib/review-email";
+import { buildDigest, groupByPerson, recipientFor } from "@/lib/review-email";
 
 vi.mock("server-only", () => ({}));
 
@@ -25,5 +25,36 @@ describe("buildDigest", () => {
     expect(d.html).not.toContain("<script>");
     expect(d.html).toContain("&lt;script&gt;");
     expect(d.html).toContain("&amp;");
+  });
+});
+
+
+describe("review e-mail per person", () => {
+  const rows = [
+    { user_id: "u1", email: "a@example.com", is_owner: true, note_id: "n1", title: "Owner note", due_on: "2026-12-05" },
+    { user_id: "u1", email: "a@example.com", is_owner: true, note_id: "n2", title: "Owner note 2", due_on: "2026-12-06" },
+    { user_id: "u2", email: "b@example.com", is_owner: false, note_id: "n3", title: "Private title of B", due_on: "2026-12-06" },
+  ];
+
+  it("groups the rows by person and keeps each person's notes apart", () => {
+    const people = groupByPerson(rows);
+    expect(people.map((p) => p.userId)).toEqual(["u1", "u2"]);
+    expect(people[0].due.map((n) => n.title)).toEqual(["Owner note", "Owner note 2"]);
+    expect(people[1].due.map((n) => n.title)).toEqual(["Private title of B"]);
+    expect(JSON.stringify(people[0])).not.toContain("Private title of B");
+  });
+
+  it("builds an e-mail that holds only that person's notes", () => {
+    const [owner, other] = groupByPerson(rows);
+    expect(buildDigest(owner.due, "https://x.test", "2026-12-06")?.text).not.toContain("Private title of B");
+    expect(buildDigest(other.due, "https://x.test", "2026-12-06")?.text).not.toContain("Owner note");
+    expect(groupByPerson([])).toEqual([]);
+  });
+
+  it("sends to the account's address, except the owner's override", () => {
+    const [owner, other] = groupByPerson(rows);
+    expect(recipientFor(other, "override@example.com")).toBe("b@example.com");
+    expect(recipientFor(owner, "override@example.com")).toBe("override@example.com");
+    expect(recipientFor(owner)).toBe("a@example.com");
   });
 });

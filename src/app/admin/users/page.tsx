@@ -11,11 +11,13 @@ import { formatDate } from "@/lib/text";
 export const metadata: Metadata = { title: "People" };
 
 type UserRow = { id: string; email: string; created_at: string; last_active: string | null; is_admin: boolean };
+type AiRow = { user_id: string; ai_per_day: number; used_today: number; calls_7d: number; tokens_7d: number | string };
 type AuditRow = { at: string; actor_email: string | null; action: string; target_email: string | null; details: Record<string, unknown> };
 
 const ACTION_LABEL: Record<string, string> = {
   user_created: "created the account of",
   password_reset: "reset the password of",
+  ai_limit_changed: "changed the AI allowance of",
   email_changed: "changed the email of",
   user_deleted: "deleted the account of",
 };
@@ -26,7 +28,8 @@ export default async function PeoplePage({ searchParams }: PageProps<"/admin/use
   const q = (Array.isArray(sp.q) ? sp.q[0] : sp.q)?.slice(0, 100) ?? "";
   const deleted = sp.deleted !== undefined;
 
-  const [{ data, error }, { data: audit }] = await Promise.all([supabase.rpc("admin_list_users"), supabase.rpc("admin_list_audit", { p_limit: 15 })]);
+  const [{ data, error }, { data: audit }, { data: aiRows }] = await Promise.all([supabase.rpc("admin_list_users"), supabase.rpc("admin_list_audit", { p_limit: 15 }), supabase.rpc("admin_ai_overview")]);
+  const aiById = new Map(((aiRows as AiRow[] | null) ?? []).map((r) => [r.user_id, r]));
   if (error) return <p role="alert" className="rounded-xl bg-danger-subtle p-3 text-meta text-danger-fg">Could not load the people.</p>;
 
   const all = data as UserRow[];
@@ -58,7 +61,7 @@ export default async function PeoplePage({ searchParams }: PageProps<"/admin/use
         ) : (
           <ul className="divide-y divide-border-subtle">
             {users.map((u) => (
-              <li key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,2fr)_9rem_9rem_6rem] sm:px-5">
+              <li key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,2fr)_8rem_8rem_7rem_6rem] sm:px-5">
                 <div className="min-w-0">
                   <p className="truncate text-meta font-semibold">{u.email}</p>
                   <p className="text-label text-fg-muted sm:hidden">
@@ -67,6 +70,9 @@ export default async function PeoplePage({ searchParams }: PageProps<"/admin/use
                 </div>
                 <span className="hidden text-meta text-fg-muted sm:block">Joined {formatDate(u.created_at)}</span>
                 <span className="hidden whitespace-nowrap text-meta text-fg-muted sm:block">{u.last_active ? `Active ${formatDate(u.last_active)}` : "Never signed in"}</span>
+                <span className="hidden text-meta tabular-nums text-fg-muted sm:block">
+                  {u.is_admin ? "AI: no limit" : `AI: ${aiById.get(u.id)?.used_today ?? 0}/${aiById.get(u.id)?.ai_per_day ?? 0} today`}
+                </span>
                 {u.is_admin ? (
                   <span className="justify-self-end text-meta font-semibold text-brand-fg sm:justify-self-start">Owner</span>
                 ) : (

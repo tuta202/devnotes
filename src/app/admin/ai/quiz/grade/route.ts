@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal } from "@/lib/ai-route";
+import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
 import { AI_ERROR_TEXT } from "@/lib/ai";
 import { MAX_ANSWER_CHARS, QUIZ_MAX_ITEMS, callGrades, notesForGrading, summarize, type Grade, type Item } from "@/lib/quiz";
 import { loadBank, recordAttempt, type AttemptItem } from "@/lib/quiz-store";
@@ -55,11 +55,16 @@ export async function POST(request: Request) {
     grades = items.map((it) => ({ verdict: "skipped", feedback: "", reference: it.reference }));
   } else {
     if (!g.settings.apiKey) return aiFail(503, "not_configured", AI_ERROR_TEXT.not_configured);
+    // Only a quiz that is really sent to the model takes a use (an all-skipped one, above, is free).
+    const spent = await aiSpend(g);
+    if (!spent.ok) return spent.response;
     try {
       ({ grades, usage } = await callGrades({ ...g.settings, title: note.title, notes: notesForGrading(note.content_md, items), items, signal: aiSignal(request, MAX_SECONDS) }));
     } catch (e) {
+      await spent.refund();
       return aiError(e);
     }
+    await spent.record(usage.total);
   }
 
   try {

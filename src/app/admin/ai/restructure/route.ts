@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiError, aiFail, aiGuard, aiReply, aiSignal } from "@/lib/ai-route";
+import { aiError, aiFail, aiGuard, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
 import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, buildMessages, callRestructure, missingFrom, restructureMaxTokens, wordCount } from "@/lib/restructure";
 
 /** A long note can take a while: the model reads it, plans, and writes the whole post. (Keep MAX_SECONDS equal to it: aiSignal ends the call a little before.) */
@@ -15,7 +15,7 @@ const bodySchema = z.object({
  * POST { content_md, instruction? } -> the text reorganised by the AI model, plus what the original has that the
  * result lacks (code, links, images) so a silent loss is noticed.
  *
- * Only an administrator can call it (checked with their own session), only on their click, and the API key stays on the
+ * Any signed-in person can call it while they have an AI use left today (checked in the database), only on their click, and the API key stays on the
  * server. Nothing is saved here: the editor shows the result and the person decides.
  */
 export async function POST(request: Request) {
@@ -29,6 +29,8 @@ export async function POST(request: Request) {
     return aiFail(413, "too_long", `This note is ${content_md.length.toLocaleString("en-US")} characters; the limit is ${MAX_INPUT_CHARS.toLocaleString("en-US")}. Split it into parts and restructure each.`);
   }
 
+  const spent = await aiSpend(g);
+  if (!spent.ok) return spent.response;
   try {
     const { result, usage } = await callRestructure({
       ...g.settings,
@@ -36,6 +38,7 @@ export async function POST(request: Request) {
       maxCompletionTokens: restructureMaxTokens(content_md.length),
       signal: aiSignal(request, MAX_SECONDS),
     });
+    await spent.record(usage.total);
     return aiReply(200, {
       ok: true,
       result,
@@ -44,6 +47,7 @@ export async function POST(request: Request) {
       usage,
     });
   } catch (e) {
+    await spent.refund();
     return aiError(e);
   }
 }

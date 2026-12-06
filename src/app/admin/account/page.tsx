@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { ReviewEmailForm } from "@/components/account-preferences";
 import { ChangePasswordForm } from "@/components/change-password-form";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -12,6 +13,8 @@ export default async function AccountPage() {
   const email = String(data?.claims?.email ?? "");
   // Set when the owner creates the account or resets its password: the person must pick their own before anything else.
   const required = data?.claims?.app_metadata?.must_change_password === true;
+  const { data: account } = required ? { data: null } : await supabase.rpc("my_account");
+  const a = account as { review_email: boolean; owner: boolean; ai_limit: number | null; ai_used: number } | null;
 
   return (
     <div className="max-w-xl space-y-6">
@@ -28,6 +31,27 @@ export default async function AccountPage() {
         </div>
         <ChangePasswordForm required={required} />
       </Card>
+      {a && (
+        <>
+          <Card className="space-y-5 p-5 sm:p-6">
+            <div className="space-y-1">
+              <h2 className="text-card font-semibold">Reminders</h2>
+              <p className="text-meta text-fg-muted">Notes you put in the review schedule come back after 1, 3, 7, 14, 30, 60 and then every 120 days.</p>
+            </div>
+            <ReviewEmailForm initial={a.review_email} />
+          </Card>
+          <Card className="space-y-2 p-5 sm:p-6">
+            <h2 className="text-card font-semibold">AI</h2>
+            <p className="text-meta text-fg-muted">
+              {a.ai_limit === null
+                ? "You are the owner of the site: AI has no daily limit for you (it uses your key)."
+                : a.ai_limit === 0
+                  ? "AI is not turned on for your account. Ask the owner of the site if you would like to use it."
+                  : `You have ${Math.max(0, a.ai_limit - a.ai_used)} of ${a.ai_limit} AI uses left today. They reset at midnight (Vietnam time).`}
+            </p>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

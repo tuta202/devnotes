@@ -10,7 +10,7 @@ import { TagChip } from "@/components/tag-chip";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { IconArrowLeft, IconEdit } from "@/components/ui/icons";
-import { aiConfigured } from "@/lib/ai-route";
+import { aiAccess } from "@/lib/ai-route";
 import { getNoteById, listOwnNoteIndex } from "@/lib/notes";
 import { quizOverview } from "@/lib/quiz-store";
 import { GRADE_LABEL, REVIEW_GRADES, daysBetween, describeDays, nextReview, todayLocal, type ReviewGrade } from "@/lib/review";
@@ -32,7 +32,7 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
   const { id } = await params;
   const sp = await searchParams;
   if (!UUID.test(id)) notFound();
-  const [note, review, index] = await Promise.all([getNoteById(id), getReview(id), listOwnNoteIndex()]);
+  const [note, review, index, ai] = await Promise.all([getNoteById(id), getReview(id), listOwnNoteIndex(), aiAccess()]);
   if (!note || !review) notFound();
 
   const today = todayLocal();
@@ -40,7 +40,7 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
   const md = resolveWikilinks(note.content_md, index, { href: (n) => (n.id ? `/admin/${n.id}` : `/p/${n.slug}`) });
   // The saved questions with how each went, whether the note was edited since, and the last quiz: from the database only, no AI call.
   // When this fails the panel asks again by itself (and says so if it cannot).
-  const quiz = aiConfigured() ? await quizOverview(note.id, note.content_md).catch(() => undefined) : undefined;
+  const quiz = ai.enabled ? await quizOverview(note.id, note.content_md).catch(() => undefined) : undefined;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -55,7 +55,7 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
       )}
 
       <QuizSuggestionProvider>
-      {aiConfigured() && (
+      {ai.enabled && (
         <section aria-labelledby="quiz-title" className="space-y-3 rounded-2xl border border-border bg-surface p-5 sm:p-6">
           <div className="space-y-1">
             <h2 id="quiz-title" className="text-card font-semibold">

@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { todayLocal } from "@/lib/review";
-import { buildDigest, type DueNote } from "@/lib/review-email";
+import { buildDigest, groupByPerson, recipientFor, type PersonDue } from "@/lib/review-email";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { createPublicClient } from "@/lib/supabase/public";
 
 /**
- * Called once a day by Vercel Cron (vercel.json). Finds the notes due for re-reading and sends ONE e-mail through Resend.
- * Protected by CRON_SECRET; `?dry=1` does everything except sending. Nothing is sent when nothing is due.
+ * Called once a day by Vercel Cron (vercel.json). Finds the notes due for re-reading and sends ONE e-mail per person who asked for it (the
+ * owner of the site always has), each listing only that person's own notes, through Resend. Protected by CRON_SECRET; `?dry=1` does everything
+ * except sending. Nobody gets an e-mail when nothing of theirs is due; one person's failure does not stop the others.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -17,32 +18,45 @@ export async function GET(request: Request) {
   const today = todayLocal();
 
   // The due list comes through a database function that only answers to this token (the service-role key is never needed here).
-  const { data, error } = await createPublicClient().rpc("review_digest", { p_token: secret, p_today: today });
+  const { data, error } = await createPublicClient().rpc("review_digest_people", { p_token: secret, p_today: today });
   if (error) {
-    console.error("review_digest failed", error.message);
+    console.error("review_digest_people failed", error.message);
     return Response.json({ ok: false, error: "Could not read the review schedule." }, { status: 500 });
   }
-  const due = (data ?? []) as DueNote[];
-  const digest = buildDigest(due, SITE_URL, today);
-  if (!digest) return Response.json({ ok: true, due: 0, sent: false });
-  if (dry) return Response.json({ ok: true, due: due.length, sent: false, dry: true, subject: digest.subject });
+  const people = groupByPerson((data ?? []) as PersonDue[]);
+  if (people.length === 0) return Response.json({ ok: true, people: 0, sent: 0, failed: 0 });
+  if (dry) return Response.json({ ok: true, people: people.length, due: people.map((p) => p.due.length), sent: 0, failed: 0, dry: true });
 
   const apiKey = process.env.RESEND_API_KEY;
-  const to = process.env.REVIEW_EMAIL_TO;
-  if (!apiKey || !to) return Response.json({ ok: false, error: "RESEND_API_KEY and REVIEW_EMAIL_TO must be set." }, { status: 500 });
+  const ownerTo = process.env.REVIEW_EMAIL_TO || undefined;
+  if (!apiKey) return Response.json({ ok: false, error: "RESEND_API_KEY must be set." }, { status: 500 });
   const from = process.env.REVIEW_EMAIL_FROM || `${SITE_NAME} <onboarding@resend.dev>`;
 
-  const body = JSON.stringify({ from, to: [to], subject: digest.subject, html: digest.html, text: digest.text });
-  // Same day + same content = same key, so a retry cannot send the e-mail twice; changed content gets a new key.
-  const idempotencyKey = `review-digest-${today}-${createHash("sha256").update(body).digest("hex").slice(0, 16)}`;
-  const res = await fetch(process.env.RESEND_API_URL || "https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-    body,
-  });
-  if (!res.ok) {
-    console.error("Resend refused the e-mail", res.status, (await res.text()).slice(0, 300));
-    return Response.json({ ok: false, error: `The e-mail service answered ${res.status}.` }, { status: 502 });
+  let sent = 0;
+  let failed = 0;
+  for (const [i, person] of people.entries()) {
+    const digest = buildDigest(person.due, SITE_URL, today);
+    if (!digest) continue;
+    const body = JSON.stringify({ from, to: [recipientFor(person, ownerTo)], subject: digest.subject, html: digest.html, text: digest.text });
+    // Same day + same person + same content = same key, so a retry cannot send the e-mail twice; changed content gets a new key.
+    const idempotencyKey = `review-digest-${today}-${person.userId}-${createHash("sha256").update(body).digest("hex").slice(0, 16)}`;
+    try {
+      const res = await fetch(process.env.RESEND_API_URL || "https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+        body,
+      });
+      if (res.ok) sent++;
+      else {
+        failed++;
+        // Never the address or the title in the log: the status is enough to act on (the shared test sender only reaches the Resend account's own address).
+        console.error("Resend refused an e-mail", res.status);
+      }
+    } catch {
+      failed++;
+      console.error("Resend could not be reached");
+    }
+    if (i < people.length - 1) await new Promise((r) => setTimeout(r, 600)); // the service allows a couple of requests a second
   }
-  return Response.json({ ok: true, due: due.length, sent: true });
+  return Response.json({ ok: failed === 0, people: people.length, sent, failed }, { status: failed === 0 ? 200 : 502 });
 }

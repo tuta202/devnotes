@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { adminCall, loadManageableUser, logAdmin } from "@/lib/admin-guard";
+import { adminCall, loadManageableUser, logAdmin, requireAdmin } from "@/lib/admin-guard";
 import { emailError, normalizeEmail, passwordError } from "@/lib/auth-validation";
 import { removeUserImages } from "@/lib/user-images";
 
@@ -80,4 +80,23 @@ export async function deleteUser(_prev: AccountActionState, formData: FormData):
   if (error) return { error: "Could not delete the account. Please try again." };
   await logAdmin(call.supabase, "user_deleted", { id: user.id, email: user.email }, { images_removed: images.removed, images_failed: images.failed });
   redirect("/admin/users?deleted=1");
+}
+
+/**
+ * How many AI uses per day this person has (0 = AI is off for them). Set with the owner's own session: the database function checks the
+ * caller is the owner and the target is not, so no service key is involved. The owner of the site is not limited.
+ */
+export async function setAiLimit(_prev: AccountActionState, formData: FormData): Promise<AccountActionState> {
+  const call = await requireAdmin();
+  if (!call.ok) return { error: call.error };
+  const found = await loadManageableUser(call.supabase, String(formData.get("userId") ?? ""));
+  if ("error" in found) return { error: found.error };
+  const raw = String(formData.get("limit") ?? "").trim();
+  const limit = Number(raw);
+  if (raw === "" || !Number.isInteger(limit) || limit < 0 || limit > 500) return { error: "Enter a whole number from 0 to 500." };
+
+  const { error } = await call.supabase.rpc("admin_set_ai_limit", { p_user_id: found.user.id, p_limit: limit });
+  if (error) return { error: "Could not save the limit. Please try again." };
+  await logAdmin(call.supabase, "ai_limit_changed", { id: found.user.id, email: found.user.email }, { per_day: limit });
+  return { done: true };
 }

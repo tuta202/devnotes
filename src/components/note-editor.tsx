@@ -82,10 +82,16 @@ export function NoteEditor({
   noteIndex = [],
   reviewDueOn = null,
   aiEnabled = false,
+  aiHint,
+  aiLeft = null,
 }: {
   initial?: EditorInitial;
-  /** The server has an AI key, so "Restructure with AI" can work. */
+  /** The server has an AI key and this person has an allowance, so the AI buttons can work. */
   aiEnabled?: boolean;
+  /** Why the AI buttons are off (shown as their tooltip). */
+  aiHint?: string;
+  /** AI uses left today; null when there is no limit (the owner of the site). */
+  aiLeft?: number | null;
   /** Due date of the next review reminder, or null when the post is not in the schedule. */
   reviewDueOn?: string | null;
   /** Series that already exist, offered as suggestions. */
@@ -589,6 +595,8 @@ export function NoteEditor({
   }
 
   const titleMessage = titleError && !title.trim() ? titleError : null;
+  const aiOffHint = aiHint ?? "AI is not available";
+  const leftNote = aiLeft === null ? "" : ` (${aiLeft} AI ${aiLeft === 1 ? "use" : "uses"} left today)`;
   const slugChanged = Boolean(initial && status !== "private" && slug !== initial.slug);
 
   return (
@@ -615,7 +623,7 @@ export function NoteEditor({
               setAiOpen(true);
             }}
             disabled={!aiEnabled || content.trim() === ""}
-            title={!aiEnabled ? "AI is not set up on this server (OPENAI_API_KEY)" : content.trim() === "" ? "Write or paste some text first" : "Reorganise this text into a well-structured post"}
+            title={!aiEnabled ? aiOffHint : content.trim() === "" ? "Write or paste some text first" : `Reorganise this text into a well-structured post${leftNote}`}
           >
             <IconSparkle className="size-4" /> Restructure with AI
           </Button>
@@ -628,7 +636,7 @@ export function NoteEditor({
               setSuggestOpen(true);
             }}
             disabled={!aiEnabled || content.trim() === ""}
-            title={!aiEnabled ? "AI is not set up on this server (OPENAI_API_KEY)" : content.trim() === "" ? "Write or paste some text first" : "Suggest a title, summary, tags and series"}
+            title={!aiEnabled ? aiOffHint : content.trim() === "" ? "Write or paste some text first" : `Suggest a title, summary, tags and series${leftNote}`}
           >
             <IconSparkle className="size-4" /> Suggest details
           </Button>
@@ -642,7 +650,7 @@ export function NoteEditor({
                 setQuizOpen(true);
               }}
               disabled={!aiEnabled}
-              title={aiEnabled ? "Test yourself on the saved version of this post" : "AI is not set up on this server (OPENAI_API_KEY)"}
+              title={aiEnabled ? "Test yourself on the saved version of this post" : aiOffHint}
             >
               <IconSparkle className="size-4" /> Quiz me
             </Button>

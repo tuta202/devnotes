@@ -73,6 +73,8 @@ try {
   created.push(A.uid);
   const B = await signUp("invited");
   created.push(B.uid);
+  const C = await signUp("third");
+  created.push(C.uid);
   sql(`insert into public.admins (user_id) values ('${A.uid}')`); // A owns the site (in the real database this is the one existing administrator)
   const a = (m, p, o = {}) => call(m, p, { ...o, token: A.token });
   const b = (m, p, o = {}) => call(m, p, { ...o, token: B.token });
@@ -164,6 +166,68 @@ try {
   check("the digest never lists B's titles", !titles.includes("B private"), r);
   r = await call("POST", "/rest/v1/rpc/review_digest", { body: { p_token: "wrong-token-0123456789", p_today: "2100-01-01" } });
   check("the digest with a wrong token is empty", Array.isArray(r.json) && r.json.length === 0, r);
+
+  console.log("== AI allowance ==");
+  const c = (m, p, o = {}) => call(m, p, { ...o, token: C.token });
+  r = await call("POST", "/rest/v1/rpc/ai_spend", { body: {} });
+  check("nobody signed in: ai_spend refused", denied(r), r);
+  r = await a("POST", "/rest/v1/rpc/ai_spend", { body: {} });
+  check("the owner of the site is never limited", r.json?.allowed === true && r.json?.limit === null, r);
+  r = await b("POST", "/rest/v1/rpc/ai_spend", { body: {} });
+  check("a new person has no AI uses (0 a day)", r.json?.allowed === false && r.json?.limit === 0, r);
+  for (const [fn, body] of [["admin_set_ai_limit", { p_user_id: B.uid, p_limit: 500 }], ["admin_ai_overview", {}]]) {
+    r = await b("POST", `/rest/v1/rpc/${fn}`, { body });
+    check(`B cannot call ${fn} (it is the owner's)`, denied(r), r);
+  }
+  for (const table of ["user_settings", "ai_usage"]) {
+    for (const [who, name] of [[a, "the owner"], [b, "B"]]) {
+      r = await who("GET", `/rest/v1/${table}?select=*&limit=1`);
+      check(`${name}: ${table} cannot be read directly`, emptyOrDenied(r), r);
+      r = await who("POST", `/rest/v1/${table}`, { body: { user_id: B.uid, ai_per_day: 500 }, headers: REP });
+      check(`${name}: ${table} cannot be written directly`, denied(r), r);
+    }
+  }
+  r = await a("POST", "/rest/v1/rpc/admin_set_ai_limit", { body: { p_user_id: A.uid, p_limit: 5 } });
+  check("the owner cannot set a limit on the owner", denied(r), r);
+  for (const bad of [-1, 501]) {
+    r = await a("POST", "/rest/v1/rpc/admin_set_ai_limit", { body: { p_user_id: B.uid, p_limit: bad } });
+    check(`a limit of ${bad} is refused`, denied(r), r);
+  }
+  r = await a("POST", "/rest/v1/rpc/admin_set_ai_limit", { body: { p_user_id: B.uid, p_limit: 2 } });
+  check("the owner gives B 2 uses a day", r.status < 300, r);
+  const takes = [];
+  for (let i = 0; i < 3; i++) takes.push((await b("POST", "/rest/v1/rpc/ai_spend", { body: {} })).json?.allowed);
+  check("B can take exactly 2 uses, not a third", JSON.stringify(takes) === "[true,true,false]", takes);
+  r = await b("POST", "/rest/v1/rpc/ai_refund", { body: {} });
+  r = await b("POST", "/rest/v1/rpc/ai_spend", { body: {} });
+  check("a use given back (a failed call) can be taken again", r.json?.allowed === true, r);
+  await b("POST", "/rest/v1/rpc/ai_add_tokens", { body: { p_tokens: 1234 } });
+  r = await a("POST", "/rest/v1/rpc/admin_ai_overview", { body: {} });
+  const rowB = Array.isArray(r.json) ? r.json.find((x) => x.user_id === B.uid) : null;
+  check("the owner sees B's uses and tokens (and nothing else about B)", rowB?.used_today === 2 && Number(rowB?.tokens_7d) === 1234 && Object.keys(rowB).sort().join() === "ai_per_day,calls_7d,tokens_7d,used_today,user_id", rowB);
+  r = await b("POST", "/rest/v1/rpc/my_account", { body: {} });
+  check("B sees their own allowance", r.json?.ai_limit === 2 && r.json?.ai_used === 2 && r.json?.owner === false, r);
+  r = await a("POST", "/rest/v1/rpc/admin_set_ai_limit", { body: { p_user_id: C.uid, p_limit: 1 } });
+  const race = await Promise.all(Array.from({ length: 8 }, () => c("POST", "/rest/v1/rpc/ai_spend", { body: {} })));
+  check("8 clicks at the same moment on 1 remaining use: exactly one is allowed", race.filter((x) => x.json?.allowed === true).length === 1, race.map((x) => x.json));
+
+  console.log("== Daily e-mail, one per person ==");
+  r = await call("POST", "/rest/v1/rpc/review_digest_people", { body: { p_token: "wrong-token-0123456789", p_today: "2100-01-01" } });
+  check("a wrong token gets nothing", Array.isArray(r.json) && r.json.length === 0, r);
+  await a("POST", "/rest/v1/rpc/set_my_review_email", { body: { p_on: true } });
+  r = await call("POST", "/rest/v1/rpc/review_digest_people", { body: { p_token: "digest-token-for-checks", p_today: "2100-01-01" } });
+  let rows = Array.isArray(r.json) ? r.json : [];
+  check("only the person who asked is listed (B has not yet)", rows.every((x) => x.user_id === A.uid) && rows.length > 0, rows);
+  r = await b("POST", "/rest/v1/rpc/set_my_review_email", { body: { p_on: true } });
+  check("B asks for the e-mail", r.status < 300, r);
+  r = await call("POST", "/rest/v1/rpc/review_digest_people", { body: { p_token: "digest-token-for-checks", p_today: "2100-01-01" } });
+  rows = Array.isArray(r.json) ? r.json : [];
+  check("B's group holds B's notes and B's address only", rows.filter((x) => x.user_id === B.uid).every((x) => x.email === B.email && x.title === "B private") && rows.some((x) => x.user_id === B.uid), rows);
+  check("A's group never holds B's titles", rows.filter((x) => x.user_id === A.uid).every((x) => x.email === A.email && x.title !== "B private"), rows);
+  check("a person who did not ask (C) is not listed", !rows.some((x) => x.user_id === C.uid), rows);
+  r = await b("POST", "/rest/v1/rpc/set_my_review_email", { body: { p_on: false } });
+  r = await a("POST", "/rest/v1/rpc/my_account", { body: {} });
+  check("B's switch changed only B (A still has the e-mail on)", r.json?.review_email === true, r);
 
   console.log("== Images ==");
   objects.push(`${B.uid}/b.png`);

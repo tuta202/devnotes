@@ -27,7 +27,34 @@ export function buildDigest(due: DueNote[], siteUrl: string, today: string): { s
     `<h2 style="font-size:18px;margin:0 0 12px">${esc(subject)}</h2>` +
     `<ul style="padding-left:18px;margin:0 0 16px">${items}</ul>` +
     `<p style="margin:0 0 16px"><a href="${esc(`${base}/admin/review`)}" style="display:inline-block;background:#0f172a;color:#ffffff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600">Open review list</a></p>` +
-    `<p style="color:#64748b;font-size:12px;margin:0">Reminders can be turned off per post in the editor.</p></div>`;
+    `<p style="color:#64748b;font-size:12px;margin:0">Turn this e-mail off in Account, or stop reminders for one note in its editor.</p></div>`;
   const text = `${subject}\n\n${due.map((n) => `- ${n.title} (${late(n)})\n  ${base}/admin/review/${n.note_id}`).join("\n")}\n\nOpen review list: ${base}/admin/review\n`;
   return { subject, html, text };
+}
+
+/** One row of review_digest_people: a note that is due, with the person it belongs to. */
+export type PersonDue = { user_id: string; email: string; is_owner: boolean; note_id: string; title: string; due_on: string };
+
+export type PersonDigest = { userId: string; email: string; isOwner: boolean; due: DueNote[] };
+
+/** The rows of review_digest_people, one entry per person (in the order the rows come), each with only their own notes. */
+export function groupByPerson(rows: PersonDue[]): PersonDigest[] {
+  const people = new Map<string, PersonDigest>();
+  for (const r of rows) {
+    let p = people.get(r.user_id);
+    if (!p) {
+      p = { userId: r.user_id, email: r.email, isOwner: r.is_owner, due: [] };
+      people.set(r.user_id, p);
+    }
+    p.due.push({ note_id: r.note_id, title: r.title, due_on: r.due_on });
+  }
+  return [...people.values()];
+}
+
+/**
+ * Where a person's e-mail goes: the address of their account. The owner of the site may have REVIEW_EMAIL_TO set (the address of the e-mail
+ * service's own account, which is the only one it accepts while sending from the shared test address); then theirs goes there, as it always did.
+ */
+export function recipientFor(person: Pick<PersonDigest, "email" | "isOwner">, ownerOverride?: string): string {
+  return person.isOwner && ownerOverride ? ownerOverride : person.email;
 }

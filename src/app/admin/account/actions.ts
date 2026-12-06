@@ -45,3 +45,15 @@ export async function changePassword(_prev: ChangePasswordState, formData: FormD
   }
   return { done: true };
 }
+
+export type PreferenceState = { error?: string; done?: boolean };
+
+/** Whether the person wants the daily e-mail of notes to read again. Their own setting, by their own session. */
+export async function saveReviewEmail(_prev: PreferenceState, formData: FormData): Promise<PreferenceState> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims?.sub) return { error: "Please sign in again." };
+  const { error } = await supabase.rpc("set_my_review_email", { p_on: formData.get("on") === "on" });
+  if (error) return { error: "Could not save. Please try again." };
+  return { done: true };
+}

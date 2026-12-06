@@ -1,11 +1,13 @@
 import "server-only";
 import { AI_ERROR_TEXT, AiError, type AiErrorCode } from "@/lib/ai";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireUser } from "@/lib/admin-guard";
+import { createClient } from "@/lib/supabase/server";
 import { getNoteById } from "@/lib/notes";
 
 /**
  * What every AI route does first and last, so the three of them (restructure, suggest, quiz) behave the same:
- * JSON only, the administrator's own session, a configured key, and one fixed sentence for each way the model can fail.
+ * JSON only, the signed-in person's own session, a configured key, and one fixed sentence for each way the model can fail.
+ * A use that really calls the model is counted against the person (aiSpend), in the database, against their daily allowance.
  * The model and its settings come from the environment (Vercel), so changing them never needs a code change.
  */
 
@@ -30,22 +32,74 @@ export function aiSettings(apiKey: string, { light = false }: { light?: boolean 
   };
 }
 
-/** Is an AI key configured? (The editor and the review page show their buttons only when it is.) */
+/** Is an AI key configured? */
 export const aiConfigured = () => Boolean(process.env.OPENAI_API_KEY);
 
+/** What a person may do with AI: whether the buttons are offered, and why not when they are not. */
+export type AiAccess = { enabled: boolean; reason: string | null; left: number | null };
+
 /**
- * Checks the request is JSON from the signed-in administrator and that a key exists, and returns the parsed body.
+ * The AI buttons are offered when a key is configured AND the person has an allowance (the owner of the site always does). `left` is the uses
+ * remaining today, or null for the owner (no limit). Read from the database: the same numbers aiSpend enforces.
+ */
+export async function aiAccess(): Promise<AiAccess> {
+  if (!aiConfigured()) return { enabled: false, reason: "AI is not set up on this server (OPENAI_API_KEY)", left: null };
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("my_account");
+    if (error || !data) return { enabled: false, reason: "Could not check your AI allowance", left: null };
+    const a = data as { ai_limit: number | null; ai_used: number };
+    if (a.ai_limit === null) return { enabled: true, reason: null, left: null };
+    if (a.ai_limit === 0) return { enabled: false, reason: "AI is not turned on for your account. Ask the owner of the site.", left: 0 };
+    const left = Math.max(0, a.ai_limit - a.ai_used);
+    return { enabled: true, reason: null, left };
+  } catch {
+    return { enabled: false, reason: "Could not check your AI allowance", left: null };
+  }
+}
+
+/**
+ * Checks the request is JSON from a signed-in person and that a key exists, and returns the parsed body. It does not take a use: a route
+ * calls aiSpend right before the model, once its input has been checked.
  * A cross-site form cannot send JSON without a preflight, so the content-type check also keeps other sites from triggering a call.
  */
 export async function aiGuard(request: Request, opts: { light?: boolean; /** false for routes that never call the model (they need no key) */ needsKey?: boolean } = {}) {
   if (!(request.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return { ok: false as const, response: aiFail(415, "bad_request", "Send JSON.") };
-  // Owner of the site only, for now: invited people get the AI features once there is a daily limit on each person (it is the owner's key and money).
-  const guard = await requireAdmin();
+  const guard = await requireUser();
   if (!guard.ok) return { ok: false as const, response: aiFail(401, "forbidden", guard.error) };
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey && opts.needsKey !== false) return { ok: false as const, response: aiFail(503, "not_configured", AI_ERROR_TEXT.not_configured) };
   const body = await request.json().catch(() => null);
   return { ok: true as const, supabase: guard.supabase, settings: aiSettings(apiKey ?? "", opts), body };
+}
+
+type AiGuarded = { supabase: Awaited<ReturnType<typeof requireUser>> extends infer R ? (R extends { supabase: infer S } ? S : never) : never };
+
+/**
+ * Takes one use from the person's daily allowance, right before a call to the model. The count is kept by the database in one atomic step, so
+ * two clicks at once cannot both take the last use. On `ok: true`, call `record(tokens)` when the call worked, or `refund()` when it failed
+ * (a failed call must not cost the person a use). When there is no use left the answer is 429 with a sentence that says so.
+ */
+export async function aiSpend(g: AiGuarded) {
+  const { data, error } = await g.supabase.rpc("ai_spend");
+  if (error || !data) {
+    console.error("ai_spend failed", error?.message);
+    return { ok: false as const, response: aiFail(500, "store", "Could not check your AI allowance. Please try again.") };
+  }
+  const r = data as { allowed: boolean; limit: number | null; used: number };
+  if (!r.allowed) {
+    const text = !r.limit ? "AI is not turned on for your account. Ask the owner of the site." : `You have used your ${r.limit} AI ${r.limit === 1 ? "use" : "uses"} for today. They come back tomorrow (Vietnam time).`;
+    return { ok: false as const, response: aiFail(429, "limit", text) };
+  }
+  return {
+    ok: true as const,
+    refund: async () => {
+      await g.supabase.rpc("ai_refund");
+    },
+    record: async (tokens: number) => {
+      await g.supabase.rpc("ai_add_tokens", { p_tokens: Math.round(tokens) });
+    },
+  };
 }
 
 /** The answer for a failed model call: a fixed sentence, never the API's own text. */

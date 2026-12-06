@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal } from "@/lib/ai-route";
+import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
 import { QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, callQuestionGroups, splitIntoGroups, worthReplacing } from "@/lib/quiz";
 import { beginWriting, endWriting } from "@/lib/quiz-lock";
 import { contentHash, loadBank, quizOverview, replaceBank } from "@/lib/quiz-store";
@@ -16,7 +16,7 @@ const bodySchema = z.object({ note_id: z.string().regex(UUID), replace: z.boolea
  * write). It never replaces what is saved by accident: when questions already exist, `replace: true` must be sent, which is what
  * the panel's confirmation sends. About one question per 120 words; a long note is written in several calls, one per group of "##"
  * sections, so every part gets questions. A new set that is much smaller than what is saved is refused (the saved questions, with
- * their history, stay). The note is read from the database with the administrator's own session, never taken from the request.
+ * their history, stay). The note is read from the database with the person's own session, never taken from the request.
  */
 export async function POST(request: Request) {
   const g = await aiGuard(request);
@@ -41,7 +41,17 @@ export async function POST(request: Request) {
     const groups = splitIntoGroups(text);
     const counts = allocateQuestions(groups.map(wordCount));
     const want = counts.reduce((n, c) => n + c, 0);
-    const made = await callQuestionGroups({ ...g.settings, title: note.title, groups, counts, signal: aiSignal(request, MAX_SECONDS) });
+    // One use for the whole bank, however many calls the groups take. Given back when the model could not answer at all.
+    const spent = await aiSpend(g);
+    if (!spent.ok) return spent.response;
+    let made;
+    try {
+      made = await callQuestionGroups({ ...g.settings, title: note.title, groups, counts, signal: aiSignal(request, MAX_SECONDS) });
+    } catch (e) {
+      await spent.refund();
+      throw e;
+    }
+    await spent.record(made.usage.total);
     if (made.questions.length === 0) return aiFail(502, "bad_output", "The AI did not produce any questions. Please try again.");
     if (!worthReplacing(made.questions.length, want, saved.length)) {
       return aiFail(502, "bad_output", `The AI wrote only ${made.questions.length} questions, fewer than the ${saved.length} saved ones, so the saved questions were kept. Please try again.`);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiError, aiFail, aiGuard, aiReply, aiSignal } from "@/lib/ai-route";
+import { aiError, aiFail, aiGuard, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
 import { listOwnTags, listSeriesTitles } from "@/lib/notes";
 import { buildSuggestMessages, callSuggest } from "@/lib/suggest";
 
@@ -15,7 +15,7 @@ const bodySchema = z.object({
 });
 
 /**
- * POST { content_md, title?, excerpt?, tags? } -> a suggested title, summary, tags and series. Administrators only, on their
+ * POST { content_md, title?, excerpt?, tags? } -> a suggested title, summary, tags and series. On their
  * click; nothing is saved here. It is a small job, so it may use a lighter model (OPENAI_LIGHT_MODEL).
  */
 export async function POST(request: Request) {
@@ -31,6 +31,8 @@ export async function POST(request: Request) {
     listSeriesTitles().catch(() => []),
   ]);
 
+  const spent = await aiSpend(g);
+  if (!spent.ok) return spent.response;
   try {
     const { result, usage } = await callSuggest({
       ...g.settings,
@@ -38,8 +40,10 @@ export async function POST(request: Request) {
       existingSeries,
       signal: aiSignal(request, MAX_SECONDS),
     });
+    await spent.record(usage.total);
     return aiReply(200, { ok: true, result, usage });
   } catch (e) {
+    await spent.refund();
     return aiError(e);
   }
 }

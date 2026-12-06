@@ -66,7 +66,7 @@ export async function loadManageableUser(supabase: Awaited<ReturnType<typeof cre
 /** Write one line to the activity log. A logging failure never undoes the change that was just made. */
 export async function logAdmin(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  action: "user_created" | "password_reset" | "email_changed" | "user_deleted",
+  action: "user_created" | "password_reset" | "email_changed" | "user_deleted" | "ai_limit_changed",
   target: { id: string | null; email: string },
   details: Record<string, unknown> = {},
 ) {
