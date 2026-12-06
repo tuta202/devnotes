@@ -7,6 +7,8 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ### Changed (one reading page)
 - **Your own reading page now looks and works like a shared note.** It used to sit inside the notebook frame (side rail, search bar, breadcrumb), which squeezed the text and made reading feel like editing. Now both pages use one frame (`ReaderFrame`): a slim top bar with the site name and the light/dark button, and the same wide centred column. The only difference is the button on the right: **Posts** (back to the list) instead of "Sign in". The browser tab is named after the post.
+- **"Posts" goes back to the list you came from**, with its tag, search, page and scroll position (it uses the browser's history when the page before was the list; otherwise it opens the list). It needs the Navigation API; a browser without it always opens the list.
+- **"Copy link"** on the reading page of a shared post, next to "Shared page": the link can be sent without opening the editor.
 - Under the hood: `/admin` is split into two route groups, `(shell)` for the notebook (list, editor, series, review, people, account) and `(reader)` for the reading page. Every address stays the same. The shared page is still cached (it does not read cookies); the reading page keeps the toasts that the highlights use.
 
 ### Added (security check in CI)

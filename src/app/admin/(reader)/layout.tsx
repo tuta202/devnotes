@@ -1,7 +1,5 @@
-import Link from "next/link";
+import { BackToPosts } from "@/components/back-to-posts";
 import { ReaderFrame } from "@/components/reader-frame";
-import { buttonClass } from "@/components/ui/button";
-import { IconArrowLeft } from "@/components/ui/icons";
 import { ToastProvider } from "@/components/ui/toast";
 
 /** Your own reading page: the same frame as a shared note, with a way back to the list instead of "Sign in". */
@@ -10,11 +8,7 @@ export default function ReaderLayout({ children }: { children: React.ReactNode }
     <ToastProvider>
       <ReaderFrame
         home="/admin"
-        action={
-          <Link href="/admin" className={buttonClass({ variant: "secondary", size: "sm" })}>
-            <IconArrowLeft className="size-4" /> Posts
-          </Link>
-        }
+        action={<BackToPosts />}
       >
         {children}
       </ReaderFrame>
