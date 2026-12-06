@@ -41,6 +41,7 @@ Trong một lần render: `getPublicNote` bọc `React.cache`, vì `generateMeta
 | `/login` | Đăng nhập (không có đăng ký; tài khoản do chủ site tạo). |
 | `/admin` | Danh sách mọi bài (mọi trạng thái), 25 bài mỗi trang, lọc theo trạng thái (số trên mỗi chip chỉ đếm, không đọc dòng), ô tìm theo tiêu đề / slug; mỗi bài có liên kết "Series: tên · #n". |
 | `/admin/new`, `/admin/[id]` | Trình soạn thảo (mục 6). |
+| `/admin/[id]/read` | Trang đọc của chủ bài, mọi trạng thái (kể cả private), dùng chung `NoteReader` với `/p/[slug]`. Cần đăng nhập, id của người khác là 404. |
 | `/admin/series`, `/admin/series/[slug]` | **Quản lý series**: danh sách series của bạn (số bài, lần sửa gần nhất) và trang sắp xếp thứ tự (kéo thả hoặc nút lên/xuống, một nút **Save order**). Xem mục 5. |
 | `/admin/review`, `/admin/review/[id]` | Hàng đợi ôn bài đến hạn (badge ở menu) và trang đọc lại với ba nút chấm điểm. |
 | `/admin/export` | Route tải `.zip` mọi bài (`.md` kèm front matter); tự kiểm tra phiên admin. |

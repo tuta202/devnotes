@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
-import { IconDownload, IconEdit, IconExternal, IconPlus } from "@/components/ui/icons";
+import { IconDownload, IconEdit, IconExternal, IconEye, IconPlus } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { cn } from "@/lib/cn";
@@ -110,12 +110,15 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
                 </p>
               </div>
               <div className="flex shrink-0 gap-2">
+                <Link href={`/admin/${n.id}/read`} className={buttonClass({ variant: "secondary", size: "sm" })}>
+                  <IconEye className="size-4" /> Read
+                </Link>
                 <Link href={`/admin/${n.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
                   <IconEdit className="size-4" /> Edit
                 </Link>
                 {n.status !== "private" && (
-                  <Link href={`/p/${n.slug}`} target="_blank" className={buttonClass({ variant: "ghost", size: "sm" })}>
-                    <IconExternal className="size-4" /> View
+                  <Link href={`/p/${n.slug}`} target="_blank" aria-label={`Shared page of ${n.title}`} title="Open the shared page" className={buttonClass({ variant: "ghost", size: "sm" })}>
+                    <IconExternal className="size-4" />
                   </Link>
                 )}
               </div>

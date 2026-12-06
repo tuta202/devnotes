@@ -19,13 +19,17 @@ Danh sách đầy đủ những gì DevNotes làm được, gom theo việc bạ
 - **Callout:** `> [!TIP]`, `> [!NOTE]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]` (tuỳ chọn `> [!TIP] Tiêu đề riêng`) tạo hộp màu.
 - **Tiêu đề và tô dòng cho code:** ```` ```ts title="app/page.tsx" {2,4-6} ```` hiện tên tệp phía trên khối code và tô các dòng 2 và 4 tới 6 (bản xem trước trong trình soạn thảo chỉ hiện tiêu đề, màu dòng chỉ có ở site).
 - **Sơ đồ:** khối ```` ```mermaid ```` được vẽ thành sơ đồ trong trình duyệt của người đọc (thư viện chỉ được tải bởi trang có sơ đồ; trong lúc chờ hiện chữ nguồn, và lỗi cú pháp hiện thông báo cùng chữ nguồn).
-- **Liên kết giữa các bài:** `[[Tiêu đề]]`, `[[slug]]` hoặc `[[slug|chữ hiện]]` (nút "[[ ]]" chèn sẵn; gõ `[[` hiện danh sách **bài của bạn**); không phân biệt dấu và hoa thường. Trong ứng dụng (xem trước, trang ôn tập) liên kết mở thẳng bài đó; xem trước giữ nguyên chữ `[[…]]` khi chưa khớp bài nào để bạn phát hiện. Trong một bài được chia sẻ bằng liên kết, `[[…]]` chỉ hiện chữ thường, để người nhận không biết tên các bài khác của bạn.
+- **Liên kết giữa các bài:** `[[Tiêu đề]]`, `[[slug]]` hoặc `[[slug|chữ hiện]]` (nút "[[ ]]" chèn sẵn; gõ `[[` hiện danh sách **bài của bạn**); không phân biệt dấu và hoa thường. Trong ứng dụng liên kết mở thẳng bài đó (xem trước mở trình soạn thảo; trang ôn tập và trang đọc mở trang đọc); xem trước giữ nguyên chữ `[[…]]` khi chưa khớp bài nào để bạn phát hiện. Trong một bài được chia sẻ bằng liên kết, `[[…]]` chỉ hiện chữ thường, để người nhận không biết tên các bài khác của bạn.
 - **Series:** cho các bài cùng một tên series (trình soạn thảo gợi ý tên bạn đã dùng) và một vị trí; không đặt vị trí thì xếp cuối. Series là cách **bạn** sắp bài theo thứ tự đọc; trang chia sẻ không hiện gì về series.
   **Trang quản lý series** (`/admin/series`): liệt kê các series của bạn; mở một series thì thấy mọi bài của nó để xếp thứ tự bằng kéo thả hoặc nút lên/xuống, rồi một nút **Save order** (đánh lại 1, 2, 3…). Lưu thứ tự không đổi ngày "updated" của bài và không dựng lại chỉ mục tìm kiếm.
 
-## 3. Đọc một bài được chia sẻ
+## 3. Đọc một bài
 
-Trang `/p/<slug>` là trang **duy nhất** mở được mà không cần đăng nhập, và chỉ cho bài `unlisted`. Nó nhẹ có chủ đích: tiêu đề, nội dung, mục lục. Không có tên tác giả, thẻ, series, bài liên quan hay liên kết sang bài khác của bạn.
+Có hai trang đọc, **cùng một bộ công cụ** (component `NoteReader`):
+- **Trang đọc của bạn** `/admin/<id>/read`: mở được với **mọi** bài của bạn, kể cả `private` (bài private không có trang chia sẻ nên đây là nơi duy nhất đọc chúng cho dễ chịu). Cần đăng nhập; bài của người khác là 404. Nút **Read** có ở danh sách bài và trong trình soạn thảo (mở tab mới, hiện bản đã lưu); có thêm nút Edit, và với bài unlisted có nút mở trang chia sẻ. `[[liên kết]]` tới bài khác của bạn mở thẳng trang đọc của bài đó. Chế độ tập trung ẩn cả thanh bên và thanh trên của ứng dụng.
+- **Trang chia sẻ** `/p/<slug>` là trang **duy nhất** mở được mà không cần đăng nhập, và chỉ cho bài `unlisted`. Nó nhẹ có chủ đích: tiêu đề, nội dung, mục lục. Không có tên tác giả, thẻ, series, bài liên quan hay liên kết sang bài khác của bạn.
+
+Công cụ đọc dưới đây dùng cho cả hai trang (dấu tô và vị trí đọc nhớ theo slug của bài, nên hai trang chia sẻ chung):
 
 - **Menu Aa:** chọn font (không chân hay có chân), độ rộng cột và giãn dòng, cạnh nút cỡ chữ A− / A+; lưu theo thiết bị của người đọc. Vị trí đọc, thanh tiến độ và mục lục tô sáng mục đang đọc cũng có.
 - **Tô sáng (Highlights)** (chỉ lưu trong trình duyệt của người đọc, không đồng bộ): chọn chữ rồi bấm **Highlight** (hoặc phím `H`) để tô vàng; lần sau mở lại vẫn còn, bấm vào dấu tô để bỏ. Dấu tô dùng CSS Custom Highlight API (Chrome, Edge, Safari 17.2+, Firefox 140+); trình duyệt cũ hơn không hiện dấu tô.

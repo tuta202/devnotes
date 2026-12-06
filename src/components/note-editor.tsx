@@ -9,7 +9,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { useLeaveWarning } from "@/components/use-leave-warning";
 import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
-import { IconClock, IconDownload, IconExternal, IconImage, IconTrash, IconUpload } from "@/components/ui/icons";
+import { IconClock, IconDownload, IconExternal, IconEye, IconImage, IconTrash, IconUpload } from "@/components/ui/icons";
 import { Field, Input, RequiredMark, Textarea, inputClass } from "@/components/ui/input";
 import { RestructureDialog, IconSparkle } from "@/components/restructure-dialog";
 import { QuizPanel } from "@/components/quiz-panel";
@@ -669,6 +669,11 @@ export function NoteEditor({
             <a href={`/admin/export?id=${id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
               <IconDownload className="size-4" /> Download .md
             </a>
+          )}
+          {id && (
+            <Link href={`/admin/${id}/read`} target="_blank" title="Opens the saved version of this post" className={buttonClass({ variant: "secondary", size: "sm" })}>
+              <IconEye className="size-4" /> Read
+            </Link>
           )}
           {id && status !== "private" && (
             <Link href={`/p/${slug}`} target="_blank" className={buttonClass({ variant: "secondary", size: "sm" })}>

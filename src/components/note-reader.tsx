@@ -1,0 +1,93 @@
+import type { ReactNode } from "react";
+import { FocusButton, PrintButton } from "@/components/article-actions";
+import { FocusMode } from "@/components/focus-mode";
+import { HighlightTools } from "@/components/highlight-tools";
+import { Markdown } from "@/components/markdown";
+import { ReadingPrefsMenu } from "@/components/reading-prefs-menu";
+import { ReadingTools } from "@/components/reading-tools";
+import { TagChip } from "@/components/tag-chip";
+import { TextSizeControl } from "@/components/text-size-control";
+import { TocNav } from "@/components/toc-nav";
+import { formatDate, readingMinutes } from "@/lib/text";
+import { extractToc } from "@/lib/toc";
+
+/**
+ * The reading view of one note: contents, reading position, highlights, focus mode, print, text size. It is used by the page of a note
+ * shared by link (/p/<slug>, for anyone) and by the owner's own reading page (/admin/<id>/read, any status), so both read the same way.
+ *
+ * It must not read cookies or headers: the shared page is cached, and one cookie read would make it dynamic.
+ * `md` is the content with the [[links]] already resolved by the caller (the two pages link differently).
+ */
+export function NoteReader({
+  note,
+  md,
+  badge,
+  actions,
+  tags = [],
+}: {
+  note: { slug: string; title: string; updated_at: string; content_md: string };
+  md: string;
+  badge: ReactNode;
+  /** Extra buttons before the reading tools (hidden in focus mode and when printing). */
+  actions?: ReactNode;
+  tags?: string[];
+}) {
+  const toc = extractToc(md);
+
+  return (
+    <div id="note-layout" className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8 2xl:grid-cols-[minmax(0,56rem)_16rem] 2xl:justify-center print:block">
+      <FocusMode />
+      <ReadingTools slug={note.slug} articleId="note-article" />
+      <HighlightTools slug={note.slug} title={note.title} articleId="note-article" />
+      <article id="note-article" className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-10">
+        <header className="space-y-4 border-b border-border pb-6">
+          {tags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {tags.map((t) => (
+                <TagChip key={t} tag={t} />
+              ))}
+            </div>
+          )}
+          <h1 className="text-balance text-3xl font-semibold leading-tight tracking-tight text-fg sm:text-4xl">{note.title}</h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-fg-muted">
+            {badge}
+            <time dateTime={note.updated_at}>Updated {formatDate(note.updated_at)}</time>
+            <span>{readingMinutes(note.content_md)} min read</span>
+            <div className="ml-auto flex flex-wrap items-center gap-2 print:hidden">
+              {actions && (
+                <div data-focus-hide className="flex items-center gap-2">
+                  {actions}
+                </div>
+              )}
+              <FocusButton />
+              <PrintButton />
+              <span aria-hidden className="mx-1 h-5 w-px bg-border max-sm:hidden" />
+              <ReadingPrefsMenu />
+              <TextSizeControl />
+            </div>
+          </div>
+        </header>
+
+        {toc.length >= 3 && (
+          <details data-focus-hide className="mt-6 rounded-xl bg-surface-2 p-4 xl:hidden print:hidden">
+            <summary className="cursor-pointer text-meta font-semibold text-fg">Contents</summary>
+            <div className="mt-3">
+              <TocNav items={toc} />
+            </div>
+          </details>
+        )}
+
+        <Markdown className="read-scale mt-8">{md}</Markdown>
+      </article>
+
+      {toc.length >= 3 && (
+        <aside data-focus-hide className="hidden xl:block print:hidden">
+          <nav aria-label="Contents" className="sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-2xl border border-border bg-surface p-5">
+            <p className="mb-3 text-label font-semibold uppercase tracking-wide text-fg-muted">Contents</p>
+            <TocNav items={toc} follow />
+          </nav>
+        </aside>
+      )}
+    </div>
+  );
+}
