@@ -33,6 +33,7 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
       note={note}
       md={md}
       tags={note.tags}
+      tagHref={(t) => `/admin?tag=${encodeURIComponent(t)}`}
       badge={shared ? <Badge tone="warning">Anyone with the link</Badge> : <Badge>Private</Badge>}
       actions={
         <>

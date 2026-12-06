@@ -168,8 +168,8 @@ function PostSearch() {
         defaultValue={onList ? query : ""}
         type="search"
         maxLength={100}
-        placeholder="Search my posts"
-        aria-label="Search my posts"
+        placeholder="Search titles and text"
+        aria-label="Search my posts: titles and text"
         className="h-10 w-full rounded-xl bg-surface-2 pl-10 pr-3 text-meta text-fg placeholder:text-fg-muted transition-colors duration-150 hover:bg-border-subtle focus-visible:bg-surface focus-visible:outline-2 focus-visible:outline-offset-0"
       />
     </form>

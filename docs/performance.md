@@ -65,7 +65,7 @@ Ghi chú khi đọc số: cột "Trigger cũ" là một mốc chung (~1.130 ms):
 
 ## 5. Tìm kiếm
 
-Làm việc nặng **lúc lưu**: vector chứa mỗi từ có dấu hai lần (nguyên dạng + đã bỏ dấu), nên "lap trinh" tìm ra "lập trình" mà `search_notes()` vẫn chỉ là một lần quét chỉ mục GIN, không bỏ dấu/so khớp mờ lúc tìm. Văn bản không dấu không phình ra vì hai dạng trùng nhau. Chi phí: vector của bài có nhiều chữ Việt lớn hơn (tối đa ~2 lần phần có dấu). Giới hạn `content_md` ≤ 200.000 ký tự giữ vector xa hạn mức 1 MB của `tsvector`. Chưa đo thời gian tìm.
+Làm việc nặng **lúc lưu**: vector chứa mỗi từ có dấu hai lần (nguyên dạng + đã bỏ dấu), nên "lap trinh" tìm ra "lập trình" mà `search_my_notes()` vẫn chỉ là một lần quét chỉ mục GIN, không bỏ dấu/so khớp mờ lúc tìm (đoạn trích chỉ cắt cho các dòng của trang, tối đa 25). Văn bản không dấu không phình ra vì hai dạng trùng nhau. Chi phí: vector của bài có nhiều chữ Việt lớn hơn (tối đa ~2 lần phần có dấu). Giới hạn `content_md` ≤ 200.000 ký tự giữ vector xa hạn mức 1 MB của `tsvector`. Chưa đo thời gian tìm.
 Việc dựng lại vector cho bài cũ chạy một lần trong migration, **tắt trigger đúng cho câu lệnh đó** để không đụng `updated_at`/lịch sử.
 
 ## 6. Tài nguyên phía client

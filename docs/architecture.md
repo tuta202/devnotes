@@ -39,7 +39,7 @@ Trong một lần render: `getPublicNote` bọc `React.cache`, vì `generateMeta
 | `/p/[token]` | **Bài được chia sẻ bằng liên kết** (mã ngẫu nhiên, chỉ bài `unlisted`; mã sai định dạng là 404 mà không hỏi database): Markdown dựng ở server (Shiki tô màu code, mục lục, thời gian đọc), `noindex`, ảnh chia sẻ 1200×630. Không có tên tác giả, thẻ, series hay liên kết sang bài khác; `[[…]]` chỉ hiện chữ. Công cụ đọc: mục lục tô sáng mục đang đọc, thanh tiến độ, về đầu trang, phóng to ảnh, nhớ vị trí đọc theo thiết bị, cỡ chữ A−/A+, menu Aa, tô sáng, chế độ tập trung, in. |
 | `/robots.txt` | Cấm toàn bộ. Không có `sitemap.xml`, `rss.xml`, tìm kiếm hay trang thẻ công khai. |
 | `/login` | Đăng nhập (không có đăng ký; tài khoản do chủ site tạo). |
-| `/admin` | Danh sách mọi bài (mọi trạng thái), 25 bài mỗi trang, lọc theo trạng thái (số trên mỗi chip chỉ đếm, không đọc dòng), ô tìm theo tiêu đề / slug; mỗi bài có liên kết "Series: tên · #n". |
+| `/admin` | Danh sách mọi bài (mọi trạng thái), 25 bài mỗi trang. Bộ lọc kết hợp được qua địa chỉ: `?tag=`, `?status=` (chỉ hiện khi có bài chia sẻ), `?q=` (tìm trong tiêu đề, slug và nội dung bằng `search_my_notes`, kèm đoạn trích). Số trên mỗi chip chỉ đếm, không đọc dòng; mỗi bài có liên kết "Series: tên · #n". |
 | `/admin/new`, `/admin/[id]` | Trình soạn thảo (mục 6). |
 | `/admin/[id]/read` | Trang đọc của chủ bài, mọi trạng thái (kể cả private), dùng chung `NoteReader` với `/p/[token]`. Cần đăng nhập, id của người khác là 404. |
 | `/admin/series`, `/admin/series/[slug]` | **Quản lý series**: danh sách series của bạn (số bài, lần sửa gần nhất) và trang sắp xếp thứ tự (kéo thả hoặc nút lên/xuống, một nút **Save order**). Xem mục 5. |

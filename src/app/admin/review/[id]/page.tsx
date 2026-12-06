@@ -72,7 +72,7 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
           {note.tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {note.tags.map((t) => (
-                <TagChip key={t} tag={t} />
+                <TagChip key={t} tag={t} href={`/admin?tag=${encodeURIComponent(t)}`} />
               ))}
             </div>
           )}

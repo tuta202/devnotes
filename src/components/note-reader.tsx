@@ -25,6 +25,7 @@ export function NoteReader({
   badge,
   actions,
   tags = [],
+  tagHref,
 }: {
   /** Where this browser remembers the reading position and the highlights of the note (any string that is the same every time). */
   storageKey: string;
@@ -34,6 +35,8 @@ export function NoteReader({
   /** Extra buttons before the reading tools (hidden in focus mode and when printing). */
   actions?: ReactNode;
   tags?: string[];
+  /** Makes each tag a link (the owner's page: your posts with that tag). The shared page has no tag at all. */
+  tagHref?: (tag: string) => string;
 }) {
   const toc = extractToc(md);
 
@@ -47,7 +50,7 @@ export function NoteReader({
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {tags.map((t) => (
-                <TagChip key={t} tag={t} />
+                <TagChip key={t} tag={t} href={tagHref?.(t)} />
               ))}
             </div>
           )}

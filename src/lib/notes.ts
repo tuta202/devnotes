@@ -30,6 +30,8 @@ export type AdminNoteRow = {
   series_slug: string | null;
   series_title: string | null;
   series_order: number | null;
+  /** Only in search results: the passage of the text that matched (see parseSnippet), null when only the name matched. */
+  snippet?: string | null;
 };
 
 export type AdminNote = AdminNoteRow & { content_md: string; excerpt: string };
@@ -68,11 +70,25 @@ async function ownerOrFail(supabase: Awaited<ReturnType<typeof createClient>>): 
 /** Notes shown on a page of the admin list. */
 export const ADMIN_NOTES_PER_PAGE = 25;
 
-/** One page of the admin's note list (any status), newest edit first, with how many match in all. */
-export async function listAllNotes({ status, q, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; q?: string; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
+/** The longest search the list accepts. */
+export const MAX_SEARCH_LENGTH = 100;
+
+/**
+ * One page of the signed-in person's notes, with how many match in all. Without `q`: newest edit first. With `q`: the notes whose title,
+ * slug or text match it (accents do not matter), best match first, each with the passage that matched. `status` and `tag` narrow either.
+ */
+export async function listAllNotes({ status, tag, q, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; tag?: string; q?: string; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
   const from = (page - 1) * pageSize;
+  const term = q?.trim().slice(0, MAX_SEARCH_LENGTH);
+  if (term) {
+    const { data, error } = await supabase.rpc("search_my_notes", { p_query: term, p_status: status ?? null, p_tag: tag ?? null, p_limit: pageSize, p_offset: from });
+    if (error) fail("Could not search the notes", error.message);
+    const found = (data ?? []) as (AdminNoteRow & { total: number })[];
+    // every row also carries the total (the same number): it is read once, from the first
+    return { rows: found, total: found[0]?.total ?? 0 };
+  }
   let query = supabase
     .from("notes")
     .select("id,slug,title,status,share_token,tags,updated_at,series_slug,series_title,series_order", { count: "exact" })
@@ -80,8 +96,7 @@ export async function listAllNotes({ status, q, page = 1, pageSize = ADMIN_NOTES
     .order("updated_at", { ascending: false })
     .range(from, from + pageSize - 1);
   if (status) query = query.eq("status", status);
-  const term = q?.trim().replace(/[%_,()]/g, " ");
-  if (term) query = query.or(`title.ilike.%${term}%,slug.ilike.%${term}%`);
+  if (tag) query = query.contains("tags", [tag]);
   const { data, error, count } = await query;
   if (pastTheEnd(error)) return { rows: [], total: 0 };
   if (error) fail("Could not load notes", error.message);
@@ -110,15 +125,20 @@ export async function getNoteById(id: string): Promise<AdminNote | null> {
   return data as AdminNote | null;
 }
 
-/** The tags the signed-in person already uses, most used first (for the editor's suggestions). Read from their own notes, any status. */
-export async function listOwnTags(): Promise<string[]> {
+/** The tags the signed-in person uses, with how many notes carry each, most used first. Read from their own notes, any status. */
+export async function listOwnTagCounts(): Promise<{ tag: string; count: number }[]> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
   const { data, error } = await supabase.from("notes").select("tags").eq("owner_id", owner).limit(2000);
   if (error) fail("Could not load tags", error.message);
   const counts = new Map<string, number>();
   for (const row of data as { tags: string[] }[]) for (const t of row.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag]) => tag);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, count }));
+}
+
+/** The names of those tags (for the editor's suggestions). */
+export async function listOwnTags(): Promise<string[]> {
+  return (await listOwnTagCounts()).map((t) => t.tag);
 }
 
 /** Slug, title and id of every note of the signed-in person: what [[wiki links]] are matched against. */

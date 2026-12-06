@@ -376,6 +376,31 @@ try {
   check("…the link from before stopping stays dead", r.json?.length === 0, r);
   check("sharing, stopping and renewing do not change the note's \"updated\" date", updatedOf(u.id) === edited1, { before: edited1, after: updatedOf(u.id) });
 
+  console.log("== Search in your own notes ==");
+  const search = (who, query, extra = {}) => who("POST", "/rest/v1/rpc/search_my_notes", { body: { p_query: query, ...extra } });
+  const hasId = (r, id) => Array.isArray(r.json) && r.json.some((row) => row.id === id);
+  const accented = await mk(a, { slug: `hoc-${stamp}`, title: "Hoc lap trinh", content_md: "Chúng ta bắt đầu với lập trình nâng cao.", status: "private", tags: ["hoc"] });
+  r = await search(a, "secret of A");
+  check("A finds their own note by a word of its text, with the passage that matched", hasId(r, x.id) && String(r.json.find((row) => row.id === x.id)?.snippet).includes("\u0001"), r);
+  r = await search(a, "lap trinh");
+  check("…words typed without accents find the accented text", hasId(r, accented?.id), r);
+  r = await search(a, "nâng cao", { p_tag: "hoc" });
+  check("…and the tag filter narrows the search", hasId(r, accented?.id) && !hasId(r, x.id), r);
+  r = await search(b, "secret of A");
+  check("B's search never finds a word of A's text", Array.isArray(r.json) && r.json.length === 0, r);
+  r = await search(b, "A private");
+  check("…nor a title of A", Array.isArray(r.json) && r.json.length === 0, r);
+  r = await search(b, "shared by A");
+  check("…nor the text of A's shared note", Array.isArray(r.json) && r.json.length === 0, r);
+  for (const wild of ["%", "_", "\\"]) {
+    r = await search(b, wild);
+    check(`B searching "${wild}" (a pattern character) gets nothing, not everything`, Array.isArray(r.json) && r.json.length === 0, r);
+  }
+  r = await search(a, "%");
+  check("…and for A it is only a character: no note has one", Array.isArray(r.json) && r.json.length === 0, r);
+  r = await call("POST", "/rest/v1/rpc/search_my_notes", { body: { p_query: "secret" } });
+  check("a visitor who is not signed in cannot search", denied(r), r);
+
   for (const fn of ["search_notes", "list_tags", "list_series"]) {
     // These served the public pages; they stay until the clean-up migration, and must answer nothing in the meantime.
     r = await call("POST", `/rest/v1/rpc/${fn}`, { body: fn === "search_notes" ? { p_query: "secret", p_limit: 10 } : {} });

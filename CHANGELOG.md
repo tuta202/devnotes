@@ -5,6 +5,12 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added (finding your notes)
+- **Search looks inside the text, not only the titles.** The search box now finds words in the title, the slug and the text of your own notes, best match first, each result showing the passage that matched with the matching words highlighted. Accents do not matter ("lap trinh" finds "lập trình" and the other way round); in the text a word must be whole, in titles and slugs a part of a word is enough. This uses the search column that was kept up to date on every save but no longer used since the public pages were removed.
+- **Filter by tag.** Your tags are chips with their counts above the list (the 14 most used, the rest under "+N more tags"); click one to filter, click it again to clear. Tags in the list and on the reading page are links. Tag, status and search combine and stay in the address when you change page.
+- The status filter (All / Private / Anyone with the link) only appears once you have shared a post; before that every post is private and it was noise.
+- New migration `20261216000100_search_my_notes` (additive: apply BEFORE deploying). `check:security` covers it (nobody finds another person's text, a visitor cannot call it, `%` `_` `\` are plain characters); it was also run backwards (three deliberate leaks fail).
+
 ### Changed (share links)
 - **A shared note is opened by a random secret, not by its slug.** The link is `/p/<32 random characters>`: before, `/p/<slug>` could be guessed from a title. The database makes the secret while the note is shared (a client cannot choose it) and removes it when sharing stops. The shared page and its preview card show nothing but title, text, summary and date (no tags, no slug, no ids), and the page asks browsers not to pass its address on to other sites.
 - **Sharing has its own controls in the editor** ("Share by link", it acts at once, Save never changes it): Create share link, Copy link, Make a new link (the old one stops working at once, cached copy included) and Stop sharing (sharing again makes a different link). Sharing, stopping and renewing no longer change the note's "updated" date. The "Status" box is gone from the editor, and so is the status of a draft kept in the browser.

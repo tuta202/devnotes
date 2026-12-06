@@ -1,6 +1,6 @@
 # Mô hình dữ liệu
 
-Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 17 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
+Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 20 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
 
 ## 1. Bảng
 
@@ -25,7 +25,7 @@ erDiagram
 
 Ràng buộc đáng chú ý trên `notes`: `slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'` và ≤ 100 ký tự; tiêu đề 1..200; tóm tắt ≤ 500; **`content_md` ≤ 200.000 ký tự** (giữ vector tìm kiếm xa giới hạn 1 MB của `tsvector`); tối đa 10 thẻ; cột series hoặc có cả `series_title` và `series_slug` hoặc không có cái nào; `series_order` trong 0..9999. Luật ở form (`note-schema.ts`, zod) khớp với các ràng buộc này, nên lỗi hiện ra ở form trước khi DB phải từ chối.
 
-Chỉ mục: `notes(owner_id, updated_at desc)` (danh sách của mỗi người), unique `(owner_id, slug)`, unique `share_token where share_token is not null`, GIN trên `tags` và trên `search` (còn trong DB, không còn dùng), `notes(series_slug, series_order) where series_slug is not null` (series), `note_revisions(note_id, created_at desc)`, `note_reviews(due_on)`.
+Chỉ mục: `notes(owner_id, updated_at desc)` (danh sách của mỗi người), unique `(owner_id, slug)`, unique `share_token where share_token is not null`, GIN trên `tags` và trên `search` (dùng cho `search_my_notes`), `notes(series_slug, series_order) where series_slug is not null` (series), `note_revisions(note_id, created_at desc)`, `note_reviews(due_on)`.
 
 ## 2. Hàm (RPC)
 
@@ -44,13 +44,14 @@ Chỉ mục: `notes(owner_id, updated_at desc)` (danh sách của mỗi người
 | `admin_revoke_sessions(id)` | security definer | Xoá mọi phiên của một người (sau đặt lại mật khẩu, đổi email, xoá). Từ chối chủ site. Chỉ chủ site gọi. |
 | `admin_log(...)`, `admin_list_audit(limit)` | security definer | Ghi / đọc nhật ký hoạt động. Người ghi luôn là người gọi, không phải tham số. Chỉ chủ site. |
 | `review_digest(token, today)` | security definer | Danh sách bài đến hạn ôn cho email hằng ngày, **chỉ bài của chủ site** (email gửi tới địa chỉ của chủ site); **chỉ trả lời khi token đúng** (mục 6). |
+| `search_my_notes(query, status, tag, limit, offset)` | security definer | Tìm trong tiêu đề, slug **và nội dung** bài **của người gọi** (kiểm `owner_id = auth.uid()` ngay trong hàm vì nó bỏ qua RLS để gọi `fold_accents`; `anon` không được gọi). Dùng cột `search` (từ nguyên dạng và đã bỏ dấu), nên "lap trinh" ra "lập trình"; tiêu đề/slug khớp một phần (ký tự `%` `_` `\` được escape). Trả thêm `snippet` (đoạn khớp, từ khớp nằm giữa `chr(1)` và `chr(2)`, chỉ cắt cho các dòng của trang) và `total` (tổng số khớp). Xếp: khớp tên, độ khớp, ngày sửa. |
 | `fold_accents(text)`, `notes_search_vector(...)` | hàm nội bộ | Tính vector tìm kiếm; `revoke` khỏi mọi role API. |
 
 Các hàm đọc dùng **security invoker** nên RLS vẫn quyết định thấy gì; chỉ những hàm buộc phải vượt RLS (bài unlisted, token cron) mới là security definer và chúng kiểm tra điều kiện bên trong.
 
 ## 3. Trigger trên `notes`
 
-- **`notes_before_write`** (BEFORE INSERT OR UPDATE, security definer): đặt `updated_at = now()`, giữ `published_at` như cũ khi bài thành `published` (không còn xảy ra), và dựng lại `search`. **Trường hợp đặc biệt:** nếu một UPDATE chỉ đổi `series_order` (mọi cột khác y nguyên) thì giữ nguyên `updated_at` và `search` rồi thoát luôn. Lý do: dựng lại vector đọc toàn bộ văn bản (≤ 200.000 ký tự, hai lần vì bỏ dấu); đổi vị trí trong series không phải là sửa bài, không được làm "Edited" nhảy sang hôm nay (kể cả `lastmod` trong sitemap). Mọi cập nhật khác hành xử như cũ.
+- **`notes_before_write`** (BEFORE INSERT OR UPDATE, security definer): đặt `share_token` theo trạng thái (có đúng khi `unlisted`, client không chọn được), đặt `updated_at = now()` và dựng lại `search`. **Trường hợp đặc biệt:** nếu một UPDATE chỉ đổi `series_order`, trạng thái hoặc `share_token` (chữ của bài y nguyên) thì giữ nguyên `updated_at` và `search` rồi thoát luôn. Lý do: dựng lại vector đọc toàn bộ văn bản (≤ 200.000 ký tự, hai lần vì bỏ dấu); đổi vị trí trong series không phải là sửa bài, không được làm "Edited" nhảy sang hôm nay (kể cả `lastmod` trong sitemap). Mọi cập nhật khác hành xử như cũ.
 - **`notes_snapshot`** (BEFORE UPDATE, security definer): khi **tiêu đề / văn bản / tóm tắt / tag** đổi và chưa có bản nào trong 5 phút gần nhất thì chép trạng thái cũ vào `note_revisions`, rồi chỉ giữ 50 bản mới nhất của bài. Nhờ vậy một loạt Ctrl+S liên tiếp giữ lại trạng thái *trước* loạt đó, và đổi thứ tự series không tạo bản lịch sử.
 
 ## 4. Tìm kiếm không dấu
@@ -63,7 +64,7 @@ Cấu hình `simple` của Postgres (không stemming) để chữ Việt và thu
 | `lập trình` | khớp dạng nguyên (và chỉ chữ đúng dấu đó) |
 | `lập trinh` | mỗi từ khớp một trong hai dạng |
 
-Việc nặng làm **lúc lưu**; `search_notes()` không đổi và vẫn là một lần quét chỉ mục GIN. Migration `20261205000100_search_without_accents.sql` cũng dựng lại vector của bài đã có, **tắt trigger đúng một câu lệnh đó** để không đụng `updated_at` và lịch sử.
+Việc nặng làm **lúc lưu**; `search_my_notes()` dùng lại vector đó, nên tìm vẫn là một lần quét chỉ mục GIN (cộng đoạn trích cho tối đa 25 dòng của trang). Migration `20261205000100_search_without_accents.sql` cũng dựng lại vector của bài đã có, **tắt trigger đúng một câu lệnh đó** để không đụng `updated_at` và lịch sử.
 `fold_accents` gọi `unaccent` bằng dạng hai tham số (chỉ rõ từ điển) vì hàm chạy với `search_path` rỗng.
 
 ## 5. Quản lý thứ tự series: `reorder_series`
@@ -101,6 +102,7 @@ Việc nặng làm **lúc lưu**; `search_notes()` không đổi và vẫn là m
 | `20261212000100_no_public_notes` | **Bỏ đăng công khai.** Bài `published` thành `unlisted` (giữ nguyên `updated_at`, liên kết cũ vẫn mở), thêm `notes_never_public` (`status <> 'published'`), bỏ policy "published notes are public" và `revoke select` của `anon`, `get_public_note` chỉ trả bài `unlisted`. Tương thích với code cũ (trang công khai của nó chỉ còn trống). |
 | `20261212000200_drop_public_functions` | Xoá `search_notes`, `list_tags`, `get_series`, `list_series`, `list_wikilink_sources` và bỏ cột `published_count` của `admin_series_summary`. **Áp SAU khi deploy code mới** (code cũ còn gọi các hàm này). |
 | `20261213000100_user_management` | **Trang People.** `admin_audit` + `admin_log`, `admin_list_audit`, `admin_list_users`, `admin_get_user`, `admin_revoke_sessions` (xem mục 1 và 2). Chỉ thêm, nên áp **trước** khi deploy code dùng chúng. |
+| `20261216000100_search_my_notes` | `search_my_notes(...)`: tìm toàn văn trong bài của chính người gọi, kèm đoạn trích. **Chỉ thêm**: áp **trước** khi deploy. |
 | `20261215000100_share_links` | **Liên kết chia sẻ bằng mã ngẫu nhiên.** Thêm `notes.share_token` (kiểm định dạng, unique, bắt buộc khớp trạng thái: có đúng khi `unlisted`), viết lại `notes_before_write` (trigger đặt/giữ/xoá mã; chia sẻ hay đổi series_order không phải là sửa bài nên không đổi `updated_at`), cấp mã cho các bài `unlisted` hiện có, thêm `get_shared_note` và `renew_share_link`. **Chỉ thêm**: áp **trước** khi deploy. |
 | `20261215000200_drop_slug_links` | Xoá `get_public_note(slug)` và chỉ mục `notes_shared_slug_key`. Áp **sau** khi deploy; từ đó liên kết kiểu `/p/<slug>` ngừng mở. |
 | `20261214000100_ai_limits_and_digests` | **Hạn mức AI và email theo người.** `user_settings`, `ai_usage`, `ai_spend`, `ai_refund`, `ai_add_tokens`, `my_account`, `set_my_review_email`, `admin_set_ai_limit`, `admin_ai_overview`, `review_digest_people`; thêm `ai_limit_changed` vào nhật ký. Chủ site hiện có được đặt `review_email = true` (không đổi hành vi). Chỉ thêm, áp **trước** khi deploy. `review_digest` cũ vẫn còn cho code cũ. |

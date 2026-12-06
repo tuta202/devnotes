@@ -35,7 +35,10 @@ Công cụ đọc dưới đây dùng cho cả hai trang (dấu tô và vị tr�
 - **Tô sáng (Highlights)** (chỉ lưu trong trình duyệt của người đọc, không đồng bộ): chọn chữ rồi bấm **Highlight** (hoặc phím `H`) để tô vàng; lần sau mở lại vẫn còn, bấm vào dấu tô để bỏ. Dấu tô dùng CSS Custom Highlight API (Chrome, Edge, Safari 17.2+, Firefox 140+); trình duyệt cũ hơn không hiện dấu tô.
 - **Chế độ tập trung:** phím `F` (hoặc nút mũi tên trong thanh công cụ phía trên bài) ẩn header và mục lục; `Esc` hoặc nút "Exit focus" thoát.
 - **In / PDF:** Ctrl/⌘+P (hoặc nút máy in) in riêng bài viết, đen trên trắng, ghi rõ địa chỉ của liên kết ngoài, và khối code được xuống dòng thay vì bị cắt.
-- **Danh sách bài của bạn** (`/admin`) phân trang 25 bài mỗi trang và giữ bộ lọc trạng thái (All / Private / Anyone with the link); ô tìm theo tiêu đề hoặc slug.
+- **Danh sách bài của bạn** (`/admin`) phân trang 25 bài mỗi trang. Bấm tiêu đề mở trang đọc; mỗi bài có nút Read, Edit và (bài đang chia sẻ) nút mở trang chia sẻ.
+- **Tìm kiếm trong ô trên cùng** tìm trong **tiêu đề, slug và nội dung** bài của bạn (không ai khác): gõ "lap trinh" vẫn ra "lập trình" và ngược lại; trong nội dung phải khớp **cả từ** ("service" ra "Service", "kube" không ra giữa chữ "kube-proxy"... nhưng ra tiêu đề "Kubernetes"), còn tiêu đề và slug khớp một phần được. Kết quả xếp bài khớp tên trước, rồi bài khớp tốt hơn, rồi bài mới sửa; mỗi kết quả hiện **đoạn trích** có từ khớp được tô sáng. Ký tự `%`, `_`, `\` và dấu ngoặc chỉ là ký tự thường.
+- **Lọc theo tag:** các tag của bạn hiện thành chip có số bài (14 tag dùng nhiều nhất, phần còn lại trong "+N more tags"); bấm một chip để lọc, bấm lại để bỏ. Tag trên mỗi dòng và trên trang đọc cũng bấm được. Tag, trạng thái và tìm kiếm **kết hợp được** và cùng giữ trong địa chỉ khi chuyển trang.
+- **Lọc theo trạng thái** (All / Private / Anyone with the link) chỉ hiện khi bạn đã chia sẻ ít nhất một bài; trước đó mọi bài đều private nên bộ lọc vô nghĩa.
 - **Giao diện tối** theo hệ thống hoặc chọn tay, không nháy khi tải trang.
 
 ## 3b. Nhiều người dùng (trang People)
