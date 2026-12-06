@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Fixed (the back button)
+- **The browser's Back and Forward buttons now ask before leaving a page with unsaved work** (the editor, the order of a series, answers of a quiz that are not checked yet), like a click on a link already did. It uses the Navigation API, so a browser without it behaves as before. The hook is shared with cloud-cert-prep, where it covers a running exam, the question editor and the access form.
+
 ### Added (highlights on every device)
 - **Highlights are kept in the database on your own reading page**, so a passage marked on the laptop is marked on the phone too. They appear at once and are saved in the background (a failed save takes the mark away again and tells you). Highlights made in this browser before are moved up the first time you read that note here. On the page of a note shared by link, a visitor's highlights still stay in the visitor's browser. Highlights are part of `npm run backup`.
 - New migration `20261219000100_note_highlights` (additive: apply BEFORE deploying): a table nobody writes directly, and two functions that check the note is yours, keep only the known fields, skip duplicates and keep the newest 200. Two devices adding at the same moment both keep their mark. `check:security` covers it (other people, visitors, malformed marks, the cap); it was also run backwards.
