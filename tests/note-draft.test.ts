@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DRAFT_MAX_AGE_MS, draftKey, fieldsKey, isWorthKeeping, parseDraft, readDraft, removeDraft, serializeDraft, writeDraft, type DraftFields } from "@/lib/note-draft";
 
 const NOW = 1_800_000_000_000;
-const base: DraftFields = { title: "Hello", slug: "hello", tags: "a, b", excerpt: "", status: "private", content: "text", series: "", order: "" };
+const base: DraftFields = { title: "Hello", slug: "hello", tags: "a, b", excerpt: "", content: "text", series: "", order: "" };
 
 /** A stand-in for localStorage. */
 function fakeStore(initial: Record<string, string> = {}) {
@@ -29,6 +29,11 @@ describe("comparing fields", () => {
     expect(fieldsKey({ ...base, tags: "a,b" })).toBe(fieldsKey(base));
     expect(fieldsKey({ ...base, series: " Intro ", order: " 2 " })).toBe(fieldsKey({ ...base, series: "Intro", order: "2" }));
   });
+  it("does not know about sharing: a draft written by an older version (with a status) is still read, and the status is not compared", () => {
+    const old = JSON.stringify({ v: 1, savedAt: NOW, fields: { ...base, status: "unlisted" } });
+    expect(parseDraft(old, NOW)?.fields.title).toBe("Hello");
+    expect(fieldsKey({ ...base, ...({ status: "unlisted" } as object) } as DraftFields)).toBe(fieldsKey(base));
+  });
   it("keeps a draft only when it differs from the note", () => {
     expect(isWorthKeeping(base, base)).toBe(false);
     expect(isWorthKeeping({ ...base, content: "more text" }, base)).toBe(true);
@@ -46,9 +51,8 @@ describe("parseDraft", () => {
       expect(parseDraft(raw, NOW)).toBeNull();
     }
   });
-  it("rejects a field of the wrong type or an unknown status", () => {
+  it("rejects a field of the wrong type or a missing one", () => {
     expect(parseDraft(JSON.stringify({ v: 1, savedAt: NOW, fields: { ...base, title: 5 } }), NOW)).toBeNull();
-    expect(parseDraft(JSON.stringify({ v: 1, savedAt: NOW, fields: { ...base, status: "deleted" } }), NOW)).toBeNull();
     const withoutContent: Partial<DraftFields> = { ...base };
     delete withoutContent.content;
     expect(parseDraft(JSON.stringify({ v: 1, savedAt: NOW, fields: withoutContent }), NOW)).toBeNull();

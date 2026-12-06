@@ -23,11 +23,13 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
   if (!note) notFound();
 
   // Your own [[links]] open the other note for reading, the same way.
-  const md = resolveWikilinks(note.content_md, index, { href: (n) => (n.id ? `/admin/${n.id}/read` : `/p/${n.slug}`) });
-  const shared = note.status !== "private";
+  const md = resolveWikilinks(note.content_md, index);
+  const shareToken = note.share_token;
+  const shared = shareToken !== null;
 
   return (
     <NoteReader
+      storageKey={note.slug}
       note={note}
       md={md}
       tags={note.tags}
@@ -38,7 +40,7 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
             <IconEdit className="size-4" /> Edit
           </Link>
           {shared && (
-            <Link href={`/p/${note.slug}`} target="_blank" className={buttonClass({ variant: "ghost", size: "sm" })}>
+            <Link href={`/p/${shareToken}`} target="_blank" className={buttonClass({ variant: "ghost", size: "sm" })}>
               <IconExternal className="size-4" /> Shared page
             </Link>
           )}

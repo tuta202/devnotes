@@ -37,7 +37,7 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
 
   const today = todayLocal();
   const overdue = daysBetween(review.due_on, today);
-  const md = resolveWikilinks(note.content_md, index, { href: (n) => (n.id ? `/admin/${n.id}/read` : `/p/${n.slug}`) });
+  const md = resolveWikilinks(note.content_md, index);
   // The saved questions with how each went, whether the note was edited since, and the last quiz: from the database only, no AI call.
   // When this fails the panel asks again by itself (and says so if it cannot).
   const quiz = ai.enabled ? await quizOverview(note.id, note.content_md).catch(() => undefined) : undefined;

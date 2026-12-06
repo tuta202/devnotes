@@ -1,6 +1,6 @@
 import { SiteHeader } from "@/components/site-header";
 
-/** Frame of a note that was shared by link (/p/<slug>): the only page of DevNotes that can be opened without signing in. */
+/** Frame of a note that was shared by link (/p/<token>): the only page of DevNotes that can be opened without signing in. */
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
     <>

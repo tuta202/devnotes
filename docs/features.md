@@ -11,7 +11,7 @@ Danh sách đầy đủ những gì DevNotes làm được, gom theo việc bạ
 - **Ảnh:** dán ảnh chụp màn hình, thả tệp ảnh, hoặc nút "Image". Ảnh vào bucket công khai `note-images` (PNG, JPG, WebP, GIF, tối đa 5 MB; SVG bị từ chối) và Markdown nhận `![alt](url)`. Ảnh được nén ngay trong trình duyệt.
 - **Bản nháp:** chữ chưa lưu được chép vào trình duyệt (local storage) sau khi bạn ngừng gõ một lát. Sau khi trình duyệt sập, mất mạng hay đóng tab, mở lại bài sẽ hỏi "Restore draft" hoặc "Discard"; không có gì tự áp dụng và chưa lưu gì cho tới khi bấm Save. Bản nháp bị xoá khi lưu và bị bỏ sau 30 ngày.
 - **Lịch sử:** mỗi lần đổi chữ của bài, bản trước được giữ lại (tối đa một bản mỗi 5 phút, 50 bản mới nhất mỗi bài). "History" trong trình soạn thảo xem trước một bản; "Restore this version" nạp nó vào trình soạn thảo, chưa đổi gì cho tới khi bạn lưu.
-- **Hai trạng thái:** `private` (chỉ bạn) và `unlisted` (ai có liên kết xem được mà không cần đăng nhập, không bao giờ nằm trong danh sách, có `noindex`). **Không còn đăng công khai**: DevNotes là sổ ghi chú cá nhân, và cơ sở dữ liệu từ chối trạng thái `published`.
+- **Hai trạng thái:** `private` (chỉ bạn) và `unlisted` (ai có liên kết xem được mà không cần đăng nhập, không bao giờ nằm trong danh sách, có `noindex`; liên kết chứa **mã ngẫu nhiên**, không phải tiêu đề hay slug). **Không còn đăng công khai**: DevNotes là sổ ghi chú cá nhân, và cơ sở dữ liệu từ chối trạng thái `published`.
 
 ## 2. Cú pháp mở rộng trong bài
 
@@ -27,9 +27,9 @@ Danh sách đầy đủ những gì DevNotes làm được, gom theo việc bạ
 
 Có hai trang đọc, **cùng một bộ công cụ** (component `NoteReader`):
 - **Trang đọc của bạn** `/admin/<id>/read`: mở được với **mọi** bài của bạn, kể cả `private` (bài private không có trang chia sẻ nên đây là nơi duy nhất đọc chúng cho dễ chịu). Cần đăng nhập; bài của người khác là 404. Bấm tiêu đề bài trong danh sách mở trang này (sửa bài thì bấm nút **Edit**); nút **Read** cũng có trong trình soạn thảo (mở tab mới, hiện bản đã lưu); có thêm nút Edit, và với bài unlisted có nút mở trang chia sẻ. `[[liên kết]]` tới bài khác của bạn mở thẳng trang đọc của bài đó. Chế độ tập trung ẩn cả thanh bên và thanh trên của ứng dụng.
-- **Trang chia sẻ** `/p/<slug>` là trang **duy nhất** mở được mà không cần đăng nhập, và chỉ cho bài `unlisted`. Nó nhẹ có chủ đích: tiêu đề, nội dung, mục lục. Không có tên tác giả, thẻ, series, bài liên quan hay liên kết sang bài khác của bạn.
+- **Trang chia sẻ** `/p/<mã>` (mã gồm 32 ký tự ngẫu nhiên do database tạo) là trang **duy nhất** mở được mà không cần đăng nhập, và chỉ cho bài `unlisted`. Nó nhẹ có chủ đích: tiêu đề, nội dung, mục lục. Không có tên tác giả, thẻ, series, bài liên quan hay liên kết sang bài khác của bạn.
 
-Công cụ đọc dưới đây dùng cho cả hai trang (dấu tô và vị trí đọc nhớ theo slug của bài, nên hai trang chia sẻ chung):
+Công cụ đọc dưới đây dùng cho cả hai trang (dấu tô và vị trí đọc nhớ theo trình duyệt; trang đọc của bạn nhớ theo slug, trang chia sẻ nhớ theo mã, nên hai trang không dùng chung dấu tô):
 
 - **Menu Aa:** chọn font (không chân hay có chân), độ rộng cột và giãn dòng, cạnh nút cỡ chữ A− / A+; lưu theo thiết bị của người đọc. Vị trí đọc, thanh tiến độ và mục lục tô sáng mục đang đọc cũng có.
 - **Tô sáng (Highlights)** (chỉ lưu trong trình duyệt của người đọc, không đồng bộ): chọn chữ rồi bấm **Highlight** (hoặc phím `H`) để tô vàng; lần sau mở lại vẫn còn, bấm vào dấu tô để bỏ. Dấu tô dùng CSS Custom Highlight API (Chrome, Edge, Safari 17.2+, Firefox 140+); trình duyệt cũ hơn không hiện dấu tô.
@@ -50,7 +50,12 @@ Mỗi người có tài khoản và một sổ ghi chú **riêng**: bài, tag, s
 
 ## 4. Chia sẻ
 
-Đổi trạng thái một bài sang **Anyone with the link**, rồi bấm **Open shared page** để lấy địa chỉ. Người nhận mở được ngay, không cần tài khoản. Trang có `noindex` và `robots.txt` cấm toàn bộ, nên công cụ tìm kiếm không lập chỉ mục. Mỗi bài có ảnh xem trước riêng 1200×630 (tiêu đề, thẻ, ngày) và thẻ Open Graph/Twitter, để link dán vào chat hiện thành thẻ đẹp. Đổi bài về `private` hoặc xoá bài là liên kết ngừng mở được ngay. Đổi **slug** làm liên kết cũ hỏng.
+Trong trình soạn thảo, khung **Share by link** (hiện sau khi bài đã được lưu lần đầu) làm việc **ngay**, không cần bấm Save, và Save không bao giờ đổi việc chia sẻ:
+- **Create share link:** tạo liên kết `/p/<mã>`; ô liên kết có nút **Copy link** và **Open**. Người nhận mở được ngay, không cần tài khoản. Trang có `noindex`, `referrer: no-referrer` (liên kết ngoài trong bài không nhận được địa chỉ chứa mã) và `robots.txt` cấm toàn bộ. Mỗi bài có ảnh xem trước 1200×630 (tiêu đề, ngày) và thẻ Open Graph/Twitter; ảnh và thẻ không hiện thẻ tag hay slug.
+- **Make a new link:** mã mới, **liên kết cũ ngừng mở ngay** (kể cả bản đã cache). Dùng khi lỡ gửi nhầm người.
+- **Stop sharing:** bài về `private`, mã bị xoá, liên kết ngừng mở ngay. Chia sẻ lại sau đó tạo mã **khác**, liên kết cũ không bao giờ sống lại. Xoá bài cũng làm liên kết ngừng mở.
+- Chia sẻ, dừng chia sẻ và đổi liên kết **không đổi ngày "updated"** của bài.
+- Slug (ô "Name for [[links]]") chỉ còn để dùng cho `[[…]]`, tên tệp xuất/nhập; đổi slug **không** ảnh hưởng liên kết đã chia sẻ.
 
 
 ## 5. Ôn lại và tự kiểm tra

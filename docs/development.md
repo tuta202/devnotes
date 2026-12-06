@@ -24,9 +24,9 @@ Hai dự án **sao chép tay** một bộ UI nhỏ. `scripts/check-ui-sync.mjs` 
 - **Next.js phiên bản này khác kiến thức cũ** (xem `AGENTS.md`): đọc `node_modules/next/dist/docs/` trước khi viết code mới (ví dụ `proxy.ts` thay `middleware.ts`, `PageProps<"/route">` có kiểu sinh sẵn).
 - **`.next/types` cũ gây lỗi `tsc`** kiểu `AppRoutes` không có route mới: chạy `next build` (hoặc `next dev`) để sinh lại. Thêm route mới thì cần bước này trước khi `tsc` hết lỗi.
 - **Dev server cũ gây cảnh báo hydration giả** sau khi đổi component/route: khởi động lại `next dev` trước khi tin vào cảnh báo.
-- **Đừng thêm `proxy`/cookie vào trang chia sẻ `/p/[slug]`**: đọc cookie làm trang mất cache (xem [performance.md](performance.md) mục 2). Trang đó chỉ dùng `createPublicClient()` và `get_public_note`.
+- **Đừng thêm `proxy`/cookie vào trang chia sẻ `/p/[token]`**: đọc cookie làm trang mất cache (xem [performance.md](performance.md) mục 2). Trang đó chỉ dùng `createPublicClient()` và `get_shared_note`. Cũng đừng để `NoteReader` đọc cookie hay header (nó dùng cho cả trang này).
 - **Mọi server action phải bắt đầu bằng `requireUser()`** (hay `requireAdmin()` cho việc chỉ chủ site làm). Một truy vấn về bài phải lọc theo chủ (`ownerOrFail` trong `lib/notes.ts`) **và** DB phải tự kiểm bài thuộc người gọi: hàm `security definer` bỏ qua RLS nên **phải** kiểm `owner_id = auth.uid()` bên trong, và phải có phép thử trong `scripts/security-check.mjs`; `revoke execute … from public, anon` rồi `grant` cho `authenticated`.
-- **Hàm đổi kiểu kết quả không `create or replace` được**: phải `drop function` rồi tạo lại (đã làm cho `get_public_note` khi thêm cột series).
+- **Hàm đổi kiểu kết quả không `create or replace` được**: phải `drop function` rồi tạo lại (đã làm cho `get_public_note` khi thêm cột series; hàm này nay đã được thay bằng `get_shared_note`).
 - **Biến plpgsql tên `found` đụng với `FOUND` có sẵn**: đặt tên khác (đã gặp, hàm series dùng `matched`).
 - **`row(s.*)` trong plpgsql/SQL thử có thể báo "record type has not been registered"**: ghép chuỗi thay vì dựng bản ghi tạm.
 - **Thay đổi hàng loạt cột trên `notes` đi qua trigger `notes_before_write`** (dựng lại vector, đổi `updated_at`). Nếu cần cập nhật hàng loạt mà không muốn thế, phải tắt trigger đúng một câu lệnh như migration tìm không dấu đã làm, hoặc mở rộng điều kiện bỏ qua trong trigger.

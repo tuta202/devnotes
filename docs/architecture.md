@@ -15,7 +15,7 @@ flowchart LR
 ```
 
 - **Hai kiểu client Supabase ở server**, chọn theo việc cần làm (`src/lib/supabase/`):
-  - `public.ts`: role `anon`, **không đọc cookie**, nên trang chia sẻ dựng được một lần rồi cache. Việc duy nhất nó làm được là hỏi `get_public_note(slug)` (bài `unlisted`); `anon` không còn quyền đọc bảng `notes`.
+  - `public.ts`: role `anon`, **không đọc cookie**, nên trang chia sẻ dựng được một lần rồi cache. Việc duy nhất nó làm được là hỏi `get_shared_note(mã)` (bài `unlisted`); `anon` không còn quyền đọc bảng `notes`.
   - `server.ts`: client theo phiên đăng nhập của người gọi; dùng trong `/admin` và server action. RLS cho mỗi người đọc/ghi **bài của chính họ**.
   - `client.ts` (trình duyệt): chỉ dùng để tải ảnh lên bucket (vào thư mục `<user id>/`) bằng phiên của người dùng; `proxy.ts`: làm mới phiên.
 - **Service-role key: chỉ để quản lý người.** Mọi thứ khác chạy bằng phiên của người dùng hoặc role `anon`. Riêng trang **People** cần key này (Auth Admin API: tạo tài khoản, đặt lại mật khẩu, đổi email, xoá, xoá ảnh của người bị xoá). `lib/supabase/admin.ts` là **nơi duy nhất** tạo client đó, có `import "server-only"`, và `adminCall()` (`lib/admin-guard.ts`) chỉ tạo nó **sau khi** hỏi DB `is_admin()` bằng phiên của chính người gọi. Không đặt key thì trang People báo thiếu key và mọi thứ khác vẫn chạy. Cron nhắc ôn **không** dùng nó (xem [security.md](security.md) mục 3). `create-admin`, `import:notes`, `backup`, `check:security` đọc nó từ `.env.local` ở máy cá nhân.
@@ -24,7 +24,7 @@ flowchart LR
 
 | Loại trang | Cách render | Làm mới |
 |---|---|---|
-| Trang chia sẻ `/p/[slug]` và ảnh xem trước `p/[slug]/opengraph-image` | **Cache theo yêu cầu**: `export const revalidate = 86400` (1 ngày); dựng ở lần xem đầu rồi cache. Lưu hoặc xoá bài gọi `revalidatePath("/", "layout")` nên đổi trạng thái hay slug có hiệu lực ngay. | Khi lưu/xoá bài, hoặc sau 1 ngày |
+| Trang chia sẻ `/p/[token]` và ảnh xem trước `p/[token]/opengraph-image` | **Cache theo yêu cầu**: `export const revalidate = 86400` (1 ngày); dựng ở lần xem đầu rồi cache. Lưu hoặc xoá bài gọi `revalidatePath("/", "layout")` và dừng chia sẻ / đổi liên kết cũng gọi nó, nên liên kết cũ ngừng mở ngay (đã thử với trang đã cache). | Khi lưu/xoá bài, hoặc sau 1 ngày |
 | `/` | Chuyển hướng tới `/admin` (người chưa đăng nhập được `proxy` đưa tiếp tới `/login`) | Mỗi lần |
 | `/admin/**`, `/login` | Động, có `proxy` làm mới phiên và chặn người chưa đăng nhập | Mỗi lần |
 
@@ -36,12 +36,12 @@ Trong một lần render: `getPublicNote` bọc `React.cache`, vì `generateMeta
 
 | Route | Vai trò |
 |---|---|
-| `/p/[slug]` | **Bài được chia sẻ bằng liên kết** (chỉ bài `unlisted`): Markdown dựng ở server (Shiki tô màu code, mục lục, thời gian đọc), `noindex`, ảnh chia sẻ 1200×630. Không có tên tác giả, thẻ, series hay liên kết sang bài khác; `[[…]]` chỉ hiện chữ. Công cụ đọc: mục lục tô sáng mục đang đọc, thanh tiến độ, về đầu trang, phóng to ảnh, nhớ vị trí đọc theo thiết bị, cỡ chữ A−/A+, menu Aa, tô sáng, chế độ tập trung, in. |
+| `/p/[token]` | **Bài được chia sẻ bằng liên kết** (mã ngẫu nhiên, chỉ bài `unlisted`; mã sai định dạng là 404 mà không hỏi database): Markdown dựng ở server (Shiki tô màu code, mục lục, thời gian đọc), `noindex`, ảnh chia sẻ 1200×630. Không có tên tác giả, thẻ, series hay liên kết sang bài khác; `[[…]]` chỉ hiện chữ. Công cụ đọc: mục lục tô sáng mục đang đọc, thanh tiến độ, về đầu trang, phóng to ảnh, nhớ vị trí đọc theo thiết bị, cỡ chữ A−/A+, menu Aa, tô sáng, chế độ tập trung, in. |
 | `/robots.txt` | Cấm toàn bộ. Không có `sitemap.xml`, `rss.xml`, tìm kiếm hay trang thẻ công khai. |
 | `/login` | Đăng nhập (không có đăng ký; tài khoản do chủ site tạo). |
 | `/admin` | Danh sách mọi bài (mọi trạng thái), 25 bài mỗi trang, lọc theo trạng thái (số trên mỗi chip chỉ đếm, không đọc dòng), ô tìm theo tiêu đề / slug; mỗi bài có liên kết "Series: tên · #n". |
 | `/admin/new`, `/admin/[id]` | Trình soạn thảo (mục 6). |
-| `/admin/[id]/read` | Trang đọc của chủ bài, mọi trạng thái (kể cả private), dùng chung `NoteReader` với `/p/[slug]`. Cần đăng nhập, id của người khác là 404. |
+| `/admin/[id]/read` | Trang đọc của chủ bài, mọi trạng thái (kể cả private), dùng chung `NoteReader` với `/p/[token]`. Cần đăng nhập, id của người khác là 404. |
 | `/admin/series`, `/admin/series/[slug]` | **Quản lý series**: danh sách series của bạn (số bài, lần sửa gần nhất) và trang sắp xếp thứ tự (kéo thả hoặc nút lên/xuống, một nút **Save order**). Xem mục 5. |
 | `/admin/review`, `/admin/review/[id]` | Hàng đợi ôn bài đến hạn (badge ở menu) và trang đọc lại với ba nút chấm điểm. |
 | `/admin/export` | Route tải `.zip` mọi bài (`.md` kèm front matter); tự kiểm tra phiên admin. |
@@ -55,7 +55,7 @@ scripts/               create-admin.mjs, import-notes.mts, backup.mts, check-ui-
 src/
   proxy.ts             làm mới phiên; chỉ chạy ở /admin và /login
   app/
-    (site)/            chỉ trang chia sẻ /p/[slug] (layout chỉ có header nhỏ)
+    (site)/            chỉ trang chia sẻ /p/[token] (layout chỉ có header nhỏ)
     page.tsx           "/" chuyển tới /admin
     admin/             danh sách, soạn, series/, review/, export; actions.ts = server action của admin
     api/cron/…         cron nhắc ôn
@@ -73,7 +73,7 @@ src/
     review.ts, reviews.ts, review-email.ts, cron-auth.ts   nhắc ôn
     note-schema.ts     luật dữ liệu bài (zod) khớp với ràng buộc của DB
     note-draft.ts, images.ts, compress-image.ts, upload-image.ts, wikilinks.ts, toc.ts, frontmatter.ts, text.ts …
-    supabase/          client công khai (chỉ get_public_note) / theo phiên / trình duyệt / proxy
+    supabase/          client công khai (chỉ get_shared_note) / theo phiên / trình duyệt / proxy
 tests/                 vitest: slug, tag, front matter, ảnh, wikilink, mục lục, bản nháp, nhắc ôn, cron, series …
 ```
 

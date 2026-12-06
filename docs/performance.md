@@ -15,7 +15,7 @@ Nguyên tắc chung của dự án: đưa việc nặng về **lúc lưu** (hi�
 
 ## 2. Trang chia sẻ: gần như không tính toán lúc đọc
 
-Chỉ còn một trang mở được khi chưa đăng nhập: `/p/[slug]`, cho bài `unlisted`. (Trước đây có cả trang chủ, thẻ, series, RSS, sitemap; đã gỡ cùng với đăng công khai.)
+Chỉ còn một trang mở được khi chưa đăng nhập: `/p/[token]`, cho bài `unlisted`. (Trước đây có cả trang chủ, thẻ, series, RSS, sitemap; đã gỡ cùng với đăng công khai.)
 
 - **Cache:** trang khai báo `export const revalidate = 86400`. Lần xem đầu dựng HTML (Markdown, Shiki, mục lục chạy một lần), các lần sau nhận từ cache.
 - **Làm mới ngay khi lưu, không cần đợi một ngày:** server action gọi `revalidatePath("/", "layout")` khi lưu/xoá bài, nên đổi về `private`, đổi slug hay xoá có hiệu lực ngay. Lưu thứ tự series chỉ làm mới hai trang admin (mục 3).

@@ -7,7 +7,7 @@ Mô hình: **mỗi người có sổ ghi chú riêng** (người được chủ 
 
 | Vai | Cách xác định | Làm được |
 |---|---|---|
-| Khách (chưa đăng nhập) | Khoá công khai (`anon`) | Chỉ mở được bài `unlisted` **nếu biết slug** (qua `get_public_note`); không đọc được bảng `notes` |
+| Khách (chưa đăng nhập) | Khoá công khai (`anon`) | Chỉ mở được bài `unlisted` **nếu có mã trong liên kết** (qua `get_shared_note`); không đọc được bảng `notes` |
 | Người dùng | Đăng nhập email + mật khẩu | Đọc/ghi **bài của chính mình** cùng lịch sử, lịch ôn, quiz, ảnh trong thư mục của mình |
 | Chủ site | Như người dùng, và có dòng trong `admins` | Thêm: dùng các tính năng AI (cho tới khi có hạn mức theo người), email nhắc ôn gửi tới địa chỉ của chủ site; **không** đọc được bài của người khác |
 | Vercel Cron | `Authorization: Bearer CRON_SECRET` | Gọi `/api/cron/review-digest` |
@@ -18,7 +18,8 @@ Tài khoản chủ site tạo **một lần** bằng `scripts/create-admin.mjs`,
 
 ### 2.1 RLS và quyền bảng (lớp chính)
 - `notes`: **không còn bài nào đọc được công khai**. `anon` bị `revoke select`; chủ bài có policy SELECT/INSERT/UPDATE/DELETE dùng `owner_id = (select auth.uid())`, thêm `with check` để **không chuyển được bài cho người khác**. Ràng buộc `notes_never_public` khiến chính DB từ chối `published`, kể cả với chủ site hay khi ai đó viết nhầm code.
-- **Bài `unlisted` chỉ mở được qua hàm `get_public_note(slug)`** (security definer, kiểm `status = 'unlisted'`). Hệ quả: API (REST/GraphQL) **không liệt kê được** chúng; ai không có liên kết thì không thấy. Trang của chúng có `noindex`, `robots.txt` cấm toàn bộ, và không nằm trong danh sách hay tìm kiếm nào. Slug của bài chia sẻ là bí mật yếu (đoán được nếu đặt theo tiêu đề): bài nhạy cảm thì giữ `private`.
+- **Bài `unlisted` chỉ mở được qua hàm `get_shared_note(mã)`** (security definer, kiểm `status = 'unlisted'`). Hệ quả: API (REST/GraphQL) **không liệt kê được** chúng; ai không có liên kết thì không thấy. Trang của chúng có `noindex`, `referrer: no-referrer`, `robots.txt` cấm toàn bộ, và không nằm trong danh sách hay tìm kiếm nào.
+- **Mã trong liên kết là bí mật thật, không phải slug.** 32 ký tự hex từ `gen_random_uuid()` (122 bit ngẫu nhiên, không đoán được), do **trigger** đặt: client không chọn, không giữ lại sau khi ngừng chia sẻ và không sao chép được sang bài khác (cái gì client gửi cho `share_token` cũng bị bỏ qua). Trang chỉ nhận đúng định dạng và hàm chỉ trả tiêu đề, nội dung, tóm tắt, ngày (không id, slug, thẻ, series). Vì slug không còn là một phần của liên kết nên slug **không cần khác nhau giữa những người**: trước đây ràng buộc đó khiến thông báo "slug đã dùng" làm lộ việc người khác đang chia sẻ bài với slug ấy. Ai có liên kết vẫn gửi lại cho người khác được: dùng **Make a new link** khi lỡ gửi nhầm, **Stop sharing** để thu hồi.
 - `admins`, `private_config`: `revoke all` khỏi `anon`/`authenticated` (và RLS bật, `private_config` không có policy).
 - `note_revisions`: chỉ chủ của bài đọc (policy kiểm qua bảng `notes`), **chỉ trigger ghi** (security definer); không có policy INSERT/UPDATE/DELETE cho role API.
 - `note_reviews`, `note_quiz_questions`, `note_quiz_attempts`: mọi policy kiểm bài **thuộc người gọi**; `anon` không có quyền nào.
@@ -29,7 +30,7 @@ Mỗi server action gọi `requireUser()` (`lib/admin-guard.ts`; `requireAdmin()
 
 ### 2.3 Hàm database
 - Mọi hàm: `set search_path = ''`, `revoke … from public` rồi cấp lại đúng role.
-- Hàm đọc là **security invoker** (RLS vẫn áp); hàm security definer đều tự kiểm tra: `is_admin`, `get_public_note` (chỉ trả bài đã public/unlisted), `review_digest` (token, chỉ bài của chủ site), `replace_quiz_bank` / `record_quiz_attempt` / `snapshot_note` (bài phải **thuộc người gọi**: vì chúng bỏ qua RLS nên nếu thiếu kiểm này, ai biết id bài là sửa được), cộng hai trigger và hàm tính vector (chỉ tính giá trị cho dòng đang ghi, `revoke` khỏi role API).
+- Hàm đọc là **security invoker** (RLS vẫn áp); hàm security definer đều tự kiểm tra: `is_admin`, `get_shared_note` (chỉ trả bài `unlisted` đúng mã, và chỉ bốn cột), `review_digest` (token, chỉ bài của chủ site), `replace_quiz_bank` / `record_quiz_attempt` / `snapshot_note` (bài phải **thuộc người gọi**: vì chúng bỏ qua RLS nên nếu thiếu kiểm này, ai biết id bài là sửa được), cộng hai trigger và hàm tính vector (chỉ tính giá trị cho dòng đang ghi, `revoke` khỏi role API).
 - Hàm quản trị series: `reorder_series` và `admin_series_summary` là **security invoker** và chỉ xét bài của chính người gọi. `reorder_series` ném `42501` với người chưa đăng nhập. Người ngoài (không đăng nhập) không có quyền `execute` (`revoke … from public, anon`). RLS bảo đảm một lần nữa: dù gọi thẳng, người không phải admin không sửa được dòng nào.
 - Đầu vào của `reorder_series`: kiểu `uuid[]` (không nối chuỗi SQL), ≤ 500 phần tử, không lặp; danh sách phải **khớp đúng** tập bài hiện có của series nên không thể dùng nó để đụng tới bài của series khác (`n.series_slug = p_series_slug` có trong cả điều kiện cập nhật).
 
@@ -96,7 +97,7 @@ Bản nháp ở `localStorage` có thể chứa chữ của bài private. Nó ch
 | Nên làm | Viết script kiểm tấn công cho devnotes (đọc bài private/unlisted bằng khoá `anon`, ghi bằng tài khoản không phải admin, gọi RPC admin từ ngoài). Mô hình mẫu là `cloud-cert-prep/scripts/security-check.mjs`. |
 | Nên làm | Bật MFA cho tài khoản admin (Supabase Auth). |
 | Thấp | Không có giới hạn tốc độ cho `/login`; Supabase Auth có giới hạn riêng. |
-| Thấp | Slug bài `unlisted` là thứ duy nhất che giấu bài: nó không phải bí mật mạnh (chọn slug khó đoán nếu cần), và ai có liên kết đều xem được, kể cả khi chia sẻ lại. |
+| Thấp | Ai có liên kết đều xem được, kể cả khi người nhận chia sẻ lại: liên kết không gắn với một người. Thu hồi bằng "Make a new link" hoặc "Stop sharing". Mã nằm trong địa chỉ nên có thể còn trong lịch sử trình duyệt, tin nhắn và log của proxy của người nhận. |
 | Biết trước | Email nhắc ôn chứa tiêu đề bài private. |
 | Biết trước | "Restructure with AI" gửi chữ của bài (kể cả private) tới OpenAI khi bấm nút. |
 

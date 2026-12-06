@@ -116,8 +116,8 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
                 <Link href={`/admin/${n.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
                   <IconEdit className="size-4" /> Edit
                 </Link>
-                {n.status !== "private" && (
-                  <Link href={`/p/${n.slug}`} target="_blank" aria-label={`Shared page of ${n.title}`} title="Open the shared page" className={buttonClass({ variant: "ghost", size: "sm" })}>
+                {n.share_token && (
+                  <Link href={`/p/${n.share_token}`} target="_blank" aria-label={`Shared page of ${n.title}`} title="Open the shared page" className={buttonClass({ variant: "ghost", size: "sm" })}>
                     <IconExternal className="size-4" />
                   </Link>
                 )}

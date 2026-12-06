@@ -13,19 +13,22 @@ import { extractToc } from "@/lib/toc";
 
 /**
  * The reading view of one note: contents, reading position, highlights, focus mode, print, text size. It is used by the page of a note
- * shared by link (/p/<slug>, for anyone) and by the owner's own reading page (/admin/<id>/read, any status), so both read the same way.
+ * shared by link (/p/<token>, for anyone) and by the owner's own reading page (/admin/<id>/read, any status), so both read the same way.
  *
  * It must not read cookies or headers: the shared page is cached, and one cookie read would make it dynamic.
  * `md` is the content with the [[links]] already resolved by the caller (the two pages link differently).
  */
 export function NoteReader({
+  storageKey,
   note,
   md,
   badge,
   actions,
   tags = [],
 }: {
-  note: { slug: string; title: string; updated_at: string; content_md: string };
+  /** Where this browser remembers the reading position and the highlights of the note (any string that is the same every time). */
+  storageKey: string;
+  note: { title: string; updated_at: string; content_md: string };
   md: string;
   badge: ReactNode;
   /** Extra buttons before the reading tools (hidden in focus mode and when printing). */
@@ -37,8 +40,8 @@ export function NoteReader({
   return (
     <div id="note-layout" className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8 2xl:grid-cols-[minmax(0,56rem)_16rem] 2xl:justify-center print:block">
       <FocusMode />
-      <ReadingTools slug={note.slug} articleId="note-article" />
-      <HighlightTools slug={note.slug} title={note.title} articleId="note-article" />
+      <ReadingTools slug={storageKey} articleId="note-article" />
+      <HighlightTools slug={storageKey} title={note.title} articleId="note-article" />
       <article id="note-article" className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-10">
         <header className="space-y-4 border-b border-border pb-6">
           {tags.length > 0 && (

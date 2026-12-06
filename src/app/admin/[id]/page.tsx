@@ -22,7 +22,7 @@ export default async function EditNotePage({ params }: PageProps<"/admin/[id]">)
         slug: note.slug,
         content_md: note.content_md,
         excerpt: note.excerpt,
-        status: note.status,
+        share_token: note.share_token,
         tags: note.tags,
         series: note.series_title ?? "",
         series_order: note.series_order,

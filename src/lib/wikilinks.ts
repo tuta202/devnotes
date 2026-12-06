@@ -30,16 +30,17 @@ export function findNote(target: string, index: NoteRef[]): NoteRef | undefined 
 }
 
 /**
- * Turns [[…]] into Markdown links to the notes in `index`. A link that matches no note becomes plain text
+ * Turns [[…]] into Markdown links to the notes in `index` (by default to the reading page of your own note, which needs its `id`). A link that matches no note becomes plain text
  * (readers never see brackets), or stays as typed with `keepUnresolved` (the editor preview shows what still needs fixing).
  */
-export function resolveWikilinks(md: string, index: NoteRef[], { keepUnresolved = false, href = (n) => `/p/${n.slug}` }: { keepUnresolved?: boolean; href?: (note: NoteRef) => string } = {}): string {
+export function resolveWikilinks(md: string, index: NoteRef[], { keepUnresolved = false, href = (n) => (n.id ? `/admin/${n.id}/read` : "") }: { keepUnresolved?: boolean; href?: (note: NoteRef) => string } = {}): string {
   return outsideCode(md, (text) =>
     text.replace(WIKI, (whole, rawTarget: string, rawLabel?: string) => {
       const target = rawTarget.trim();
       const label = (rawLabel ?? rawTarget).trim();
       const note = findNote(target, index);
-      if (note) return `[${label}](${href(note)})`;
+      const to = note ? href(note) : "";
+      if (note && to) return `[${label}](${to})`; // a note without an address (nobody to open it for) reads as plain text
       return keepUnresolved ? whole : label;
     }),
   );

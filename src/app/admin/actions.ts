@@ -73,6 +73,58 @@ export async function deleteNote(id: string): Promise<{ ok: true } | { ok: false
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/* ───────────── sharing by link ───────────── */
+
+export type ShareResult = { ok: true; token: string | null } | { ok: false; error: string };
+
+/**
+ * Makes the post readable by anybody who has its link, and returns the link's secret. The database makes the secret (and keeps it
+ * while the post stays shared), so asking again for a post that is already shared returns the same link.
+ */
+export async function shareNote(noteId: string): Promise<ShareResult> {
+  const guard = await requireUser();
+  if (!guard.ok) return guard;
+  if (!UUID.test(noteId)) return { ok: false, error: "Invalid post." };
+  const { data, error } = await guard.supabase.from("notes").update({ status: "unlisted" }).eq("id", noteId).eq("owner_id", guard.userId).select("share_token").maybeSingle();
+  if (error) {
+    console.error("shareNote failed", error);
+    return { ok: false, error: "Could not share the post. Try again later." };
+  }
+  if (!data?.share_token) return { ok: false, error: "Post not found." };
+  refreshPublicPages();
+  return { ok: true, token: data.share_token };
+}
+
+/** The link stops working at once (the cached copy of the shared page is dropped too). A later share makes a new link. */
+export async function stopSharing(noteId: string): Promise<ShareResult> {
+  const guard = await requireUser();
+  if (!guard.ok) return guard;
+  if (!UUID.test(noteId)) return { ok: false, error: "Invalid post." };
+  const { data, error } = await guard.supabase.from("notes").update({ status: "private" }).eq("id", noteId).eq("owner_id", guard.userId).select("id").maybeSingle();
+  if (error) {
+    console.error("stopSharing failed", error);
+    return { ok: false, error: "Could not stop sharing. Try again later." };
+  }
+  if (!data) return { ok: false, error: "Post not found." };
+  refreshPublicPages();
+  return { ok: true, token: null };
+}
+
+/** A new link for a post that is shared: the old link stops working. */
+export async function renewShareLink(noteId: string): Promise<ShareResult> {
+  const guard = await requireUser();
+  if (!guard.ok) return guard;
+  if (!UUID.test(noteId)) return { ok: false, error: "Invalid post." };
+  const { data, error } = await guard.supabase.rpc("renew_share_link", { p_note_id: noteId });
+  if (error) {
+    console.error("renewShareLink failed", error);
+    return { ok: false, error: "Could not make a new link. Try again later." };
+  }
+  if (typeof data !== "string") return { ok: false, error: "This post is not shared." };
+  refreshPublicPages();
+  return { ok: true, token: data };
+}
+
 /** Earlier versions of a note (the editor's history). */
 export async function loadRevisions(noteId: string): Promise<{ ok: true; revisions: RevisionRow[] } | { ok: false; error: string }> {
   const guard = await requireUser();

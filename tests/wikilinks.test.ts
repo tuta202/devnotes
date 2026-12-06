@@ -3,8 +3,8 @@ import { extractWikilinks, findNote, linksTo, resolveWikilinks } from "@/lib/wik
 import { findLocalImages } from "@/lib/markdown-images";
 
 const index = [
-  { slug: "docker-compose-co-ban", title: "Docker Compose cơ bản" },
-  { slug: "git-nang-cao", title: "Git nâng cao" },
+  { id: "id-docker", slug: "docker-compose-co-ban", title: "Docker Compose cơ bản" },
+  { id: "id-git", slug: "git-nang-cao", title: "Git nâng cao" },
 ];
 
 describe("wikilinks", () => {
@@ -16,7 +16,9 @@ describe("wikilinks", () => {
   });
   it("resolves to links, with an optional label", () => {
     const out = resolveWikilinks("Xem [[Git nâng cao]] và [[git-nang-cao|bài này]].", index);
-    expect(out).toBe("Xem [Git nâng cao](/p/git-nang-cao) và [bài này](/p/git-nang-cao).");
+    expect(out).toBe("Xem [Git nâng cao](/admin/id-git/read) và [bài này](/admin/id-git/read).");
+    // a note without an id has nowhere to open: plain text
+    expect(resolveWikilinks("Xem [[Git nâng cao]].", [{ slug: "git-nang-cao", title: "Git nâng cao" }])).toBe("Xem Git nâng cao.");
   });
   it("shows plain text for a missing note, or keeps it for the preview", () => {
     expect(resolveWikilinks("a [[Chưa có]] b", index)).toBe("a Chưa có b");

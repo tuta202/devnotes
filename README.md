@@ -13,7 +13,7 @@ Its sibling project is [`cloud-cert-prep`](https://github.com/tuta202/cloud-cert
 
 - **Markdown editor** with live preview, drafts kept in the browser, version history, image paste/drop, and import/export of `.md` files.
 - **Rich notes:** KaTeX formulas, callouts, code titles and line highlights, Mermaid diagrams, `[[links]]` between your notes, and series with a drag-to-order page.
-- **Share one note by its link** (`unlisted`): readable without signing in, never listed, never indexed, with a share card, reading preferences, highlights, focus mode and print styles. Nothing is published to the world.
+- **Share one note by its link** (`unlisted`): the link holds a random secret (not the title), you can stop sharing or make a new link at any time; readable without signing in, never listed, never indexed, with a share card, reading preferences, highlights, focus mode and print styles. Nothing is published to the world.
 - **Two states per note:** `private` (only you) and `unlisted` (anyone with the link).
 - **Review reminders:** notes come back after 1, 3, 7, 14, 30, 60 and then every 120 days, with an optional daily e-mail.
 - **Optional AI (OpenAI):** *Restructure* a pasted note, *Suggest* title/summary/tags, and *Quiz me* on your own notes. Nothing is saved without you pressing a button.

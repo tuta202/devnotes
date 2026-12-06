@@ -4,17 +4,14 @@ import { currentUserId } from "@/lib/admin-guard";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { NOTE_STATUSES, type NoteStatus } from "@/lib/note-schema";
+import { isShareToken } from "@/lib/share-token";
 import { MAX_SERIES_POSTS, type SeriesPost } from "@/lib/series-order";
 
-/** A note shared by link, as the shared page shows it. */
-export type PublicNote = {
-  id: string;
-  slug: string;
+/** A note shared by link, as the shared page shows it: only what a visitor may know (no id, slug, tags or series). */
+export type SharedNote = {
   title: string;
   excerpt: string;
-  tags: string[];
   content_md: string;
-  status: NoteStatus;
   updated_at: string;
 };
 
@@ -26,6 +23,8 @@ export type AdminNoteRow = {
   slug: string;
   title: string;
   status: NoteStatus;
+  /** The secret of the share link: present exactly while the note is shared. */
+  share_token: string | null;
   tags: string[];
   updated_at: string;
   series_slug: string | null;
@@ -46,13 +45,14 @@ function fail(what: string, message: string): never {
 const pastTheEnd = (error: { code?: string } | null) => error?.code === "PGRST103";
 
 /**
- * One note shared by link (status unlisted), by slug, or null. Wrapped in `cache` because the page and its metadata both ask for the
- * same note while one page is being rendered: the second ask is answered from the first, not the database.
+ * The note a share link opens, or null (not a token, no such link, or sharing was stopped). Wrapped in `cache` because the page, its
+ * metadata and its preview image ask for the same note while one page is being rendered: the second ask is answered from the first.
  */
-export const getPublicNote = cache(async (slug: string): Promise<PublicNote | null> => {
-  const { data, error } = await createPublicClient().rpc("get_public_note", { p_slug: slug });
+export const getSharedNote = cache(async (token: string): Promise<SharedNote | null> => {
+  if (!isShareToken(token)) return null;
+  const { data, error } = await createPublicClient().rpc("get_shared_note", { p_token: token });
   if (error) fail("Could not load the note", error.message);
-  const row = (data as PublicNote[] | null)?.[0];
+  const row = (data as SharedNote[] | null)?.[0];
   return row ?? null;
 });
 
@@ -75,7 +75,7 @@ export async function listAllNotes({ status, q, page = 1, pageSize = ADMIN_NOTES
   const from = (page - 1) * pageSize;
   let query = supabase
     .from("notes")
-    .select("id,slug,title,status,tags,updated_at,series_slug,series_title,series_order", { count: "exact" })
+    .select("id,slug,title,status,share_token,tags,updated_at,series_slug,series_title,series_order", { count: "exact" })
     .eq("owner_id", owner)
     .order("updated_at", { ascending: false })
     .range(from, from + pageSize - 1);
@@ -105,7 +105,7 @@ export async function countNotesByStatus(): Promise<Record<NoteStatus | "all", n
 export async function getNoteById(id: string): Promise<AdminNote | null> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
-  const { data, error } = await supabase.from("notes").select("id,slug,title,status,tags,updated_at,content_md,excerpt,series_slug,series_title,series_order").eq("owner_id", owner).eq("id", id).maybeSingle();
+  const { data, error } = await supabase.from("notes").select("id,slug,title,status,share_token,tags,updated_at,content_md,excerpt,series_slug,series_title,series_order").eq("owner_id", owner).eq("id", id).maybeSingle();
   if (error) fail("Could not load the note", error.message);
   return data as AdminNote | null;
 }

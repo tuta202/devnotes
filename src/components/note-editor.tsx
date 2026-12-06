@@ -14,6 +14,7 @@ import { Field, Input, RequiredMark, Textarea, inputClass } from "@/components/u
 import { RestructureDialog, IconSparkle } from "@/components/restructure-dialog";
 import { QuizPanel } from "@/components/quiz-panel";
 import { ReviewToggle } from "@/components/review-toggle";
+import { SharePanel } from "@/components/share-panel";
 import { SuggestDialog, type SuggestPick } from "@/components/suggest-dialog";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -25,7 +26,7 @@ import { draftKey, fieldsKey, isWorthKeeping, readDraft, removeDraft, writeDraft
 import type { Revision, RevisionRow } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
 import { IMAGE_TYPES, MAX_INPUT_BYTES, altFromFileName, formatBytes, imageProblem, isImageType } from "@/lib/images";
-import { NOTE_STATUSES, STATUS_LABEL, type NoteInput, type NoteStatus } from "@/lib/note-schema";
+import { type NoteInput } from "@/lib/note-schema";
 import { parseTags, readingMinutes, slugify } from "@/lib/text";
 import { uploadNoteImage } from "@/lib/upload-image";
 
@@ -35,7 +36,8 @@ export type EditorInitial = {
   slug: string;
   content_md: string;
   excerpt: string;
-  status: NoteStatus;
+  /** The secret of the share link, when the post is shared. */
+  share_token: string | null;
   tags: string[];
   series: string;
   series_order: number | null;
@@ -51,7 +53,6 @@ const fieldsOf = (initial?: EditorInitial): DraftFields => ({
   slug: initial?.slug ?? "",
   tags: (initial?.tags ?? []).join(", "),
   excerpt: initial?.excerpt ?? "",
-  status: initial?.status ?? "private",
   content: initial?.content_md ?? "",
   series: initial?.series ?? "",
   order: initial?.series_order == null ? "" : String(initial.series_order),
@@ -109,7 +110,7 @@ export function NoteEditor({
   const [slugTouched, setSlugTouched] = useState(Boolean(initial));
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
   const [excerpt, setExcerpt] = useState(initial?.excerpt ?? "");
-  const [status, setStatus] = useState<NoteStatus>(initial?.status ?? "private");
+  const [shareToken, setShareToken] = useState<string | null>(initial?.share_token ?? null);
   const [content, setContent] = useState(initial?.content_md ?? "");
   const [series, setSeries] = useState(initial?.series ?? "");
   const [seriesOrder, setSeriesOrder] = useState(initial?.series_order == null ? "" : String(initial.series_order));
@@ -138,7 +139,7 @@ export function NoteEditor({
 
   const snapshot = fieldsKey;
   const [saved, setSaved] = useState(() => snapshot(fieldsOf(initial)));
-  const current = { title, slug, tags, excerpt, status, content, series, order: seriesOrder };
+  const current = { title, slug, tags, excerpt, content, series, order: seriesOrder };
   const dirty = snapshot(current) !== saved;
 
   /* ───────────── draft: unsaved text is kept in this browser and offered back after a crash or a closed tab ───────────── */
@@ -168,11 +169,11 @@ export function NoteEditor({
     if (!draftReady.current) return;
     const timer = window.setTimeout(() => {
       if (!draftReady.current) return;
-      if (dirty) writeDraft(storageKey, { title, slug, tags, excerpt, status, content, series, order: seriesOrder }, Date.now());
+      if (dirty) writeDraft(storageKey, { title, slug, tags, excerpt, content, series, order: seriesOrder }, Date.now());
       else removeDraft(storageKey);
     }, DRAFT_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [dirty, storageKey, title, slug, tags, excerpt, status, content, series, seriesOrder]);
+  }, [dirty, storageKey, title, slug, tags, excerpt, content, series, seriesOrder]);
 
   function restoreDraft() {
     if (!draftOffer) return;
@@ -182,7 +183,6 @@ export function NoteEditor({
     setSlugTouched(true);
     setTags(f.tags);
     setExcerpt(f.excerpt);
-    setStatus(f.status);
     setContent(f.content);
     setSeries(f.series);
     setSeriesOrder(f.order);
@@ -239,7 +239,7 @@ export function NoteEditor({
       setError("The order in the series must be a whole number.");
       return;
     }
-    const input: NoteInput = { id, title, slug: slug.trim() || slugify(title, 100), content_md: content, excerpt, status, tags: parseTags(tags), series, series_order: order };
+    const input: NoteInput = { id, title, slug: slug.trim() || slugify(title, 100), content_md: content, excerpt, tags: parseTags(tags), series, series_order: order };
     startTransition(async () => {
       const res = await saveNote(input);
       if (!res.ok) {
@@ -398,7 +398,6 @@ export function NoteEditor({
     if (doc.slug && (!slugTouched || !slug)) setSlug(doc.slug);
     if (doc.tags) setTags(doc.tags.join(", "));
     if (doc.excerpt) setExcerpt(doc.excerpt);
-    if (doc.status) setStatus(doc.status);
     setContent(doc.body);
     toast("Markdown content imported.", "success");
   }
@@ -597,7 +596,6 @@ export function NoteEditor({
   const titleMessage = titleError && !title.trim() ? titleError : null;
   const aiOffHint = aiHint ?? "AI is not available";
   const leftNote = aiLeft === null ? "" : ` (${aiLeft} AI ${aiLeft === 1 ? "use" : "uses"} left today)`;
-  const slugChanged = Boolean(initial && status !== "private" && slug !== initial.slug);
 
   return (
     <div className="space-y-5" onKeyDown={onKeyDown}>
@@ -675,8 +673,8 @@ export function NoteEditor({
               <IconEye className="size-4" /> Read
             </Link>
           )}
-          {id && status !== "private" && (
-            <Link href={`/p/${slug}`} target="_blank" className={buttonClass({ variant: "secondary", size: "sm" })}>
+          {id && shareToken && (
+            <Link href={`/p/${shareToken}`} target="_blank" className={buttonClass({ variant: "secondary", size: "sm" })}>
               <IconExternal className="size-4" /> Open shared page
             </Link>
           )}
@@ -741,8 +739,8 @@ export function NoteEditor({
             </p>
           )}
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Address (slug)" hint={slugChanged ? "Changing the slug breaks the link you shared." : `/p/${slug || "…"}`}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Name for [[links]] (slug)" hint="Used by [[links]] and file names. Not part of a share link.">
             <Input
               value={slug}
               onChange={(e) => {
@@ -753,15 +751,6 @@ export function NoteEditor({
               spellCheck={false}
               className="font-mono text-meta"
             />
-          </Field>
-          <Field label="Status" hint={status === "unlisted" ? "Not listed; only people with the link can open it. Sign-in not needed." : "Only you can see it."}>
-            <select value={status} onChange={(e) => setStatus(e.target.value as NoteStatus)} className={inputClass}>
-              {NOTE_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABEL[s]}
-                </option>
-              ))}
-            </select>
           </Field>
           <Field label="Tag" hint="Separate with commas, up to 10.">
             <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="docker, linux, devops" spellCheck={false} />
@@ -780,6 +769,7 @@ export function NoteEditor({
             <Input type="number" inputMode="numeric" min={0} max={9999} step={1} value={seriesOrder} onChange={(e) => setSeriesOrder(e.target.value)} disabled={!series.trim()} className="no-spin" />
           </Field>
         </div>
+        <SharePanel noteId={id} token={shareToken} onToken={setShareToken} />
         <ReviewToggle noteId={id} initialDueOn={reviewDueOn} />
         <Field label="Summary" hint="Leave empty to use the first 200 characters of the post.">
           <Textarea value={excerpt} onChange={(e) => setExcerpt(e.target.value)} rows={2} maxLength={500} className="min-h-0" />
@@ -890,7 +880,7 @@ export function NoteEditor({
           </div>
           <div className={cn(tab === "preview" ? "block" : "hidden", "lg:block")}>
             <div className="h-[70dvh] min-h-80 overflow-y-auto rounded-lg border border-border bg-surface p-5" aria-label="Preview">
-              {content.trim() ? <MarkdownPreview>{resolveWikilinks(content, noteIndex, { keepUnresolved: true, href: (n) => (n.id ? `/admin/${n.id}` : `/p/${n.slug}`) })}</MarkdownPreview> : <p className="text-fg-subtle">The preview will appear here.</p>}
+              {content.trim() ? <MarkdownPreview>{resolveWikilinks(content, noteIndex, { keepUnresolved: true, href: (n) => (n.id ? `/admin/${n.id}` : "") })}</MarkdownPreview> : <p className="text-fg-subtle">The preview will appear here.</p>}
             </div>
           </div>
         </div>

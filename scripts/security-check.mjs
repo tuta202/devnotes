@@ -106,7 +106,7 @@ try {
   r = await b("GET", `/rest/v1/notes?select=id,content_md&id=eq.${x.id}`);
   check("B cannot read A's private note by id", emptyOrDenied(r), r);
   r = await b("GET", `/rest/v1/notes?select=id&id=eq.${u.id}`);
-  check("B cannot list A's unlisted note (unlisted is reached by slug only)", emptyOrDenied(r), r);
+  check("B cannot list A's unlisted note (a shared note is reached by its link only)", emptyOrDenied(r), r);
   r = await b("PATCH", `/rest/v1/notes?id=eq.${x.id}`, { body: { title: "hacked" }, headers: REP });
   check("B cannot edit A's note", emptyOrDenied(r), r);
   r = await b("DELETE", `/rest/v1/notes?id=eq.${x.id}`, { headers: REP });
@@ -115,8 +115,9 @@ try {
   check("B cannot create a note owned by A", denied(r), r);
   r = await b("POST", "/rest/v1/notes", { body: { slug: `pub-${stamp}`, title: "t", status: "published" }, headers: REP });
   check("B cannot publish (nobody can)", denied(r), r);
-  r = await b("POST", "/rest/v1/notes", { body: { slug: `u-${stamp}`, title: "t", status: "unlisted" }, headers: REP });
-  check("B cannot take the slug of A's unlisted note", denied(r), r);
+  r = await b("POST", "/rest/v1/notes", { body: { slug: `u-${stamp}`, title: "B shared", content_md: "shared by B", status: "unlisted" }, headers: REP });
+  const bu = r.json?.[0];
+  check("B may use the slug of A's shared note, and the answer says nothing about A (slugs are per person)", r.status < 300 && bu?.owner_id === B.uid, r);
   r = await b("POST", "/rest/v1/notes", { body: { slug: `x-${stamp}`, title: "B private", content_md: "secret of B" }, headers: REP });
   const bx = r.json?.[0];
   check("B may use the same slug as A's PRIVATE note (slugs are per person)", r.status < 300 && bx?.owner_id === B.uid, r);
@@ -254,10 +255,10 @@ try {
   console.log("== Not signed in ==");
   r = await call("GET", "/rest/v1/notes?select=id&status=neq.published");
   check("nobody reads a non-public note", emptyOrDenied(r), r);
-  r = await call("POST", "/rest/v1/rpc/get_public_note", { body: { p_slug: `u-${stamp}` } });
-  check("an unlisted note opens by its slug", Array.isArray(r.json) && r.json.length === 1, r);
-  r = await call("POST", "/rest/v1/rpc/get_public_note", { body: { p_slug: `x-${stamp}` } });
-  check("a private note does not open by its slug", Array.isArray(r.json) && r.json.length === 0, r);
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: u.share_token } });
+  check("a shared note opens by its link", Array.isArray(r.json) && r.json.length === 1, r);
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: `x-${stamp}` } });
+  check("a private note's slug opens nothing", Array.isArray(r.json) && r.json.length === 0, r);
   for (const [fn, body] of [
     ["replace_quiz_bank", { p_note_id: x.id, p_hash: "a".repeat(64), p_questions: [] }],
     ["record_quiz_attempt", { p_note_id: x.id, p_source: "self", p_items: [] }],
@@ -328,6 +329,53 @@ try {
   check("B cannot read A's shared note through the table either (only the link opens it)", emptyOrDenied(r), r);
   r = await b("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { title: "hacked" }, headers: REP });
   check("…nor edit it", emptyOrDenied(r), r);
+
+  console.log("== Share links ==");
+  check("a shared note has a 32-character random token, made by the database", /^[0-9a-f]{32}$/.test(u.share_token ?? ""), u);
+  check("a private note has no token", x.share_token === null, x);
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: u.share_token } });
+  check("the link gives a visitor the title, text, summary and date, and nothing else (no id, slug, tags, series)", r.json?.length === 1 && Object.keys(r.json[0]).sort().join() === "content_md,excerpt,title,updated_at" && r.json[0].title === "A unlisted", r);
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: `u-${stamp}` } });
+  check("the slug of a shared note opens nothing", Array.isArray(r.json) && r.json.length === 0, r);
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: "0".repeat(32) } });
+  check("an unknown token opens nothing", Array.isArray(r.json) && r.json.length === 0, r);
+  r = await call("POST", "/rest/v1/rpc/get_public_note", { body: { p_slug: `u-${stamp}` } });
+  check("the old door (open by slug) is gone, or opens nothing", denied(r) || (Array.isArray(r.json) && r.json.length === 0), r);
+  const tokenOf = (id) => sql(`select coalesce(share_token, '-') from public.notes where id = '${id}'`);
+  const updatedOf = (id) => sql(`select updated_at from public.notes where id = '${id}'`);
+  const u0 = tokenOf(u.id);
+  r = await b("POST", "/rest/v1/notes", { body: { slug: `bt-${stamp}`, title: "B tries A's token", status: "unlisted", share_token: u0 }, headers: REP });
+  check("B cannot give a note of their own A's token (the database ignores what a client sends)", r.status < 300 && r.json?.[0]?.share_token !== u0 && /^[0-9a-f]{32}$/.test(r.json?.[0]?.share_token ?? ""), r);
+  check("two people with the same slug each have their own link", bu?.share_token && bu.share_token !== u0, bu);
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: bu?.share_token } });
+  check("…and B's link opens B's note, not A's", r.json?.[0]?.title === "B shared", r);
+  r = await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { share_token: "f".repeat(32) }, headers: REP });
+  check("A cannot pick the token of their own note", tokenOf(u.id) === u0, r);
+  // (that PATCH wrote nothing real, and a write that changes nothing is still a "save": it stamps the date, as it always did)
+  const edited1 = updatedOf(u.id);
+  r = await b("POST", "/rest/v1/rpc/renew_share_link", { body: { p_note_id: u.id } });
+  check("B cannot make a new link for A's note", (denied(r) || r.json === null) && tokenOf(u.id) === u0, r);
+  r = await call("POST", "/rest/v1/rpc/renew_share_link", { body: { p_note_id: u.id } });
+  check("a visitor cannot make a new link", denied(r) && tokenOf(u.id) === u0, r);
+  r = await a("POST", "/rest/v1/rpc/renew_share_link", { body: { p_note_id: x.id } });
+  check("a private note has nothing to renew", r.json === null && tokenOf(x.id) === "-", r);
+  r = await a("POST", "/rest/v1/rpc/renew_share_link", { body: { p_note_id: u.id } });
+  const u1 = r.json;
+  check("A can make a new link for a shared note", typeof u1 === "string" && /^[0-9a-f]{32}$/.test(u1) && u1 !== u0 && tokenOf(u.id) === u1, r);
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: u0 } });
+  check("…and the old link stops working at once", Array.isArray(r.json) && r.json.length === 0, r);
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: u1 } });
+  check("…and the new one opens the note", r.json?.length === 1, r);
+  await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { status: "private" } });
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: u1 } });
+  check("stopping to share closes the link and removes the token", r.json?.length === 0 && tokenOf(u.id) === "-", r);
+  await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { status: "unlisted" } });
+  const u2 = tokenOf(u.id);
+  check("sharing again makes a different link (an old link never comes back)", /^[0-9a-f]{32}$/.test(u2) && u2 !== u0 && u2 !== u1, u2);
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: u1 } });
+  check("…the link from before stopping stays dead", r.json?.length === 0, r);
+  check("sharing, stopping and renewing do not change the note's \"updated\" date", updatedOf(u.id) === edited1, { before: edited1, after: updatedOf(u.id) });
+
   for (const fn of ["search_notes", "list_tags", "list_series"]) {
     // These served the public pages; they stay until the clean-up migration, and must answer nothing in the meantime.
     r = await call("POST", `/rest/v1/rpc/${fn}`, { body: fn === "search_notes" ? { p_query: "secret", p_limit: 10 } : {} });

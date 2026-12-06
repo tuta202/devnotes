@@ -5,6 +5,12 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (share links)
+- **A shared note is opened by a random secret, not by its slug.** The link is `/p/<32 random characters>`: before, `/p/<slug>` could be guessed from a title. The database makes the secret while the note is shared (a client cannot choose it) and removes it when sharing stops. The shared page and its preview card show nothing but title, text, summary and date (no tags, no slug, no ids), and the page asks browsers not to pass its address on to other sites.
+- **Sharing has its own controls in the editor** ("Share by link", it acts at once, Save never changes it): Create share link, Copy link, Make a new link (the old one stops working at once, cached copy included) and Stop sharing (sharing again makes a different link). Sharing, stopping and renewing no longer change the note's "updated" date. The "Status" box is gone from the editor, and so is the status of a draft kept in the browser.
+- **Slugs no longer have to be different across people** (only within one person's notes). Before, saving could answer "this slug is already used" and so tell you that somebody else shared a note with that slug.
+- **Links sent before this change (`/p/<slug>`) stop working**: share the post again and send the new link. New migrations `20261215000100_share_links` (additive: apply BEFORE deploying) and `20261215000200_drop_slug_links` (apply AFTER deploying). `check:security` covers guessing, choosing a token, renewing someone else's link and the old link's death; it was also run backwards (three deliberate leaks fail).
+
 ### Added (reading your own notes)
 - **A reading page for every note you own, private ones included** (`/admin/<id>/read`). After publishing was removed, the comfortable reading view (contents, highlights, focus mode, print, text size, reading position) existed only on the shared page, which a private note does not have; a private note could only be opened in the editor. Now every post has a **Read** button in the list and in the editor, and your `[[links]]` and the review page open the reading page. Both pages use one component (`NoteReader`), so they read the same; the shared page is still cached and still shows nothing about your other notes. Clicking a post's title in the list opens it for reading (Edit is its own button). Focus mode now hides the app's side bar and top bar too, and printing leaves them out.
 
