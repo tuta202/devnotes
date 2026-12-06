@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { ReviewEmailForm } from "@/components/account-preferences";
 import { ChangePasswordForm } from "@/components/change-password-form";
-import { reviewEmailForPeople } from "@/lib/review-email";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -39,11 +38,7 @@ export default async function AccountPage() {
               <h2 className="text-card font-semibold">Reminders</h2>
               <p className="text-meta text-fg-muted">Notes you put in the review schedule come back after 1, 3, 7, 14, 30, 60 and then every 120 days.</p>
             </div>
-            {a.owner || reviewEmailForPeople() ? (
-              <ReviewEmailForm initial={a.review_email} />
-            ) : (
-              <p className="text-meta text-fg-muted">They are waiting for you in the Review list. There is no reminder e-mail for your account.</p>
-            )}
+            <ReviewEmailForm initial={a.review_email} />
           </Card>
           <Card className="space-y-2 p-5 sm:p-6">
             <h2 className="text-card font-semibold">AI</h2>
