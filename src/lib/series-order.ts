@@ -3,7 +3,7 @@
  * action. The database applies the same limits (reorder_series in 20261206000100_series_admin.sql).
  */
 import type { NoteStatus } from "./note-schema";
-import { SLUG_RE } from "./text";
+import { SLUG_RE, slugify } from "./text";
 
 /** A series cannot have more posts than this (the database refuses more). */
 export const MAX_SERIES_POSTS = 500;
@@ -53,4 +53,25 @@ export function seriesErrorMessage(message?: string): string {
   if (/admin only/i.test(m)) return SERIES_ERRORS.admin;
   if (/listed twice|invalid series/i.test(m)) return SERIES_ERRORS.invalid;
   return SERIES_ERRORS.generic;
+}
+
+/** The longest series name (the database refuses more). */
+export const MAX_SERIES_NAME = 100;
+
+/** A series name as typed → its title and the slug the series is known by (the same rule the editor uses); null when nothing usable is left. */
+export function parseSeriesName(raw: unknown): { title: string; slug: string } | null {
+  if (typeof raw !== "string") return null;
+  const title = raw.trim().replace(/\s+/g, " ");
+  if (title === "" || title.length > MAX_SERIES_NAME) return null;
+  const slug = slugify(title, MAX_SERIES_NAME);
+  return slug === "" ? null : { title, slug };
+}
+
+const LAST_POSITION = 9999;
+
+/** The positions for `count` posts added after position `last` (null/0 = the series has none): last+1, last+2... or null when they would not fit. */
+export function appendPositions(last: number | null, count: number): number[] | null {
+  const start = (last ?? 0) + 1;
+  if (count < 0 || start + count - 1 > LAST_POSITION) return null;
+  return Array.from({ length: count }, (_, i) => start + i);
 }

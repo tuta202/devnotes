@@ -1,6 +1,6 @@
 # DevNotes — tài liệu hệ thống
 
-> Cập nhật lần cuối: 2026-12-05. Đây là điểm bắt đầu: đọc trang này trước, rồi vào từng tài liệu chi tiết. Hướng dẫn ngắn bằng tiếng Anh ở [`../README.md`](../README.md).
+> Cập nhật lần cuối: 2026-12-06. Đây là điểm bắt đầu: đọc trang này trước, rồi vào từng tài liệu chi tiết. Hướng dẫn ngắn bằng tiếng Anh ở [`../README.md`](../README.md).
 
 DevNotes là **sổ ghi chú cá nhân**: mỗi người có tài khoản (do chủ site tạo) viết ghi chú bằng **Markdown** ngay trên website, và chỉ người đó đọc được
 bài của mình. Muốn cho ai xem một bài thì chia sẻ bằng liên kết (`unlisted`); không còn đăng công khai. Dự án chị em của `cloud-cert-prep` (cùng bộ thiết kế, cùng bộ UI, cùng cách tổ chức tài liệu).
@@ -42,10 +42,11 @@ quyền đọc/ghi do RLS và các hàm trong database quyết định, không d
 | 8 | **Bộ UI dùng chung với cloud-cert-prep** và script `check:ui-sync` để hai bản không lệch nhau. | [development.md](development.md) mục 2 |
 | 9 | **Tính năng AI có người duyệt, không tự lưu:** *Restructure* biến chữ dán thô thành bài chuẩn (chỉ sắp xếp, không thêm/sửa sự thật, có kiểm tra mất code/link/ảnh và lịch sử để hoàn tác), *Suggest details* đề xuất tiêu đề/tag/series, *Quiz me* hỏi lại chính ghi chú: bộ câu hỏi viết **một lần** rồi dùng lại (bắt đầu quiz không tốn token), có chế độ tự chấm miễn phí. Chỉ chạy khi bấm nút. | [ai/README.md](ai/README.md) |
 | 10 | **Sao lưu đầy đủ một lệnh:** `npm run backup` xuất mọi bài (kể cả private/unlisted) ra `.md`, mọi bảng ra `.jsonl.gz`, tài khoản và manifest; lệnh lỗi thì thoát mã 1 và nêu phần nào hỏng. | [operations.md](operations.md) |
+| 11 | **Làm nhiều bài cùng lúc, không cần migration:** checkbox, "select all N matching" (kể cả trang khác, tối đa 500), Shift để chọn dải; thêm/bớt tag, bật/tắt nhắc, thêm vào hoặc gỡ khỏi series, xuất `.zip`, ngừng chia sẻ, xoá. Mọi thao tác chạy bằng phiên của người gọi nên RLS vẫn là chốt chặn. | [features.md](features.md) |
 
 ## Số liệu nhanh (thời điểm viết)
 
-- Tài khoản do chủ site tạo (chưa có giao diện mời, xem [operations.md](operations.md)); không có đăng ký công khai.
+- Tài khoản do chủ site tạo ở trang **People** (xem [operations.md](operations.md) mục 3b); không có đăng ký công khai.
 - Số migration SQL: xem `supabase/migrations/` và bảng lịch sử ở [data-model.md](data-model.md) mục 7. Số test: chạy `npm test`.
 
 ## Lưu ý cho người (hoặc AI) sửa code

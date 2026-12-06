@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { saveSeriesOrder } from "@/app/admin/(shell)/series/actions";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { moveNotesToSeries, removeNotesFromSeries, saveSeriesOrder } from "@/app/admin/(shell)/series/actions";
+import { SeriesDialog } from "@/components/admin/series-dialog";
 import { useLeaveWarning } from "@/components/use-leave-warning";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,13 +26,14 @@ function Grip({ className }: { className?: string }) {
   );
 }
 
-type Props = { slug: string; posts: SeriesPost[] };
+type Props = { slug: string; posts: SeriesPost[]; /** Names of the other series, offered when posts are moved. */ otherTitles: string[] };
 
 /**
  * The posts of one series, one row each. A row is moved by dragging it or with its up / down buttons (which also work from the keyboard and on
  * a phone, where dragging is awkward); nothing is written until "Save order", which sends the whole list in one request.
  */
-export function SeriesOrderEditor({ slug, posts }: Props) {
+export function SeriesOrderEditor({ slug, posts, otherTitles }: Props) {
+  const router = useRouter();
   const { toast } = useToast();
   const [saved, setSaved] = useState(posts);
   const [items, setItems] = useState(posts);
@@ -39,10 +42,21 @@ export function SeriesOrderEditor({ slug, posts }: Props) {
   const [announcement, setAnnouncement] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [seriesOpen, setSeriesOpen] = useState(false);
+  const [changing, startChanging] = useTransition();
   const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const master = useRef<HTMLInputElement>(null);
   const focusAfterMove = useRef<string | null>(null);
 
   const dirty = !sameOrder(items, saved);
+  // in the order they have on the page, which is the order they will have in the other series
+  const chosen = useMemo(() => items.filter((p) => selected.has(p.id)).map((p) => p.id), [items, selected]);
+  const allChosen = items.length > 0 && chosen.length === items.length;
+
+  useEffect(() => {
+    if (master.current) master.current.indeterminate = chosen.length > 0 && !allChosen;
+  }, [chosen.length, allChosen]);
 
   // Moving a row re-inserts it in the list, which can drop keyboard focus: put it back on the button that was used.
   useEffect(() => {
@@ -69,6 +83,31 @@ export function SeriesOrderEditor({ slug, posts }: Props) {
     setOverId(null);
   };
 
+  // The page is refreshed after a change, which would drop an order that is not saved yet: so saving comes first.
+  const afterChange = (message: string, count: number) => {
+    toast(message, "success");
+    setSelected(new Set());
+    setSeriesOpen(false);
+    // a series with no post left is gone: go back to the list
+    if (count >= items.length) router.push("/admin/series");
+    else router.refresh();
+  };
+
+  const moveChosen = (name: string) =>
+    startChanging(async () => {
+      const res = await moveNotesToSeries(chosen, name, "given");
+      if (!res.ok) return toast(res.error, "danger");
+      if (res.count === 0) return toast(`They are already in “${res.title}”.`, "info");
+      afterChange(`Moved ${res.count} ${res.count === 1 ? "post" : "posts"} to “${res.title}”.`, res.count);
+    });
+
+  const removeChosen = () =>
+    startChanging(async () => {
+      const res = await removeNotesFromSeries(chosen);
+      if (!res.ok) return toast(res.error, "danger");
+      afterChange(`Removed ${res.count} ${res.count === 1 ? "post" : "posts"} from the series.`, res.count);
+    });
+
   const save = () => {
     setError(null);
     startSaving(async () => {
@@ -85,6 +124,37 @@ export function SeriesOrderEditor({ slug, posts }: Props) {
   return (
     <div className="space-y-4">
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
+
+      <div className={cn("flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-1.5 text-meta", chosen.length > 0 ? "border-brand bg-surface shadow-sm" : "border-border bg-surface-2/50")}>
+        <label className="flex cursor-pointer items-center gap-3 font-medium text-fg">
+          <input
+            ref={master}
+            type="checkbox"
+            checked={allChosen}
+            onChange={(e) => setSelected(e.target.checked ? new Set(items.map((p) => p.id)) : new Set())}
+            className="size-4 shrink-0 cursor-pointer rounded border-border accent-brand"
+            aria-label="Select all posts of the series"
+          />
+          {chosen.length > 0 ? <span className="tabular-nums">{chosen.length} selected</span> : <span className="text-fg-muted">Select all</span>}
+        </label>
+        {chosen.length === 0 && <span className="ml-auto hidden text-fg-subtle sm:block">Drag a row, or use its arrows, then save.</span>}
+        {chosen.length > 0 && (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {dirty && <span className="text-fg-muted">Save the order first.</span>}
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSeriesOpen(true)} disabled={dirty || changing}>
+              Move to series…
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={removeChosen} disabled={dirty || changing}>
+              Remove from series
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
+              Clear
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <SeriesDialog key={seriesOpen ? "open" : "closed"} open={seriesOpen} onClose={() => setSeriesOpen(false)} count={chosen.length} titles={otherTitles} pending={changing} onMove={moveChosen} onRemove={removeChosen} />
 
       <ol className="space-y-2" aria-label="Posts of the series, in order">
         {items.map((post, i) => {
@@ -118,6 +188,20 @@ export function SeriesOrderEditor({ slug, posts }: Props) {
                 target ? "border-brand shadow-md" : "border-border",
               )}
             >
+              <input
+                type="checkbox"
+                checked={selected.has(post.id)}
+                onChange={(e) =>
+                  setSelected((prev) => {
+                    const next = new Set(prev);
+                    if (e.target.checked) next.add(post.id);
+                    else next.delete(post.id);
+                    return next;
+                  })
+                }
+                aria-label={`Select ${post.title}`}
+                className="size-4 shrink-0 cursor-pointer rounded border-border accent-brand"
+              />
               <span className="cursor-grab text-fg-subtle active:cursor-grabbing" aria-hidden title="Drag to move">
                 <Grip />
               </span>

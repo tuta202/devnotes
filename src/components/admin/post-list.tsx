@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { moveNotesToSeries, removeNotesFromSeries } from "@/app/admin/(shell)/series/actions";
+import { SeriesDialog } from "@/components/admin/series-dialog";
 import { changeNoteTags, deleteNotes, findMatchingNoteIds, makeNotesPrivate, setNotesReview, type BulkResult } from "@/app/admin/bulk-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { IconChevronDown, IconClock, IconDownload, IconEdit, IconExternal, IconEye, IconTag, IconTrash } from "@/components/ui/icons";
+import { IconChevronDown, IconClock, IconGrid, IconDownload, IconEdit, IconExternal, IconEye, IconTag, IconTrash } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -27,6 +29,8 @@ type Props = {
   filters: { status?: string; tag?: string; q: string };
   /** The list's address for each tag shown on a row (the other filters stay in it). */
   tagHrefs: Record<string, string>;
+  /** Names of the series that exist, offered when posts are added to one. */
+  seriesTitles: string[];
 };
 
 const box = "size-4 shrink-0 cursor-pointer rounded border-border accent-brand";
@@ -36,12 +40,13 @@ const box = "size-4 shrink-0 cursor-pointer rounded border-border accent-brand";
  * tags, reminders, export, stop sharing, delete. Shift-click ticks a whole range. The selection is dropped when the filters or the page change (the
  * parent gives this a new key then), and "select all N" reaches posts on the other pages too.
  */
-export function PostList({ notes, total, filters, tagHrefs }: Props) {
+export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Props) {
   const router = useRouter();
   const { toast } = useToast();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [seriesOpen, setSeriesOpen] = useState(false);
   const [tagText, setTagText] = useState("");
   const [remindOpen, setRemindOpen] = useState(false);
   const remindRoot = useRef<HTMLDivElement>(null);
@@ -118,6 +123,7 @@ export function PostList({ notes, total, filters, tagHrefs }: Props) {
     setSelected(new Set());
     setConfirmDelete(false);
     setTagsOpen(false);
+    setSeriesOpen(false);
     setTagText("");
     router.refresh();
   }
@@ -161,9 +167,26 @@ export function PostList({ notes, total, filters, tagHrefs }: Props) {
     });
   }
 
+  function addToSeries(name: string) {
+    startTransition(async () => {
+      // oldest first: that is the order a series is usually read in; the Series page can change it
+      const res = await moveNotesToSeries(chosen, name, "oldest-first");
+      if (!res.ok) return toast(res.error, "danger");
+      done(res.count === 0 ? `Nothing to do: ${plural(res.skipped)} already in “${res.title}”.` : `Added ${plural(res.count)} to “${res.title}”.${skippedNote(res, () => "already in it")}`);
+    });
+  }
+
+  function leaveSeries() {
+    startTransition(async () => {
+      const res = await removeNotesFromSeries(chosen);
+      if (!res.ok) return toast(res.error, "danger");
+      done(res.count === 0 ? "None of them was in a series." : `Removed ${plural(res.count)} from their series.${skippedNote(res, () => "were in none")}`);
+    });
+  }
+
   return (
     <div className="space-y-2">
-      <div className={cn("sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-2 text-meta", count > 0 ? "border-brand bg-surface shadow-sm" : "border-border bg-surface-2/50")}>
+      <div className={cn("sticky top-0 z-10 flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-1.5 text-meta", count > 0 ? "border-brand bg-surface shadow-sm" : "border-border bg-surface-2/50")}>
         <label className="flex cursor-pointer items-center gap-3 font-medium text-fg">
           <input ref={master} type="checkbox" checked={allOnPage} onChange={(e) => toggleAll(e.target.checked)} className={box} aria-label="Select all posts on this page" />
           {count > 0 ? <span className="tabular-nums">{count} selected</span> : <span className="text-fg-muted">Select all on this page</span>}
@@ -177,6 +200,9 @@ export function PostList({ notes, total, filters, tagHrefs }: Props) {
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button type="button" variant="secondary" size="sm" onClick={() => setTagsOpen(true)} disabled={pending}>
               <IconTag className="size-4" /> Tags
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSeriesOpen(true)} disabled={pending}>
+              <IconGrid className="size-4" /> Series
             </Button>
             <div ref={remindRoot} className="relative">
               <Button type="button" variant="secondary" size="sm" onClick={() => setRemindOpen((o) => !o)} disabled={pending} aria-haspopup="menu" aria-expanded={remindOpen}>
@@ -304,6 +330,8 @@ export function PostList({ notes, total, filters, tagHrefs }: Props) {
           </div>
         </form>
       </Dialog>
+
+      <SeriesDialog key={seriesOpen ? "open" : "closed"} open={seriesOpen} onClose={() => setSeriesOpen(false)} count={count} titles={seriesTitles} pending={pending} onMove={addToSeries} onRemove={leaveSeries} />
 
       <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} label="Delete posts">
         <div className="space-y-4 p-6">

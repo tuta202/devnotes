@@ -42,7 +42,7 @@ Trong một lần render: `getPublicNote` bọc `React.cache`, vì `generateMeta
 | `/admin` | Danh sách mọi bài (mọi trạng thái), 20 bài mỗi trang. Bộ lọc kết hợp được qua địa chỉ: `?tag=`, `?status=` (chỉ hiện khi có bài chia sẻ), `?q=` (tìm trong tiêu đề, slug và nội dung bằng `search_my_notes`, kèm đoạn trích). Số trên mỗi chip chỉ đếm, không đọc dòng; mỗi bài có liên kết "Series: tên · #n". |
 | `/admin/new`, `/admin/[id]` | Trình soạn thảo (mục 6). |
 | `/admin/[id]/read` | Trang đọc của chủ bài, mọi trạng thái (kể cả private), dùng chung `NoteReader` **và** khung `ReaderFrame` với `/p/[token]`. Cần đăng nhập, id của người khác là 404. |
-| `/admin/series`, `/admin/series/[slug]` | **Quản lý series**: danh sách series của bạn (số bài, lần sửa gần nhất) và trang sắp xếp thứ tự (kéo thả hoặc nút lên/xuống, một nút **Save order**). Xem mục 5. |
+| `/admin/series`, `/admin/series/[slug]` | **Quản lý series**: danh sách series của bạn (số bài, lần sửa gần nhất) và trang sắp xếp thứ tự (kéo thả hoặc nút lên/xuống, một nút **Save order**), cùng **Rename**, chọn nhiều bài để **Move to series…** hoặc **Remove from series** (server action trong `series/actions.ts`, không cần migration). Xem mục 5. |
 | `/admin/review`, `/admin/review/[id]` | Hàng đợi ôn bài đến hạn (badge ở menu) và trang đọc lại với ba nút chấm điểm. |
 | `/admin/export` | `GET ?id=` tải một bài thành `.md` (kèm front matter); `POST` với `ids` tải các bài đã chọn thành `.zip`. Tự kiểm tra phiên và chỉ xuất bài của người gọi. |
 | `/api/cron/review-digest` | Cron hằng ngày: gửi email các bài đến hạn ôn (mục 7). |
@@ -62,8 +62,9 @@ src/
     error.tsx, not-found.tsx, robots.ts
   components/
     note-editor.tsx    trình soạn thảo Markdown (bản nháp, ảnh, lịch sử, nhập .md)
-    series-order-editor.tsx   sắp xếp thứ tự series (client)
-    admin-shell.tsx    khung admin (menu, breadcrumb)
+    series-order-editor.tsx   sắp xếp thứ tự series, chọn bài để chuyển hoặc gỡ (client)
+    admin/series-dialog.tsx, admin/rename-series.tsx   hộp thoại chuyển series và đổi tên series
+    admin-shell.tsx    khung admin (menu, thanh trên; breadcrumb chỉ ở trang con, vì trang gốc đã có tiêu đề)
     markdown*.tsx, toc-nav, reading-tools, highlight-tools …
     ui/                bộ UI dùng chung với cloud-cert-prep (badge, button, dialog, toast, icons, pagination …)
   lib/

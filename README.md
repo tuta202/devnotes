@@ -14,6 +14,7 @@ Its sibling project is [`cloud-cert-prep`](https://github.com/tuta202/cloud-cert
 - **Markdown editor** with live preview, drafts kept in the browser, version history, image paste/drop, and import/export of `.md` files.
 - **Rich notes:** KaTeX formulas, callouts, code titles and line highlights, Mermaid diagrams, `[[links]]` between your notes, and series with a drag-to-order page.
 - **Share one note by its link** (`unlisted`): the link holds a random secret (not the title), you can stop sharing or make a new link at any time; readable without signing in, never listed, never indexed, with a share card, reading preferences, highlights, focus mode and print styles. Nothing is published to the world.
+- **Work on many posts at once:** tick posts (or "select all N matching", across pages) and add or remove tags, turn reminders on or off, add them to a series or take them out, export them as a `.zip`, stop sharing them or delete them. A series page can also be renamed.
 - **Search and tags:** the search box finds words in titles *and* text (accents do not matter, with the matching passage shown); tags filter the list, alone or together with the search.
 - **Two states per note:** `private` (only you) and `unlisted` (anyone with the link).
 - **Review reminders:** notes come back after 1, 3, 7, 14, 30, 60 and then every 120 days, with an optional daily e-mail.
@@ -62,6 +63,7 @@ The documentation is written in Vietnamese (technical terms kept). Start at [`do
 | `npm test` · `npm run lint` | Unit tests (Vitest) and ESLint |
 | `npm run import:notes -- <folder>` | Import a folder of `.md` files (with images) |
 | `npm run backup` | Export every note and table to `backups/` (git-ignored) |
+| `npm run check:security` | Attack the **local** API as an outsider and as a second person (needs `supabase start`; also runs on GitHub) |
 | `npm run check:ui-sync` | Check the shared UI kit matches `../cloud-cert-prep` |
 
 ## Contributing, security and license

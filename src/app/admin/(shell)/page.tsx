@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { cn } from "@/lib/cn";
 import { NOTE_STATUSES, STATUS_LABEL, type NoteStatus } from "@/lib/note-schema";
-import { ADMIN_NOTES_PER_PAGE, MAX_SEARCH_LENGTH, countNotesByStatus, listAllNotes, listOwnTagCounts } from "@/lib/notes";
+import { ADMIN_NOTES_PER_PAGE, MAX_SEARCH_LENGTH, countNotesByStatus, listAllNotes, listOwnTagCounts, listSeriesTitles } from "@/lib/notes";
 import { clampPage, pageCount, parsePage } from "@/lib/paging";
 import { MAX_TAG_LENGTH } from "@/lib/text";
 
@@ -44,7 +44,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
   const tag = pick(sp.tag)?.trim().slice(0, MAX_TAG_LENGTH) || undefined;
   const filters: Filters = { status, tag, q };
   const wanted = parsePage(pick(sp.page));
-  const [first, counts, tagCounts] = await Promise.all([listAllNotes({ status, tag, q, page: wanted }), countNotesByStatus(), listOwnTagCounts()]);
+  const [first, counts, tagCounts, seriesTitles] = await Promise.all([listAllNotes({ status, tag, q, page: wanted }), countNotesByStatus(), listOwnTagCounts(), listSeriesTitles()]);
   let { rows: notes, total } = first;
   let page = wanted;
   // A link to a page past the end (posts were deleted since) comes back empty and without a total: take the total from
@@ -69,7 +69,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
   const moreTags = tagCounts.filter((t) => !shownTags.some((s) => s.tag === t.tag));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Posts"
         description={`${counts.all} ${counts.all === 1 ? "post" : "posts"}${counts.unlisted > 0 ? `, ${counts.unlisted} shared with a link` : ""}.`}
@@ -141,6 +141,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
           key={listHref(filters, page)}
           notes={notes}
           total={total}
+          seriesTitles={seriesTitles}
           filters={{ status, tag, q }}
           tagHrefs={Object.fromEntries(notes.flatMap((n) => n.tags).map((t) => [t, listHref({ ...filters, tag: t })]))}
         />

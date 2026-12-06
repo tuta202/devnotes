@@ -5,6 +5,15 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added (working on many posts, and series tools)
+- **Tick posts in the list and act on them together.** Each row has a checkbox; "Select all on this page" and, when the matches run over several pages, "Select all N matching" (at most 500 at a time); Shift-click ticks a range, Esc clears. The bar offers **Tags** (add or remove; a post that would pass 10 tags is left as it is), **Reminders** (turn on, a post that already has a schedule keeps it; or turn off), **Series** (add to the end of a series, oldest post first, or take out of its series), **Export (.zip)** of the chosen posts, **Stop sharing** and **Delete** (asks first, says it cannot be undone). Sharing in bulk and the AI actions are left out on purpose. No migration: every action runs on the caller's own session and filters by owner, so row level security still has the last word.
+- **The series page can be changed, not only put in order:** **Rename** (every post gets the new name and slug; a name that is another series is refused), tick posts to **Move to series…** (at the end of the other series, keeping the order shown) or **Remove from series** (all of them: the series is gone). Both wait until the new order is saved.
+
+### Changed (less empty space)
+- **The page title takes one row:** the title, its one-line description and the page's buttons share a row (the description drops below on a narrow screen). A top-level page no longer shows a breadcrumb that only repeats its title; the series page lost its second paragraph and the "All series" button the breadcrumb already gives. The top bar is a little lower, and the list's select bar is slimmer. The component is part of the UI kit shared with cloud-cert-prep.
+- **The list shows 20 posts per page** (it was 25) and **"Export all (.zip)" is gone** (and the route behind it): export the posts you tick, or use `npm run backup` for everything.
+- **"Copy link" and "Shared page" on the reading page are one "Link" menu**, so the row under the title stays short on a narrow screen.
+
 ### Changed (one reading page)
 - **Your own reading page now looks and works like a shared note.** It used to sit inside the notebook frame (side rail, search bar, breadcrumb), which squeezed the text and made reading feel like editing. Now both pages use one frame (`ReaderFrame`): a slim top bar with the site name and the light/dark button, and the same wide centred column. The only difference is the button on the right: **Posts** (back to the list) instead of "Sign in". The browser tab is named after the post.
 - **"Posts" goes back to the list you came from**, with its tag, search, page and scroll position (it uses the browser's history when the page before was the list; otherwise it opens the list). It needs the Navigation API; a browser without it always opens the list.
