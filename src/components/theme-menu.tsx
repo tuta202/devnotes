@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useMenu } from "@/components/use-menu";
 import { IconCheck, IconMonitor, IconMoon, IconSun } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { setThemeMode, useThemeMode, type ThemeMode } from "@/lib/theme";
@@ -19,19 +20,7 @@ export function ThemeMenu({ className, placement = "below" }: { className?: stri
   const root = useRef<HTMLDivElement>(null);
   const current = OPTIONS.find((o) => o.mode === mode) ?? OPTIONS[2];
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  useMenu(open, () => setOpen(false), root);
 
   return (
     <div ref={root} className={cn("relative", className)}>

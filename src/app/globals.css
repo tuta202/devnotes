@@ -11,7 +11,7 @@
 
   --fg: #0f172a;
   --fg-muted: #475569; /* 7:1 on white */
-  --fg-subtle: #64748b; /* placeholders and decoration */
+  --fg-subtle: #5b6b82; /* placeholders and decoration: 4.5:1 on every light surface */
 
   --border: #e5e7eb;
   --border-subtle: #eef0f3;

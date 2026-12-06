@@ -164,9 +164,9 @@ export function ReadPoint({ noteId, grade }: { noteId: string; grade: Grade }) {
   const href = `/admin/${noteId}/read${grade.anchor ? `#${grade.anchor}` : ""}`;
   return (
     <details className="rounded-lg border border-border px-3 py-2 text-meta">
-      <summary className="cursor-pointer font-medium text-fg">Where this is in your note</summary>
+      <summary className="cursor-pointer py-1 font-medium text-fg">Where this is in your note</summary>
       <p className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-label text-fg-muted">{grade.source}</p>
-      <a href={href} target="_blank" rel="noreferrer" className="mt-2 inline-block font-medium text-fg underline underline-offset-2 hover:text-brand">
+      <a href={href} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-medium text-fg underline underline-offset-2 hover:text-brand">
         Read this part
       </a>
     </details>

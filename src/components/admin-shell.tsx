@@ -141,7 +141,7 @@ function Breadcrumbs() {
           <li key={c.label} className="flex items-center gap-1.5">
             {i > 0 && <IconChevronRight className="size-3.5 text-fg-subtle" />}
             {c.href && i < crumbs.length - 1 ? (
-              <Link href={c.href} className="text-fg-muted transition-colors hover:text-fg">
+              <Link href={c.href} className="inline-flex min-h-6 items-center text-fg-muted transition-colors hover:text-fg">
                 {c.label}
               </Link>
             ) : (
@@ -241,7 +241,7 @@ export function AdminShell({ user, dueCount = 0, isOwner = false, children }: { 
               </div>
             </header>
 
-            <main className="px-4 pb-10 pt-4 sm:px-6 lg:px-0 lg:pt-2">
+            <main id="main-content" className="px-4 pb-10 pt-4 sm:px-6 lg:px-0 lg:pt-2">
               <Breadcrumbs />
               {children}
             </main>

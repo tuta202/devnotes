@@ -51,7 +51,7 @@ export function SeriesNav({ slug, title, posts, currentId }: { slug: string; tit
 
       {posts.length > 2 && (
         <details className="rounded-lg bg-surface-2 px-3 py-2">
-          <summary className="cursor-pointer text-meta font-medium text-fg">All {posts.length} posts of the series</summary>
+          <summary className="cursor-pointer py-1 text-meta font-medium text-fg">All {posts.length} posts of the series</summary>
           <ol className="mt-2 space-y-0.5">
             {posts.map((p, i) => (
               <li key={p.id} className="flex items-baseline gap-2 text-meta">

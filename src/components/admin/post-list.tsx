@@ -12,6 +12,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { IconChevronDown, IconClock, IconGrid, IconDownload, IconEdit, IconExternal, IconEye, IconTag, IconTrash } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { useMenu } from "@/components/use-menu";
 import { cn } from "@/lib/cn";
 import { MAX_BULK } from "@/lib/bulk";
 import { MAX_TAGS } from "@/lib/text";
@@ -33,7 +34,7 @@ type Props = {
   seriesTitles: string[];
 };
 
-const box = "size-4 shrink-0 cursor-pointer rounded border-border accent-brand";
+const box = "size-5 shrink-0 cursor-pointer rounded border-border accent-brand pointer-coarse:size-6";
 
 /**
  * The posts of one page of the list, each with a checkbox. Ticking some (or "select all") brings up actions for all of them at once:
@@ -72,20 +73,13 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
   useEffect(() => {
     if (count === 0) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !confirmDelete && !(e.target instanceof HTMLElement && e.target.closest("input,textarea,select,dialog"))) setSelected(new Set());
+      if (e.key === "Escape" && !confirmDelete && !remindOpen && !(e.target instanceof HTMLElement && e.target.closest("input,textarea,select,dialog"))) setSelected(new Set());
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [count, confirmDelete]);
+  }, [count, confirmDelete, remindOpen]);
 
-  useEffect(() => {
-    if (!remindOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!remindRoot.current?.contains(e.target as Node)) setRemindOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [remindOpen]);
+  useMenu(remindOpen, () => setRemindOpen(false), remindRoot);
 
   function toggle(index: number, on: boolean, shift: boolean) {
     // the range is worked out now: the state update below runs later, when `last` already points at this row
@@ -252,23 +246,23 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                 checked={on}
                 onChange={(e) => toggle(index, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey === true)}
                 aria-label={`Select ${n.title}`}
-                className={cn(box, "mt-1.5 sm:mt-0")}
+                className={cn(box, "mt-1 sm:mt-0")}
               />
               <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
               <div className="min-w-0 flex-1 space-y-1">
-                <Link href={`/admin/${n.id}/read`} className="block truncate text-card font-semibold text-fg hover:underline">
+                <Link href={`/admin/${n.id}/read`} className="line-clamp-2 break-words text-card font-semibold text-fg hover:underline">
                   {n.title}
                 </Link>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">
                   <Badge tone={TONE[n.status]}>{STATUS_LABEL[n.status]}</Badge>
                   <span>Edited {formatDate(n.updated_at)}</span>
                   {n.series_slug && (
-                    <Link href={`/admin/series/${n.series_slug}`} className="truncate hover:text-fg hover:underline" title="Put the posts of this series in order">
+                    <Link href={`/admin/series/${n.series_slug}`} className="inline-flex min-h-6 min-w-0 items-center truncate hover:text-fg hover:underline" title="Put the posts of this series in order">
                       Series: {n.series_title}{n.series_order !== null && <> · #{n.series_order}</>}
                     </Link>
                   )}
                   {n.tags.map((t) => (
-                    <Link key={t} href={tagHrefs[t] ?? "/admin"} className="hover:text-fg hover:underline" title={`Posts tagged ${t}`}>
+                    <Link key={t} href={tagHrefs[t] ?? "/admin"} className="inline-flex min-h-6 items-center hover:text-fg hover:underline" title={`Posts tagged ${t}`}>
                       #{t}
                     </Link>
                   ))}
@@ -295,7 +289,7 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                   <IconEdit className="size-4" /> Edit
                 </Link>
                 {n.share_token && (
-                  <Link href={`/p/${n.share_token}`} target="_blank" aria-label={`Shared page of ${n.title}`} title="Open the shared page" className={buttonClass({ variant: "ghost", size: "sm" })}>
+                  <Link href={`/p/${n.share_token}`} target="_blank" rel="noopener noreferrer" aria-label={`Shared page of ${n.title}`} title="Open the shared page" className={buttonClass({ variant: "ghost", size: "sm" })}>
                     <IconExternal className="size-4" />
                   </Link>
                 )}

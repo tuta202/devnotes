@@ -23,7 +23,7 @@ export function ReaderFrame({ home, action, children }: { home: string; action: 
           {action}
         </div>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:py-10 xl:max-w-6xl 2xl:max-w-7xl">{children}</main>
+      <main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:py-10 xl:max-w-6xl 2xl:max-w-7xl">{children}</main>
     </>
   );
 }

@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Sign in", robots: { index: false } }
 
 export default function LoginPage() {
   return (
-    <main className="relative flex min-h-dvh items-center justify-center px-5 py-12">
+    <main id="main-content" className="relative flex min-h-dvh items-center justify-center px-5 py-12">
       <div className="absolute right-3 top-3">
         <ThemeMenu />
       </div>

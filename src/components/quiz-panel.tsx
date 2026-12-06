@@ -754,7 +754,6 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
                     </>
                   ) : (
                     <>
-                      {q.kind === "choice" && <p className="text-fg">{q.question}</p>}
                       <CheckedDetail q={q} grade={g} />
                       {g.feedback && g.verdict !== "wrong" && <p className="text-fg">{g.feedback}</p>}
                     </>

@@ -664,12 +664,12 @@ export function NoteEditor({
             </a>
           )}
           {id && (
-            <Link href={`/admin/${id}/read`} target="_blank" title="Opens the saved version of this post" className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <Link href={`/admin/${id}/read`} target="_blank" rel="noopener noreferrer" title="Opens the saved version of this post" className={buttonClass({ variant: "secondary", size: "sm" })}>
               <IconEye className="size-4" /> Read
             </Link>
           )}
           {id && shareToken && (
-            <Link href={`/p/${shareToken}`} target="_blank" className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <Link href={`/p/${shareToken}`} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}>
               <IconExternal className="size-4" /> Open shared page
             </Link>
           )}
@@ -753,7 +753,7 @@ export function NoteEditor({
         <SharePanel noteId={id} token={shareToken} onToken={setShareToken} />
         <ReviewToggle noteId={id} initialDueOn={reviewDueOn} />
         <details open={slugOpen} onToggle={(e) => setSlugOpen(e.currentTarget.open)} className="rounded-xl border border-border px-4 py-3">
-          <summary className="cursor-pointer text-meta font-medium text-fg-muted hover:text-fg">
+          <summary className="cursor-pointer py-1.5 text-meta font-medium text-fg-muted hover:text-fg">
             Advanced: name for [[links]] <code className="ml-1 font-mono text-label text-fg">{slug || "(made from the title)"}</code>
           </summary>
           <div className="mt-3 max-w-xl">
@@ -784,7 +784,7 @@ export function NoteEditor({
               aria-label={t.title}
               onMouseDown={(e) => e.preventDefault()} // keep the selection in the textarea
               onClick={() => runTool(t.id)}
-              className={cn("h-8 rounded-md px-2 text-label font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg", t.className)}
+              className={cn("h-8 min-w-8 rounded-md px-2 text-label font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg pointer-coarse:h-10 pointer-coarse:min-w-10", t.className)}
             >
               {t.label}
             </button>

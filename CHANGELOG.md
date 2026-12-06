@@ -5,6 +5,15 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (UI audit: touch, keyboard, contrast)
+Checked every page at phone, tablet and desktop width, light and dark, with a script (overflow, names of controls, label of every field, size of every tap target, text contrast) and by hand. No horizontal overflow, unlabeled field or low contrast in dark mode was found; what was found is fixed:
+- **Skip link.** The first Tab on any page shows "Skip to content" and jumps over the side bar and top bar to the page itself.
+- **Menus work with the keyboard.** The account, theme, shared-link and reminders menus move focus into the menu when it opens, ArrowUp / ArrowDown / Home / End move between items, Escape closes it and puts focus back on its button, Tab closes it (one shared hook, `use-menu.ts`). Escape in the reminders menu no longer also clears the selection.
+- **Bigger tap targets on touch screens.** Buttons are 40 px (small) and 44 px (normal) high on a touch screen (they stay 32 / 40 px with a mouse); the formatting toolbar of the editor, the row checkboxes, tag and series links, breadcrumb links, tag chips and the "details" arrows are at least 24 px (the WCAG 2.2 minimum) and larger on touch.
+- **Titles in the list wrap to two lines** instead of being cut after one on a phone.
+- **Secondary text is darker** (`--fg-subtle` #5b6b82): it was 4.37:1 on the soft grey tiles, now at least 4.5:1 on every light surface.
+- Links that open a new tab carry `rel="noopener noreferrer"`.
+
 ### Changed (AI cost: a failed part no longer wastes the rest)
 - **Writing questions for a long post keeps what worked.** A part (a group of `##` sections) whose call fails is tried once more; if it still fails, the other parts are saved and the panel says how many parts got no questions. Before, one failure threw away every part already paid for, and the use was given back so pressing again paid for all of it twice. A result with parts missing never replaces questions already saved for that kind (they cover the whole post and have history); it only fills an empty kind. A wrong key, wrong model, no credit left or leaving the page still stops everything at once.
 - **Tokens of a failed call are counted.** When the model answered but the answer could not be used (cut off, refused, wrong shape, a grading answer that left questions out), its tokens are now added to the person's total even though the use is given back, so the admin overview matches the real bill. Applies to Restructure, Suggest, writing and grading. No migration.

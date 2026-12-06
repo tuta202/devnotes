@@ -72,7 +72,7 @@ export function SharePanel({ noteId, token, onToken }: { noteId?: string; token:
             <Button type="button" size="sm" variant="secondary" onClick={() => void copy()}>
               {copied ? <IconCheck className="size-4" /> : <IconCopy className="size-4" />} {copied ? "Copied" : "Copy link"}
             </Button>
-            <Link href={`/p/${token}`} target="_blank" className={buttonClass({ variant: "ghost", size: "sm" })}>
+            <Link href={`/p/${token}`} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "ghost", size: "sm" })}>
               <IconExternal className="size-4" /> Open
             </Link>
           </div>

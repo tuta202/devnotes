@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { IconCheck, IconChevronDown, IconCopy, IconExternal } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
+import { useMenu } from "@/components/use-menu";
 import { cn } from "@/lib/cn";
 import { shareUrl } from "@/lib/share-token";
 
@@ -24,19 +25,7 @@ export function ShareMenu({ token }: { token: string }) {
   const [copied, setCopied] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  useMenu(open, () => setOpen(false), root);
 
   async function copy() {
     setOpen(false);
@@ -60,7 +49,7 @@ export function ShareMenu({ token }: { token: string }) {
           <button type="button" role="menuitem" onClick={() => void copy()} disabled={!origin} className={itemClass}>
             <IconCopy className="size-4" /> Copy link
           </button>
-          <Link role="menuitem" href={`/p/${token}`} target="_blank" onClick={() => setOpen(false)} className={itemClass}>
+          <Link role="menuitem" href={`/p/${token}`} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)} className={itemClass}>
             <IconExternal className="size-4" /> Open shared page
           </Link>
         </div>

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { IconSignOut } from "@/components/ui/icons";
+import { useMenu } from "@/components/use-menu";
 
 /** Round avatar (first letter of the email) in the top bar; opens a small menu with the email and Sign out. */
 export function AccountMenu({ email }: { email: string }) {
@@ -10,19 +11,7 @@ export function AccountMenu({ email }: { email: string }) {
   const root = useRef<HTMLDivElement>(null);
   const initial = (email.trim().slice(0, 1) || "A").toUpperCase();
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  useMenu(open, () => setOpen(false), root);
 
   return (
     <div ref={root} className="relative">

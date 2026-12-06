@@ -87,7 +87,7 @@ export function NoteReader({
 
         {toc.length >= 3 && (
           <details data-focus-hide className="mt-6 rounded-xl bg-surface-2 p-4 xl:hidden print:hidden">
-            <summary className="cursor-pointer text-meta font-semibold text-fg">Contents</summary>
+            <summary className="cursor-pointer py-1 text-meta font-semibold text-fg">Contents</summary>
             <div className="mt-3">
               <TocNav items={toc} />
             </div>
