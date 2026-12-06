@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CopyShareLink } from "@/components/copy-share-link";
+import { ShareMenu } from "@/components/share-menu";
 import { NoteReader } from "@/components/note-reader";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
-import { IconEdit, IconExternal } from "@/components/ui/icons";
+import { IconEdit } from "@/components/ui/icons";
 import { getNoteById, getNoteHighlights, listOwnNoteIndex } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
 
@@ -49,12 +49,7 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
           <Link href={`/admin/${note.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
             <IconEdit className="size-4" /> Edit
           </Link>
-          {shareToken && <CopyShareLink token={shareToken} />}
-          {shareToken && (
-            <Link href={`/p/${shareToken}`} target="_blank" className={buttonClass({ variant: "ghost", size: "sm" })}>
-              <IconExternal className="size-4" /> Shared page
-            </Link>
-          )}
+          {shareToken && <ShareMenu token={shareToken} />}
         </>
       }
     />

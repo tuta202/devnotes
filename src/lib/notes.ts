@@ -104,6 +104,24 @@ export async function listAllNotes({ status, tag, q, page = 1, pageSize = ADMIN_
   return { rows: data as AdminNoteRow[], total: count ?? 0 };
 }
 
+/**
+ * The ids of every note the same filters match (at most `limit`), with how many match in all: what "select all" in the list needs when
+ * the matches run over several pages.
+ */
+export async function listMatchingNoteIds({ status, tag, q }: { status?: NoteStatus; tag?: string; q?: string }, limit: number): Promise<{ ids: string[]; total: number }> {
+  // The search function hands out at most 100 rows at a time, so ask for pages of 100.
+  const pageSize = 100;
+  const ids: string[] = [];
+  let total = 0;
+  for (let page = 1; ids.length < limit; page++) {
+    const got = await listAllNotes({ status, tag, q, page, pageSize });
+    if (page === 1) total = got.total;
+    ids.push(...got.rows.map((r) => r.id));
+    if (got.rows.length < pageSize) break;
+  }
+  return { ids: ids.slice(0, limit), total };
+}
+
 /** How many notes there are in each status (the numbers on the filter chips). Counts only: no rows are read. */
 export async function countNotesByStatus(): Promise<Record<NoteStatus | "all", number>> {
   const supabase = await createClient();

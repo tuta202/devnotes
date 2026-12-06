@@ -1,20 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
+import { PostList } from "@/components/admin/post-list";
 import { buttonClass } from "@/components/ui/button";
-import { IconDownload, IconEdit, IconExternal, IconEye, IconPlus } from "@/components/ui/icons";
+import { IconDownload, IconPlus } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { cn } from "@/lib/cn";
 import { NOTE_STATUSES, STATUS_LABEL, type NoteStatus } from "@/lib/note-schema";
 import { ADMIN_NOTES_PER_PAGE, MAX_SEARCH_LENGTH, countNotesByStatus, listAllNotes, listOwnTagCounts } from "@/lib/notes";
 import { clampPage, pageCount, parsePage } from "@/lib/paging";
-import { parseSnippet } from "@/lib/snippet";
-import { MAX_TAG_LENGTH, formatDate } from "@/lib/text";
+import { MAX_TAG_LENGTH } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Posts" };
 
-const TONE = { private: "neutral", unlisted: "warning" } as const;
 /** Tags shown as filters before the rest are folded away. */
 const TAGS_SHOWN = 14;
 
@@ -144,60 +142,14 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
           {counts.all === 0 ? "No posts yet. Click “New post” to start." : q ? `Nothing matches “${q}”. Search looks at titles and at the text, and a word must be whole (“kube” finds a title, not the middle of a word in the text).` : "No posts match this filter."}
         </p>
       ) : (
-        <ul className="divide-y divide-border rounded-xl border border-border">
-          {notes.map((n) => {
-            const passage = parseSnippet(n.snippet);
-            return (
-              <li key={n.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:gap-4">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <Link href={`/admin/${n.id}/read`} className="block truncate text-card font-semibold text-fg hover:underline">
-                    {n.title}
-                  </Link>
-                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">
-                    <Badge tone={TONE[n.status]}>{STATUS_LABEL[n.status]}</Badge>
-                    <span>Edited {formatDate(n.updated_at)}</span>
-                    {n.series_slug && (
-                      <Link href={`/admin/series/${n.series_slug}`} className="truncate hover:text-fg hover:underline" title="Put the posts of this series in order">
-                        Series: {n.series_title}{n.series_order !== null && <> · #{n.series_order}</>}
-                      </Link>
-                    )}
-                    {n.tags.map((t) => (
-                      <Link key={t} href={listHref({ ...filters, tag: t })} className="hover:text-fg hover:underline" title={`Posts tagged ${t}`}>
-                        #{t}
-                      </Link>
-                    ))}
-                  </p>
-                  {passage.length > 0 && (
-                    <p className="line-clamp-2 text-meta text-fg-muted">
-                      {passage.map((part, i) =>
-                        part.hit ? (
-                          <mark key={i} className="rounded-sm bg-warning-subtle px-0.5 text-warning-fg">
-                            {part.text}
-                          </mark>
-                        ) : (
-                          <span key={i}>{part.text}</span>
-                        ),
-                      )}
-                    </p>
-                  )}
-                </div>
-                <div className="flex shrink-0 gap-2">
-                  <Link href={`/admin/${n.id}/read`} className={buttonClass({ variant: "secondary", size: "sm" })}>
-                    <IconEye className="size-4" /> Read
-                  </Link>
-                  <Link href={`/admin/${n.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
-                    <IconEdit className="size-4" /> Edit
-                  </Link>
-                  {n.share_token && (
-                    <Link href={`/p/${n.share_token}`} target="_blank" aria-label={`Shared page of ${n.title}`} title="Open the shared page" className={buttonClass({ variant: "ghost", size: "sm" })}>
-                      <IconExternal className="size-4" />
-                    </Link>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <PostList
+          // a new list (other page or filters) starts with nothing selected
+          key={listHref(filters, page)}
+          notes={notes}
+          total={total}
+          filters={{ status, tag, q }}
+          tagHrefs={Object.fromEntries(notes.flatMap((n) => n.tags).map((t) => [t, listHref({ ...filters, tag: t })]))}
+        />
       )}
 
       <Pagination page={page} pages={pages} total={total} unit={total === 1 ? "post" : "posts"} label="Pages of posts" href={(n) => listHref(filters, n)} />
