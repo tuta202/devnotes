@@ -22,7 +22,7 @@ Chỉ còn một trang mở được khi chưa đăng nhập: `/p/[token]`, cho 
 - **Client công khai không đọc cookie** (`lib/supabase/public.ts`): nếu trang đọc cookie, Next phải dựng lại mỗi request và mất cache.
 - **`proxy.ts` chỉ chạy ở `/admin` và `/login`** (`matcher`): request tới trang chia sẻ không phải qua bước làm mới phiên.
 - **Một bài, một lần hỏi DB:** `getPublicNote` bọc `React.cache`; `generateMetadata` và trang dùng chung kết quả.
-- **Danh sách của bạn phân trang 25 bài** (`select … count: "exact"` kèm `range`), nên một trang không bao giờ tải cả danh sách. Trang quá cuối trả "không có dòng" (PGRST103) thay vì ném lỗi.
+- **Danh sách của bạn phân trang 20 bài** (`select … count: "exact"` kèm `range`), nên một trang không bao giờ tải cả danh sách. Trang quá cuối trả "không có dòng" (PGRST103) thay vì ném lỗi.
 - **Chưa đo:** TTFB, LCP/FCP/CLS thật và dung lượng JS từng trang. Bật Vercel Speed Insights hoặc chạy Lighthouse để lấy số.
 
 ## 3. Quản lý thứ tự series (đã đo)
@@ -65,7 +65,7 @@ Ghi chú khi đọc số: cột "Trigger cũ" là một mốc chung (~1.130 ms):
 
 ## 5. Tìm kiếm
 
-Làm việc nặng **lúc lưu**: vector chứa mỗi từ có dấu hai lần (nguyên dạng + đã bỏ dấu), nên "lap trinh" tìm ra "lập trình" mà `search_my_notes()` vẫn chỉ là một lần quét chỉ mục GIN, không bỏ dấu/so khớp mờ lúc tìm (đoạn trích chỉ cắt cho các dòng của trang, tối đa 25). Văn bản không dấu không phình ra vì hai dạng trùng nhau. Chi phí: vector của bài có nhiều chữ Việt lớn hơn (tối đa ~2 lần phần có dấu). Giới hạn `content_md` ≤ 200.000 ký tự giữ vector xa hạn mức 1 MB của `tsvector`. Chưa đo thời gian tìm.
+Làm việc nặng **lúc lưu**: vector chứa mỗi từ có dấu hai lần (nguyên dạng + đã bỏ dấu), nên "lap trinh" tìm ra "lập trình" mà `search_my_notes()` vẫn chỉ là một lần quét chỉ mục GIN, không bỏ dấu/so khớp mờ lúc tìm (đoạn trích chỉ cắt cho các dòng của trang, tối đa 20). Văn bản không dấu không phình ra vì hai dạng trùng nhau. Chi phí: vector của bài có nhiều chữ Việt lớn hơn (tối đa ~2 lần phần có dấu). Giới hạn `content_md` ≤ 200.000 ký tự giữ vector xa hạn mức 1 MB của `tsvector`. Chưa đo thời gian tìm.
 Việc dựng lại vector cho bài cũ chạy một lần trong migration, **tắt trigger đúng cho câu lệnh đó** để không đụng `updated_at`/lịch sử.
 
 ## 6. Tài nguyên phía client
@@ -73,7 +73,7 @@ Việc dựng lại vector cho bài cũ chạy một lần trong migration, **t�
 - **Nén ảnh ngay ở trình duyệt:** cạnh dài ≤ 2000 px, WebP 0,9, bỏ EXIF; chỉ dùng bản nén khi nó nhỏ hơn bản gốc; GIF giữ nguyên. Bucket có `cache-control` 1 năm. Chưa đo mức giảm trung bình (tuỳ ảnh).
 - **Font:** Geist Mono không còn preload trên mọi trang, bỏ subset `latin-ext` thừa của font chính.
 - **Trình soạn thảo:** bản nháp ghi `localStorage` sau khi ngừng gõ (không ghi mỗi phím).
-- **Admin phân trang** 25 bài mỗi trang.
+- **Admin phân trang** 20 bài mỗi trang.
 
 ## 7. Cách đo lại
 

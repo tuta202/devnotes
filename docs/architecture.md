@@ -39,12 +39,12 @@ Trong một lần render: `getPublicNote` bọc `React.cache`, vì `generateMeta
 | `/p/[token]` | **Bài được chia sẻ bằng liên kết** (mã ngẫu nhiên, chỉ bài `unlisted`; mã sai định dạng là 404 mà không hỏi database): Markdown dựng ở server (Shiki tô màu code, mục lục, thời gian đọc), `noindex`, ảnh chia sẻ 1200×630. Không có tên tác giả, thẻ, series hay liên kết sang bài khác; `[[…]]` chỉ hiện chữ. Công cụ đọc: mục lục tô sáng mục đang đọc, thanh tiến độ, về đầu trang, phóng to ảnh, nhớ vị trí đọc theo thiết bị, cỡ chữ A−/A+, menu Aa, tô sáng, chế độ tập trung, in. |
 | `/robots.txt` | Cấm toàn bộ. Không có `sitemap.xml`, `rss.xml`, tìm kiếm hay trang thẻ công khai. |
 | `/login` | Đăng nhập (không có đăng ký; tài khoản do chủ site tạo). |
-| `/admin` | Danh sách mọi bài (mọi trạng thái), 25 bài mỗi trang. Bộ lọc kết hợp được qua địa chỉ: `?tag=`, `?status=` (chỉ hiện khi có bài chia sẻ), `?q=` (tìm trong tiêu đề, slug và nội dung bằng `search_my_notes`, kèm đoạn trích). Số trên mỗi chip chỉ đếm, không đọc dòng; mỗi bài có liên kết "Series: tên · #n". |
+| `/admin` | Danh sách mọi bài (mọi trạng thái), 20 bài mỗi trang. Bộ lọc kết hợp được qua địa chỉ: `?tag=`, `?status=` (chỉ hiện khi có bài chia sẻ), `?q=` (tìm trong tiêu đề, slug và nội dung bằng `search_my_notes`, kèm đoạn trích). Số trên mỗi chip chỉ đếm, không đọc dòng; mỗi bài có liên kết "Series: tên · #n". |
 | `/admin/new`, `/admin/[id]` | Trình soạn thảo (mục 6). |
 | `/admin/[id]/read` | Trang đọc của chủ bài, mọi trạng thái (kể cả private), dùng chung `NoteReader` **và** khung `ReaderFrame` với `/p/[token]`. Cần đăng nhập, id của người khác là 404. |
 | `/admin/series`, `/admin/series/[slug]` | **Quản lý series**: danh sách series của bạn (số bài, lần sửa gần nhất) và trang sắp xếp thứ tự (kéo thả hoặc nút lên/xuống, một nút **Save order**). Xem mục 5. |
 | `/admin/review`, `/admin/review/[id]` | Hàng đợi ôn bài đến hạn (badge ở menu) và trang đọc lại với ba nút chấm điểm. |
-| `/admin/export` | Route tải `.zip` mọi bài (`.md` kèm front matter); tự kiểm tra phiên admin. |
+| `/admin/export` | `GET ?id=` tải một bài thành `.md` (kèm front matter); `POST` với `ids` tải các bài đã chọn thành `.zip`. Tự kiểm tra phiên và chỉ xuất bài của người gọi. |
 | `/api/cron/review-digest` | Cron hằng ngày: gửi email các bài đến hạn ôn (mục 7). |
 
 ## 4. Cấu trúc thư mục
@@ -98,7 +98,7 @@ Trang `/admin/series/[slug]` hiện **mọi bài của series** (private và unl
 - **Tính năng AI** (Restructure with AI, Suggest details, Quiz me): ba nút trong thanh thao tác của trình soạn thảo (Quiz me cũng có ở trang "Read again"); mỗi nút mở một hộp thoại, chỉ gọi server khi bạn bấm, và không có gì tự lưu. Chúng đi qua các route `/admin/ai/*` (dùng chung `aiGuard`: JSON-only, `requireAdmin`, khoá chỉ ở server). Nghiệp vụ, luồng kỹ thuật, dữ liệu và cấu hình: [ai/README.md](ai/README.md), [ai/restructure-and-suggest.md](ai/restructure-and-suggest.md), [ai/quiz.md](ai/quiz.md). Trước khi áp bản của Restructure, trình soạn thảo gọi `snapshotNote` để chép bản đã lưu vào lịch sử, và "Undo AI" trả lại chữ cũ cho tới lần Save kế tiếp.
 - **Lịch sử:** nút "History" xem trước một phiên bản và "Restore this version" nạp vào trình soạn thảo; chỉ đổi khi bạn lưu.
 - **Liên kết giữa các bài:** `[[Tiêu đề]]`, `[[slug]]`, `[[slug|chữ hiện]]`; không phân biệt dấu và hoa thường; gõ `[[` gợi ý **bài của bạn** (`listOwnNoteIndex`). Trong ứng dụng liên kết mở `/admin/<id>` (xem trước giữ nguyên chữ khi chưa khớp bài nào); trên trang chia sẻ chỉ hiện chữ.
-- **Xuất:** "Download .md" (một bài, kèm front matter) và "Export all (.zip)" (mọi bài); tệp xuất nhập lại được và dùng được với Hugo, Astro, Obsidian.
+- **Xuất:** "Download .md" (một bài, kèm front matter) và **Export (.zip)** cho các bài đã chọn trong danh sách (không còn nút xuất tất cả; sao lưu cả kho dùng `npm run backup`); tệp xuất nhập lại được và dùng được với Hugo, Astro, Obsidian.
 
 ## 7. Nhắc ôn bài
 

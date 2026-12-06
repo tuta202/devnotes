@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { deleteNotes, findMatchingNoteIds, makeNotesPrivate } from "@/app/admin/bulk-actions";
+import { changeNoteTags, deleteNotes, findMatchingNoteIds, makeNotesPrivate, setNotesReview, type BulkResult } from "@/app/admin/bulk-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { IconDownload, IconEdit, IconExternal, IconEye, IconTrash } from "@/components/ui/icons";
+import { IconChevronDown, IconClock, IconDownload, IconEdit, IconExternal, IconEye, IconTag, IconTrash } from "@/components/ui/icons";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { MAX_BULK } from "@/lib/bulk";
+import { MAX_TAGS } from "@/lib/text";
 import { STATUS_LABEL } from "@/lib/note-schema";
 import { parseSnippet } from "@/lib/snippet";
 import { formatDate } from "@/lib/text";
@@ -31,7 +33,7 @@ const box = "size-4 shrink-0 cursor-pointer rounded border-border accent-brand";
 
 /**
  * The posts of one page of the list, each with a checkbox. Ticking some (or "select all") brings up actions for all of them at once:
- * export, stop sharing, delete. Shift-click ticks a whole range. The selection is dropped when the filters or the page change (the
+ * tags, reminders, export, stop sharing, delete. Shift-click ticks a whole range. The selection is dropped when the filters or the page change (the
  * parent gives this a new key then), and "select all N" reaches posts on the other pages too.
  */
 export function PostList({ notes, total, filters, tagHrefs }: Props) {
@@ -39,6 +41,10 @@ export function PostList({ notes, total, filters, tagHrefs }: Props) {
   const { toast } = useToast();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const [tagText, setTagText] = useState("");
+  const [remindOpen, setRemindOpen] = useState(false);
+  const remindRoot = useRef<HTMLDivElement>(null);
   const [pending, startTransition] = useTransition();
   const [reaching, setReaching] = useState(false);
   const last = useRef<number | null>(null);
@@ -66,6 +72,15 @@ export function PostList({ notes, total, filters, tagHrefs }: Props) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [count, confirmDelete]);
+
+  useEffect(() => {
+    if (!remindOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!remindRoot.current?.contains(e.target as Node)) setRemindOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [remindOpen]);
 
   function toggle(index: number, on: boolean, shift: boolean) {
     // the range is worked out now: the state update below runs later, when `last` already points at this row
@@ -102,6 +117,8 @@ export function PostList({ notes, total, filters, tagHrefs }: Props) {
     toast(message, "success");
     setSelected(new Set());
     setConfirmDelete(false);
+    setTagsOpen(false);
+    setTagText("");
     router.refresh();
   }
 
@@ -124,6 +141,26 @@ export function PostList({ notes, total, filters, tagHrefs }: Props) {
     });
   }
 
+  const plural = (n: number) => `${n} ${n === 1 ? "post" : "posts"}`;
+  const skippedNote = (res: Extract<BulkResult, { ok: true }>, why: (n: number) => string) => (res.skipped > 0 ? ` ${plural(res.skipped)} ${why(res.skipped)}.` : "");
+
+  function remind(enabled: boolean) {
+    setRemindOpen(false);
+    startTransition(async () => {
+      const res = await setNotesReview(chosen, enabled);
+      if (!res.ok) return toast(res.error, "danger");
+      done(enabled ? `Reminders on for ${plural(res.count)}.${skippedNote(res, (n) => (n === 1 ? "already had one" : "already had them"))}` : `Reminders turned off for ${plural(res.count)}.${skippedNote(res, () => "had none")}`);
+    });
+  }
+
+  function changeTags(mode: "add" | "remove") {
+    startTransition(async () => {
+      const res = await changeNoteTags(chosen, tagText, mode);
+      if (!res.ok) return toast(res.error, "danger");
+      done(`${mode === "add" ? "Tags added to" : "Tags removed from"} ${plural(res.count)}.${skippedNote(res, (n) => (mode === "add" ? `${n === 1 ? "was" : "were"} left as ${n === 1 ? "it was" : "they were"} (over ${MAX_TAGS} tags, or nothing to add)` : "did not have them"))}`);
+    });
+  }
+
   return (
     <div className="space-y-2">
       <div className={cn("sticky top-0 z-10 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-2 text-meta", count > 0 ? "border-brand bg-surface shadow-sm" : "border-border bg-surface-2/50")}>
@@ -138,6 +175,24 @@ export function PostList({ notes, total, filters, tagHrefs }: Props) {
         )}
         {count > 0 && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={() => setTagsOpen(true)} disabled={pending}>
+              <IconTag className="size-4" /> Tags
+            </Button>
+            <div ref={remindRoot} className="relative">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setRemindOpen((o) => !o)} disabled={pending} aria-haspopup="menu" aria-expanded={remindOpen}>
+                <IconClock className="size-4" /> Reminders <IconChevronDown className="size-4" />
+              </Button>
+              {remindOpen && (
+                <div role="menu" aria-label="Reminders" className="absolute right-0 top-full z-20 mt-2 w-64 rounded-xl border border-border bg-surface p-1 shadow-lg">
+                  <button type="button" role="menuitem" onClick={() => remind(true)} className="flex h-10 w-full items-center justify-start whitespace-nowrap rounded-lg px-2.5 text-left text-meta font-medium text-fg-muted hover:bg-surface-2 hover:text-fg">
+                    Remind me to read them again
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => remind(false)} className="flex h-10 w-full items-center justify-start whitespace-nowrap rounded-lg px-2.5 text-left text-meta font-medium text-fg-muted hover:bg-surface-2 hover:text-fg">
+                    Turn reminders off
+                  </button>
+                </div>
+              )}
+            </div>
             {/* a form post: the browser downloads the .zip by itself */}
             <form method="post" action="/admin/export">
               <input type="hidden" name="ids" value={chosen.join(",")} />
@@ -224,6 +279,31 @@ export function PostList({ notes, total, filters, tagHrefs }: Props) {
           );
         })}
       </ul>
+
+      <Dialog open={tagsOpen} onClose={() => setTagsOpen(false)} label="Change tags">
+        <form
+          className="space-y-4 p-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (tagText.trim() && !pending) changeTags("add");
+          }}
+        >
+          <h2 className="text-card font-semibold">Tags for {plural(count)}</h2>
+          <Input value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder="docker, linux, devops" spellCheck={false} autoFocus aria-label="Tags, separated by commas" />
+          <p className="text-meta text-fg-muted">Separate tags with commas. A post keeps its other tags, and can have up to {MAX_TAGS}.</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setTagsOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => changeTags("remove")} disabled={pending || !tagText.trim()}>
+              Remove
+            </Button>
+            <Button type="submit" disabled={pending || !tagText.trim()}>
+              {pending ? "Working…" : "Add"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
 
       <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} label="Delete posts">
         <div className="space-y-4 p-6">

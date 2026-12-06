@@ -67,7 +67,7 @@ Cấu hình `simple` của Postgres (không stemming) để chữ Việt và thu
 | `lập trình` | khớp dạng nguyên (và chỉ chữ đúng dấu đó) |
 | `lập trinh` | mỗi từ khớp một trong hai dạng |
 
-Việc nặng làm **lúc lưu**; `search_my_notes()` dùng lại vector đó, nên tìm vẫn là một lần quét chỉ mục GIN (cộng đoạn trích cho tối đa 25 dòng của trang). Migration `20261205000100_search_without_accents.sql` cũng dựng lại vector của bài đã có, **tắt trigger đúng một câu lệnh đó** để không đụng `updated_at` và lịch sử.
+Việc nặng làm **lúc lưu**; `search_my_notes()` dùng lại vector đó, nên tìm vẫn là một lần quét chỉ mục GIN (cộng đoạn trích cho tối đa 20 dòng của trang). Migration `20261205000100_search_without_accents.sql` cũng dựng lại vector của bài đã có, **tắt trigger đúng một câu lệnh đó** để không đụng `updated_at` và lịch sử.
 `fold_accents` gọi `unaccent` bằng dạng hai tham số (chỉ rõ từ điển) vì hàm chạy với `search_path` rỗng.
 
 ## 5. Quản lý thứ tự series: `reorder_series`

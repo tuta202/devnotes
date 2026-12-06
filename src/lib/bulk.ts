@@ -21,3 +21,13 @@ export function chunk<T>(items: readonly T[], size = BULK_CHUNK): T[][] {
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
 }
+
+/**
+ * The tags of a post after adding or removing some. Adding keeps the post's own order and appends the new ones; null means the result
+ * would be over the limit of tags per post (that post is then left as it is).
+ */
+export function mergeTags(current: readonly string[], tags: readonly string[], mode: "add" | "remove", max: number): string[] | null {
+  if (mode === "remove") return current.filter((t) => !tags.includes(t));
+  const next = [...current, ...tags.filter((t) => !current.includes(t))];
+  return next.length > max ? null : next;
+}

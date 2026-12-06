@@ -69,7 +69,7 @@ async function ownerOrFail(supabase: Awaited<ReturnType<typeof createClient>>): 
 }
 
 /** Notes shown on a page of the admin list. */
-export const ADMIN_NOTES_PER_PAGE = 25;
+export const ADMIN_NOTES_PER_PAGE = 20;
 
 /** The longest search the list accepts. */
 export const MAX_SEARCH_LENGTH = 100;

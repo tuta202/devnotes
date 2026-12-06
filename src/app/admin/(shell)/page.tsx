@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PostList } from "@/components/admin/post-list";
 import { buttonClass } from "@/components/ui/button";
-import { IconDownload, IconPlus } from "@/components/ui/icons";
+import { IconPlus } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { Pagination } from "@/components/ui/pagination";
 import { cn } from "@/lib/cn";
@@ -75,12 +75,6 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
         description={`${counts.all} ${counts.all === 1 ? "post" : "posts"}${counts.unlisted > 0 ? `, ${counts.unlisted} shared with a link` : ""}.`}
         actions={
           <>
-            {counts.all > 0 && (
-              // eslint-disable-next-line @next/next/no-html-link-for-pages -- a file download (route handler), not a page
-              <a href="/admin/export" className={buttonClass({ variant: "secondary" })}>
-                <IconDownload className="size-4" /> Export all (.zip)
-              </a>
-            )}
             <Link href="/admin/new" className={buttonClass()}>
               <IconPlus className="size-4" /> New post
             </Link>

@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/admin-guard";
-import { BULK_CHUNK, MAX_BULK, chunk, parseNoteIds } from "@/lib/bulk";
+import { BULK_CHUNK, MAX_BULK, chunk, mergeTags, parseNoteIds } from "@/lib/bulk";
 import { NOTE_STATUSES, type NoteStatus } from "@/lib/note-schema";
 import { MAX_SEARCH_LENGTH, listMatchingNoteIds } from "@/lib/notes";
-import { MAX_TAG_LENGTH } from "@/lib/text";
+import { addDays, todayLocal, REVIEW_INTERVALS } from "@/lib/review";
+import { MAX_TAG_LENGTH, MAX_TAGS, parseTags } from "@/lib/text";
 
-export type BulkResult = { ok: true; count: number } | { ok: false; error: string };
+/** `count`: posts changed. `skipped`: posts left as they were (already as wanted, or the change did not fit). */
+export type BulkResult = { ok: true; count: number; skipped: number } | { ok: false; error: string };
 
 const refreshPages = () => revalidatePath("/", "layout");
 
@@ -43,7 +45,7 @@ export async function deleteNotes(rawIds: string[]): Promise<BulkResult> {
     count += data?.length ?? 0;
   }
   refreshPages();
-  return { ok: true, count };
+  return { ok: true, count, skipped: ids.length - count };
 }
 
 /** Stops sharing the chosen posts at once: their links stop working (a later share makes new links). */
@@ -63,5 +65,86 @@ export async function makeNotesPrivate(rawIds: string[]): Promise<BulkResult> {
     count += data?.length ?? 0;
   }
   refreshPages();
-  return { ok: true, count };
+  return { ok: true, count, skipped: ids.length - count };
+}
+
+/**
+ * Puts the chosen posts into the reminder schedule (first reminder tomorrow) or takes them out. A post that already has a schedule keeps
+ * it when turning on (so its progress is not reset): it counts as skipped.
+ */
+export async function setNotesReview(rawIds: string[], enabled: boolean): Promise<BulkResult> {
+  const guard = await requireUser();
+  if (!guard.ok) return guard;
+  const ids = parseNoteIds(rawIds);
+  if (!ids) return { ok: false, error: `Choose between 1 and ${MAX_BULK} posts.` };
+  const dueOn = addDays(todayLocal(), REVIEW_INTERVALS[0]);
+  let count = 0;
+  for (const part of chunk(ids, BULK_CHUNK)) {
+    let changed = 0;
+    let error = null;
+    if (enabled) {
+      // only the caller's own posts; the ones that already have a schedule are left out by "ignore duplicates"
+      const owned = await guard.supabase.from("notes").select("id").eq("owner_id", guard.userId).in("id", part);
+      if (owned.error) error = owned.error;
+      else {
+        const rows = (owned.data ?? []).map((n) => ({ note_id: n.id as string, step: 0, due_on: dueOn }));
+        const res = rows.length === 0 ? { data: [], error: null } : await guard.supabase.from("note_reviews").upsert(rows, { onConflict: "note_id", ignoreDuplicates: true }).select("note_id");
+        error = res.error;
+        changed = res.data?.length ?? 0;
+      }
+    } else {
+      const res = await guard.supabase.from("note_reviews").delete().in("note_id", part).select("note_id");
+      error = res.error;
+      changed = res.data?.length ?? 0;
+    }
+    if (error) {
+      console.error("setNotesReview failed", error);
+      if (count > 0) revalidatePath("/admin", "layout");
+      return { ok: false, error: count > 0 ? `Changed ${count}, then it stopped. Try again for the rest.` : "Could not change the reminders. Try again later." };
+    }
+    count += changed;
+  }
+  revalidatePath("/admin", "layout");
+  return { ok: true, count, skipped: ids.length - count };
+}
+
+/** Adds some tags to the chosen posts, or removes them. A post that would end with more than MAX_TAGS tags is left as it is. */
+export async function changeNoteTags(rawIds: string[], input: string, mode: "add" | "remove"): Promise<BulkResult> {
+  const guard = await requireUser();
+  if (!guard.ok) return guard;
+  const ids = parseNoteIds(rawIds);
+  if (!ids) return { ok: false, error: `Choose between 1 and ${MAX_BULK} posts.` };
+  if (mode !== "add" && mode !== "remove") return { ok: false, error: "Invalid change." };
+  const tags = parseTags(typeof input === "string" ? input.slice(0, 500) : "");
+  if (tags.length === 0) return { ok: false, error: "Type at least one tag." };
+
+  let count = 0;
+  for (const part of chunk(ids, BULK_CHUNK)) {
+    const { data, error } = await guard.supabase.from("notes").select("id,tags").eq("owner_id", guard.userId).in("id", part);
+    if (error) {
+      console.error("changeNoteTags (read) failed", error);
+      return { ok: false, error: count > 0 ? `Changed ${count}, then it stopped. Try again for the rest.` : "Could not change the tags. Try again later." };
+    }
+    // posts that end up with the same tags are changed together, in one request
+    const groups = new Map<string, { tags: string[]; ids: string[] }>();
+    for (const n of (data ?? []) as { id: string; tags: string[] }[]) {
+      const next = mergeTags(n.tags, tags, mode, MAX_TAGS);
+      if (!next || (next.length === n.tags.length && next.every((t, i) => t === n.tags[i]))) continue;
+      const key = JSON.stringify(next);
+      const group = groups.get(key) ?? { tags: next, ids: [] };
+      group.ids.push(n.id);
+      groups.set(key, group);
+    }
+    for (const group of groups.values()) {
+      const res = await guard.supabase.from("notes").update({ tags: group.tags }).eq("owner_id", guard.userId).in("id", group.ids).select("id");
+      if (res.error) {
+        console.error("changeNoteTags (write) failed", res.error);
+        if (count > 0) refreshPages();
+        return { ok: false, error: count > 0 ? `Changed ${count}, then it stopped. Try again for the rest.` : "Could not change the tags. Try again later." };
+      }
+      count += res.data?.length ?? 0;
+    }
+  }
+  refreshPages();
+  return { ok: true, count, skipped: ids.length - count };
 }
