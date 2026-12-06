@@ -16,7 +16,12 @@ import { resolveWikilinks } from "@/lib/wikilinks";
 
 export const revalidate = 86400; // seconds; saving a note refreshes the pages right away
 
-// A note shared by link: rendered on the first visit, then cached.
+// A note shared by link is rendered on the first visit and then cached. Nothing is built ahead (a note can be shared or unshared at any time),
+// but this empty list is what makes Next cache a page for a slug it has never heard of.
+export async function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Promise<Metadata> {
   const { slug } = await params;
   const note = await getPublicNote(slug);
