@@ -64,7 +64,7 @@ npm run backup -- --images      # kèm ảnh của bucket note-images
 npm run backup -- --out <thư-mục>
 ```
 
-Kết quả: `notes-md/<slug>.md` (mọi bài, **kể cả private và unlisted**, nhập lại được bằng `import:notes`), mỗi bảng một `<bảng>.jsonl.gz` (bài, lịch sử, lịch ôn, admin), `auth-users.jsonl.gz` và `manifest.json` (số dòng và từng phần có thành công không). Lệnh thoát mã 1 và nêu phần hỏng nếu có gì không đọc được; không bao giờ xoá bản sao cũ (tự xoá thư mục cũ). Có thể đặt cron tuần: `0 9 * * 1 cd /đường/dẫn/devnotes && npm run backup -- --images`.
+Kết quả: `notes-md/<slug>.md` (mọi bài, **kể cả private và unlisted**, nhập lại được bằng `import:notes`), mỗi bảng một `<bảng>.jsonl.gz` (bài, lịch sử, lịch ôn, dấu tô, admin), `auth-users.jsonl.gz` và `manifest.json` (số dòng và từng phần có thành công không). Lệnh thoát mã 1 và nêu phần hỏng nếu có gì không đọc được; không bao giờ xoá bản sao cũ (tự xoá thư mục cũ). Có thể đặt cron tuần: `0 9 * * 1 cd /đường/dẫn/devnotes && npm run backup -- --images`.
 **Không có trong bản sao:** mật khẩu, các đối tượng DB (đã nằm trong `supabase/migrations`) và `private_config` (sau khi khôi phục phải đặt lại bí mật email). `--images` cần Storage nên dùng với dự án cloud, không dùng với stack local mặc định. Giữ kết quả riêng tư. Khôi phục đầy đủ DB: `pg_dump` hoặc bản sao lưu của Supabase.
 
 ## 6. Gợi ý việc tiếp theo

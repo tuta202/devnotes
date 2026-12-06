@@ -8,8 +8,8 @@ export type SaveOrderResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Save the order of one series: `ids` lists ALL its posts, first to last. The database checks that the list is exactly the series (so a
- * page that was open while the series changed cannot scramble it), writes only the posts that moved, and hands back the slugs of the public
- * and unlisted posts. Those are the pages that show the series box, so only they (and the two series pages) are refreshed, not the whole site.
+ * page that was open while the series changed cannot scramble it) and writes only the posts that moved. Only the two series pages need
+ * refreshing: a shared note shows nothing about its series.
  */
 export async function saveSeriesOrder(slug: string, ids: string[]): Promise<SaveOrderResult> {
   const guard = await requireUser();

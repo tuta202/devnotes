@@ -11,11 +11,13 @@ export type HighlightDoc = { title: string; items: Highlight[] };
 export const HIGHLIGHT_KEY_PREFIX = "devnotes:hl:";
 const CONTEXT = 32;
 const MAX_QUOTE = 2000;
-const MAX_ITEMS = 200;
+export const MAX_HIGHLIGHTS = 200;
+const MAX_ITEMS = MAX_HIGHLIGHTS;
 
 const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.length <= max ? v : null);
 
-function parseItem(v: unknown): Highlight | null {
+/** One highlight as received from somewhere that cannot be trusted (a request, the browser's storage); null when it is not a well-formed one. */
+export function parseHighlight(v: unknown): Highlight | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
   const id = str(o.id, 40);
@@ -34,7 +36,7 @@ export function parseHighlightDoc(raw: string | null | undefined): HighlightDoc 
     const { title, items } = o as { title?: unknown; items?: unknown };
     const seen = new Set<string>();
     const list = (Array.isArray(items) ? items : [])
-      .map(parseItem)
+      .map(parseHighlight)
       .filter((h): h is Highlight => !!h && !seen.has(h.id) && !!seen.add(h.id))
       .slice(0, MAX_ITEMS);
     return { title: typeof title === "string" ? title.slice(0, 300) : "", items: list };

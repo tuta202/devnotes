@@ -1,6 +1,6 @@
 # Mô hình dữ liệu
 
-Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 21 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
+Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 23 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
 
 ## 1. Bảng
 
@@ -10,6 +10,7 @@ erDiagram
   auth_users ||--o{ notes : "sở hữu"
   notes ||--o{ note_revisions : "lịch sử"
   notes ||--o| note_reviews : "lịch ôn"
+  notes ||--o| note_highlights : "dấu tô"
 ```
 
 | Bảng | Nội dung | Ai đọc / ghi |
@@ -18,6 +19,7 @@ erDiagram
 | `notes` | Một bài: `owner_id` (**người sở hữu**, mặc định là người đang đăng nhập), `slug` (duy nhất **trong sổ của mỗi người**, không cần khác nhau giữa những người), `share_token` (32 ký tự hex ngẫu nhiên, **có đúng khi bài là `unlisted`**, do trigger đặt và xoá; client không chọn được), `title`, `content_md` (nguồn sự thật), `excerpt`, `status` (`private` / `unlisted`; **`published` bị ràng buộc `notes_never_public` từ chối**), `tags text[]`, `search tsvector`, `created_at`, `updated_at`, và 3 cột series. (`excerpt` luôn do app tính từ chữ khi lưu; cột `published_at` cũ đã bị xoá.) | **`anon` không đọc được bảng này**; mỗi người đọc và ghi **bài của chính mình** (`owner_id = auth.uid()`) và không chuyển được bài cho người khác. Bài `unlisted` chỉ mở được qua `get_shared_note(mã)`. |
 | `note_revisions` | Trạng thái của bài **trước** một lần đổi nội dung (tiêu đề, văn bản, tóm tắt tự sinh, tag) cùng `content_length`. | Chủ của bài đọc; chỉ trigger ghi. |
 | `note_reviews` | Lịch ôn của một bài: `step` (0..20), `due_on`, `last_reviewed_on`, `review_count`. Khoá chính `note_id`, xoá theo bài. | Chủ của bài (cả đọc lẫn ghi); role `anon` không có quyền gì. Mỗi bài thuộc một người nên **lịch ôn tự tách theo người**. |
+| `note_highlights` | Dấu tô của một bài (`items jsonb`: danh sách `{id, quote, prefix, suffix, t}`, tối đa 200, ≤ 700 KB). Khoá chính `note_id`, xoá theo bài. | Chủ của bài **chỉ đọc**; **không ai ghi trực tiếp** (không có quyền insert/update/delete): chỉ hai hàm `add_note_highlights` và `remove_note_highlights` ghi. `anon` không có quyền gì. |
 | `user_settings` | Mỗi người: `ai_per_day` (0..500, mặc định 0 = AI tắt; chủ site không bị giới hạn) và `review_email` (có muốn email nhắc ôn không; chủ site hiện có được bật sẵn). | Không ai qua API; chỉ các hàm `my_account`, `set_my_review_email`, `admin_set_ai_limit`. |
 | `ai_usage` | Mỗi người mỗi ngày (giờ Việt Nam): số lần dùng AI và số token. Giữ 60 ngày. | Không ai qua API; chỉ `ai_spend`, `ai_refund`, `ai_add_tokens`, `admin_ai_overview`. |
 | `admin_audit` | Ai tạo / đặt lại mật khẩu / đổi email / xoá tài khoản nào, lúc nào (`action` chỉ nhận bốn giá trị). **Không khoá ngoại** nên còn lại sau khi tài khoản bị xoá. | Không ai qua API (không policy, không grant); chỉ `admin_log` (ghi) và `admin_list_audit` (đọc), cả hai chỉ chủ site. |
@@ -35,7 +37,7 @@ Chỉ mục: `notes(owner_id, updated_at desc)` (danh sách của mỗi người
 | `get_shared_note(token)` | security definer | Bài **`unlisted`** có mã đó, chỉ trả `title, content_md, excerpt, updated_at` (không id, slug, thẻ, series): cửa duy nhất cho người chưa đăng nhập. Security definer **vì `anon` không có policy SELECT** nào. |
 | `renew_share_link(note_id)` | security invoker | Mã mới cho bài đang chia sẻ **của người gọi** (đặt về private rồi unlisted trong một giao dịch); bài của người khác, bài private hoặc không tồn tại cho `null`. |
 | `admin_series_summary()` | security invoker | Một dòng cho mỗi series **của người gọi**: số bài, lần sửa gần nhất. Hai người có thể cùng có series "react"; mỗi người chỉ thấy của mình. |
-| `reorder_series(series_slug, ids[])` | security invoker | Đặt thứ tự một series **của người gọi** (mục 5); trả về slug các bài unlisted của series (nay không dùng, vì trang chia sẻ không hiện series). |
+| `reorder_series(series_slug, ids[])` | security invoker | Đặt thứ tự một series **của người gọi** (mục 5); không trả gì (trước đây trả slug các bài unlisted để làm mới trang của chúng; trang chia sẻ không còn hiện series). |
 | `admin_list_users()`, `admin_get_user(id)` | security definer | Ai có tài khoản (email, ngày tạo, lần hoạt động cuối, có phải chủ site không). **Không** số bài hay nội dung. Chỉ chủ site. |
 | `ai_spend()`, `ai_refund()`, `ai_add_tokens(n)` | security definer | Lấy **một** lượt AI của người gọi nếu còn (nguyên tử); hoàn lại một lượt; cộng token. Người gọi luôn là `auth.uid()`. |
 | `my_account()`, `set_my_review_email(on)` | security definer | Cái người dùng thấy về chính mình (hạn mức, đã dùng, có bật email không) và công tắc email của họ. |
@@ -45,6 +47,7 @@ Chỉ mục: `notes(owner_id, updated_at desc)` (danh sách của mỗi người
 | `admin_log(...)`, `admin_list_audit(limit)` | security definer | Ghi / đọc nhật ký hoạt động. Người ghi luôn là người gọi, không phải tham số. Chỉ chủ site. |
 | `review_digest(token, today)` | security definer | Danh sách bài đến hạn ôn cho email hằng ngày, **chỉ bài của chủ site** (email gửi tới địa chỉ của chủ site); **chỉ trả lời khi token đúng** (mục 6). |
 | `search_my_notes(query, status, tag, limit, offset)` | security definer | Tìm trong tiêu đề, slug **và nội dung** bài **của người gọi** (kiểm `owner_id = auth.uid()` ngay trong hàm vì nó bỏ qua RLS để gọi `fold_accents`; `anon` không được gọi). Dùng cột `search` (từ nguyên dạng và đã bỏ dấu), nên "lap trinh" ra "lập trình"; tiêu đề/slug khớp một phần (ký tự `%` `_` `\` được escape). Trả thêm `snippet` (đoạn khớp, từ khớp nằm giữa `chr(1)` và `chr(2)`, chỉ cắt cho các dòng của trang) và `total` (tổng số khớp). Xếp: khớp tên, độ khớp, ngày sửa. |
+| `add_note_highlights(note, items)`, `remove_note_highlights(note, ids[])` | security definer | Cách **duy nhất** ghi `note_highlights`. Kiểm bài **thuộc người gọi** (`P0002` nếu không), chỉ giữ các trường đã biết của mỗi dấu tô, từ chối dấu tô sai dạng (`22023`), bỏ qua dấu tô đã có (cùng id hoặc cùng đoạn trích và ngữ cảnh trước), giữ 200 dấu mới nhất. Sửa danh sách trong **một câu lệnh** nên hai thiết bị cùng thêm không ghi đè nhau. |
 | `fold_accents(text)`, `notes_search_vector(...)` | hàm nội bộ | Tính vector tìm kiếm; `revoke` khỏi mọi role API. |
 
 Các hàm đọc dùng **security invoker** nên RLS vẫn quyết định thấy gì; chỉ những hàm buộc phải vượt RLS (bài unlisted, token cron) mới là security definer và chúng kiểm tra điều kiện bên trong.
@@ -75,7 +78,7 @@ Việc nặng làm **lúc lưu**; `search_my_notes()` dùng lại vector đó, n
 2. `perform 1 … for update`: **khoá mọi bài của series** (sắp theo `id` để tránh khoá chéo), nên hai lần lưu cùng lúc xếp hàng chứ không xen kẽ.
 3. Đếm: số bài của series phải **bằng** số id gửi lên và **mọi** id phải thuộc series. Sai một chút (thiếu, thừa, id lạ) là từ chối cả lần gọi với `the series has changed`, không ghi gì. Đây là hàng rào chống "trang cũ": một tab mở từ trước không thể làm xáo trộn series đã đổi từ chỗ khác.
 4. **Một câu `UPDATE … FROM unnest(ids) WITH ORDINALITY`** đặt `series_order = vị trí`, kèm `series_order is distinct from vị trí`: **chỉ ghi các dòng thật sự đổi chỗ** (đổi chỗ hai bài ghi hai dòng, không ghi cả series). Nhờ trigger ở mục 3, mỗi dòng ghi rất rẻ.
-5. Trả về mảng slug của các bài `unlisted` trong series (app hiện không dùng vì trang chia sẻ không hiện series).
+5. Không trả gì (kiểu `void`).
 
 Ứng dụng ánh xạ thông báo lỗi của DB sang câu cố định (`SERIES_ERRORS` trong `lib/series-order.ts`), không in nguyên văn lỗi.
 
@@ -102,6 +105,8 @@ Việc nặng làm **lúc lưu**; `search_my_notes()` dùng lại vector đó, n
 | `20261212000100_no_public_notes` | **Bỏ đăng công khai.** Bài `published` thành `unlisted` (giữ nguyên `updated_at`, liên kết cũ vẫn mở), thêm `notes_never_public` (`status <> 'published'`), bỏ policy "published notes are public" và `revoke select` của `anon`, `get_public_note` chỉ trả bài `unlisted`. Tương thích với code cũ (trang công khai của nó chỉ còn trống). |
 | `20261212000200_drop_public_functions` | Xoá `search_notes`, `list_tags`, `get_series`, `list_series`, `list_wikilink_sources` và bỏ cột `published_count` của `admin_series_summary`. **Áp SAU khi deploy code mới** (code cũ còn gọi các hàm này). |
 | `20261213000100_user_management` | **Trang People.** `admin_audit` + `admin_log`, `admin_list_audit`, `admin_list_users`, `admin_get_user`, `admin_revoke_sessions` (xem mục 1 và 2). Chỉ thêm, nên áp **trước** khi deploy code dùng chúng. |
+| `20261219000100_note_highlights` | Bảng `note_highlights` + `add_note_highlights` / `remove_note_highlights` (dấu tô đồng bộ giữa thiết bị). **Chỉ thêm**: áp **trước** khi deploy. |
+| `20261218000100_reorder_series_void` | `reorder_series` không còn trả về gì (xoá và tạo lại hàm, quyền như cũ). Áp trước hoặc sau khi deploy đều được: app chỉ nhìn lỗi. |
 | `20261217000100_drop_published_at` | Xoá cột `notes.published_at` (ngày đăng công khai, không còn dùng) và chỉ mục `notes_published_idx`. Không hàm nào dùng nó nên áp **trước hoặc sau** khi deploy. |
 | `20261216000100_search_my_notes` | `search_my_notes(...)`: tìm toàn văn trong bài của chính người gọi, kèm đoạn trích. **Chỉ thêm**: áp **trước** khi deploy. |
 | `20261215000100_share_links` | **Liên kết chia sẻ bằng mã ngẫu nhiên.** Thêm `notes.share_token` (kiểm định dạng, unique, bắt buộc khớp trạng thái: có đúng khi `unlisted`), viết lại `notes_before_write` (trigger đặt/giữ/xoá mã; chia sẻ hay đổi series_order không phải là sửa bài nên không đổi `updated_at`), cấp mã cho các bài `unlisted` hiện có, thêm `get_shared_note` và `renew_share_link`. **Chỉ thêm**: áp **trước** khi deploy. |

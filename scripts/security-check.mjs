@@ -376,6 +376,42 @@ try {
   check("…the link from before stopping stays dead", r.json?.length === 0, r);
   check("sharing, stopping and renewing do not change the note's \"updated\" date", updatedOf(u.id) === edited1, { before: edited1, after: updatedOf(u.id) });
 
+  console.log("== Highlights ==");
+  const hl = (n, extra = {}) => ({ id: `h${n}-${stamp}`, quote: `quote ${n}`, prefix: "before ", suffix: " after", t: n, ...extra });
+  const addHl = (who, noteId, items) => who("POST", "/rest/v1/rpc/add_note_highlights", { body: { p_note_id: noteId, p_items: items } });
+  const rmHl = (who, noteId, ids) => who("POST", "/rest/v1/rpc/remove_note_highlights", { body: { p_note_id: noteId, p_ids: ids } });
+  const stored = (noteId) => JSON.parse(sql(`select coalesce((select items::text from public.note_highlights where note_id='${noteId}'), '[]')`));
+  r = await addHl(a, x.id, [hl(1), hl(2)]);
+  check("A adds highlights to their own note", r.status < 300 && stored(x.id).length === 2, r);
+  r = await addHl(a, x.id, [hl(2), hl(3, { id: `dup-${stamp}`, quote: "quote 1" })]);
+  check("…a highlight that is already there (same id, or same passage) is not added twice", r.status < 300 && stored(x.id).length === 2, stored(x.id));
+  r = await addHl(a, x.id, [hl(4, { evil: "<script>" })]);
+  check("…only the known fields are kept", r.status < 300 && stored(x.id).length === 3 && !JSON.stringify(stored(x.id)).includes("evil"), stored(x.id));
+  r = await a("GET", `/rest/v1/note_highlights?select=items&note_id=eq.${x.id}`);
+  check("A reads them back", Array.isArray(r.json) && r.json.length === 1 && r.json[0].items.length === 3, r);
+  r = await b("GET", `/rest/v1/note_highlights?select=items&note_id=eq.${x.id}`);
+  check("B cannot read A's highlights", emptyOrDenied(r), r);
+  r = await addHl(b, x.id, [hl(9)]);
+  check("B cannot add a highlight to A's note", denied(r) && stored(x.id).length === 3, r);
+  r = await rmHl(b, x.id, [hl(1).id]);
+  check("B cannot remove a highlight of A's note", denied(r) && stored(x.id).length === 3, r);
+  r = await call("POST", "/rest/v1/rpc/add_note_highlights", { body: { p_note_id: x.id, p_items: [hl(9)] } });
+  check("a visitor who is not signed in cannot add one", denied(r), r);
+  r = await call("GET", `/rest/v1/note_highlights?select=items`);
+  check("…nor read any", emptyOrDenied(r), r);
+  r = await a("PATCH", `/rest/v1/note_highlights?note_id=eq.${x.id}`, { body: { items: [] }, headers: REP });
+  check("nobody writes the table directly, not even the owner", denied(r) && stored(x.id).length === 3, r);
+  r = await a("POST", "/rest/v1/note_highlights", { body: { note_id: u.id, items: [hl(7)] }, headers: REP });
+  check("…nor inserts into it", denied(r), r);
+  for (const [what, items] of [["a blank quote", [hl(5, { quote: "   " })]], ["a quote of 2001 characters", [hl(5, { quote: "q".repeat(2001) })]], ["a time that is not a number", [hl(5, { t: "5" })]], ["a list that is not a list", { id: "x" }]]) {
+    r = await addHl(a, x.id, items);
+    check(`a malformed highlight is refused (${what})`, denied(r) && stored(x.id).length === 3, r);
+  }
+  r = await rmHl(a, x.id, [hl(1).id]);
+  check("A removes one highlight", r.status < 300 && stored(x.id).length === 2 && !stored(x.id).some((h) => h.id === hl(1).id), stored(x.id));
+  r = await addHl(a, x.id, Array.from({ length: 200 }, (_, i) => hl(100 + i)));
+  check("only the newest 200 are kept", r.status < 300 && stored(x.id).length === 200 && stored(x.id).at(-1).id === hl(299).id, stored(x.id).length);
+
   console.log("== Search in your own notes ==");
   const search = (who, query, extra = {}) => who("POST", "/rest/v1/rpc/search_my_notes", { body: { p_query: query, ...extra } });
   const hasId = (r, id) => Array.isArray(r.json) && r.json.some((row) => row.id === id);

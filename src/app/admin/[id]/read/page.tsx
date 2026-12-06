@@ -5,7 +5,7 @@ import { NoteReader } from "@/components/note-reader";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { IconEdit, IconExternal } from "@/components/ui/icons";
-import { getNoteById, listOwnNoteIndex } from "@/lib/notes";
+import { getNoteById, getNoteHighlights, listOwnNoteIndex } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
 
 export const metadata: Metadata = { title: "Read" };
@@ -19,7 +19,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]/read">) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [note, index] = await Promise.all([getNoteById(id), listOwnNoteIndex()]);
+  const [note, index, highlights] = await Promise.all([getNoteById(id), listOwnNoteIndex(), getNoteHighlights(id).catch(() => [])]);
   if (!note) notFound();
 
   // Your own [[links]] open the other note for reading, the same way.
@@ -34,6 +34,7 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
       md={md}
       tags={note.tags}
       tagHref={(t) => `/admin?tag=${encodeURIComponent(t)}`}
+      highlights={{ noteId: note.id, initial: highlights }}
       badge={shared ? <Badge tone="warning">Anyone with the link</Badge> : <Badge>Private</Badge>}
       actions={
         <>

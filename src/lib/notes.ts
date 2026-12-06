@@ -5,6 +5,7 @@ import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { NOTE_STATUSES, type NoteStatus } from "@/lib/note-schema";
 import { isShareToken } from "@/lib/share-token";
+import { parseHighlightDoc, type Highlight } from "@/lib/highlights";
 import { MAX_SERIES_POSTS, type SeriesPost } from "@/lib/series-order";
 
 /** A note shared by link, as the shared page shows it: only what a visitor may know (no id, slug, tags or series). */
@@ -123,6 +124,14 @@ export async function getNoteById(id: string): Promise<AdminNote | null> {
   const { data, error } = await supabase.from("notes").select("id,slug,title,status,share_token,tags,updated_at,content_md,excerpt,series_slug,series_title,series_order").eq("owner_id", owner).eq("id", id).maybeSingle();
   if (error) fail("Could not load the note", error.message);
   return data as AdminNote | null;
+}
+
+/** The highlights the signed-in person has made in one of their notes (any device); none for a note that is not theirs. */
+export async function getNoteHighlights(noteId: string): Promise<Highlight[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("note_highlights").select("items").eq("note_id", noteId).maybeSingle();
+  if (error) fail("Could not load the highlights", error.message);
+  return parseHighlightDoc(JSON.stringify({ items: data?.items ?? [] })).items;
 }
 
 /** The tags the signed-in person uses, with how many notes carry each, most used first. Read from their own notes, any status. */

@@ -5,6 +5,11 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added (highlights on every device)
+- **Highlights are kept in the database on your own reading page**, so a passage marked on the laptop is marked on the phone too. They appear at once and are saved in the background (a failed save takes the mark away again and tells you). Highlights made in this browser before are moved up the first time you read that note here. On the page of a note shared by link, a visitor's highlights still stay in the visitor's browser. Highlights are part of `npm run backup`.
+- New migration `20261219000100_note_highlights` (additive: apply BEFORE deploying): a table nobody writes directly, and two functions that check the note is yours, keep only the known fields, skip duplicates and keep the newest 200. Two devices adding at the same moment both keep their mark. `check:security` covers it (other people, visitors, malformed marks, the cap); it was also run backwards.
+- `reorder_series` no longer returns the slugs of shared posts (nothing used them): migration `20261218000100_reorder_series_void`, safe before or after the deploy.
+
 ### Changed (simpler editor and cleanup)
 - **The summary is gone from the editor.** It is always the start of the text now (it only describes a shared link in a chat); a summary typed by hand before is replaced by the start of the text the next time the post is saved. "Suggest details" no longer asks the AI for one (a little cheaper), and the old `description` front matter is ignored when you paste a file into the editor (`import:notes` still reads it).
 - **The slug is tucked away** under "Advanced: name for [[links]]" and made from the title; it opens by itself when a save is refused because of it. It was never a part of a share link any more.

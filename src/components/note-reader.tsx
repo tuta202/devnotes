@@ -8,6 +8,7 @@ import { ReadingTools } from "@/components/reading-tools";
 import { TagChip } from "@/components/tag-chip";
 import { TextSizeControl } from "@/components/text-size-control";
 import { TocNav } from "@/components/toc-nav";
+import type { Highlight } from "@/lib/highlights";
 import { formatDate, readingMinutes } from "@/lib/text";
 import { extractToc } from "@/lib/toc";
 
@@ -26,6 +27,7 @@ export function NoteReader({
   actions,
   tags = [],
   tagHref,
+  highlights,
 }: {
   /** Where this browser remembers the reading position and the highlights of the note (any string that is the same every time). */
   storageKey: string;
@@ -37,6 +39,8 @@ export function NoteReader({
   tags?: string[];
   /** Makes each tag a link (the owner's page: your posts with that tag). The shared page has no tag at all. */
   tagHref?: (tag: string) => string;
+  /** Keep the highlights in the database, for this note (the owner's page). Without it they stay in the reader's browser. */
+  highlights?: { noteId: string; initial: Highlight[] };
 }) {
   const toc = extractToc(md);
 
@@ -44,7 +48,7 @@ export function NoteReader({
     <div id="note-layout" className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8 2xl:grid-cols-[minmax(0,56rem)_16rem] 2xl:justify-center print:block">
       <FocusMode />
       <ReadingTools slug={storageKey} articleId="note-article" />
-      <HighlightTools slug={storageKey} title={note.title} articleId="note-article" />
+      <HighlightTools slug={storageKey} title={note.title} articleId="note-article" sync={highlights} />
       <article id="note-article" className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-10">
         <header className="space-y-4 border-b border-border pb-6">
           {tags.length > 0 && (

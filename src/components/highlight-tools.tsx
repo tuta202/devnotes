@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { deleteHighlights, saveHighlights } from "@/app/admin/highlight-actions";
+import { useToast } from "@/components/ui/toast";
 import { loadHighlightDoc, storeHighlightDoc } from "@/lib/highlight-storage";
-import { addHighlight, joinPieces, locateHighlight, makeHighlight, removeHighlights, resolveOffset } from "@/lib/highlights";
+import { addHighlight, joinPieces, locateHighlight, makeHighlight, removeHighlights, resolveOffset, type Highlight } from "@/lib/highlights";
 
 const NAME = "note-highlight";
 /** Text inside these is not part of the article's own words (formulas are drawn twice, diagrams are drawn by script, buttons are controls). */
@@ -51,12 +53,24 @@ const supported = () => typeof CSS !== "undefined" && "highlights" in CSS && typ
 const coarsePointer = () => window.matchMedia("(pointer: coarse)").matches;
 
 /**
- * Select text in an article and press "Highlight": it is marked (and stays marked the next time the article is opened on this
- * device); click a mark to remove it. Marks are painted with the CSS Custom Highlight API, so the article's own HTML is not touched.
- * Browsers without that API simply show no marks. The Saved page lists every highlight.
+ * Select text in an article and press "Highlight": it is marked and stays marked the next time the article is opened; click a mark to
+ * remove it. Marks are painted with the CSS Custom Highlight API, so the article's own HTML is not touched. Browsers without that API
+ * simply show no marks.
+ *
+ * Where the highlights are kept depends on `sync`:
+ *  - without it (the page of a note shared by link) they live in this browser only: a visitor's highlights are the visitor's;
+ *  - with it (your own reading page) they are kept in the database, so they are the same on every device. They are shown at once and
+ *    saved in the background; when a save fails the highlight goes away again and you are told. Highlights made in this browser before
+ *    this existed are moved to the database the first time the note is read here.
  */
-export function HighlightTools({ slug, title, articleId }: { slug: string; title: string; articleId: string }) {
+export function HighlightTools({ slug, title, articleId, sync }: { slug: string; title: string; articleId: string; sync?: { noteId: string; initial: Highlight[] } }) {
+  const { toast } = useToast();
+  const noteId = sync?.noteId;
+  const initial = sync?.initial;
   const [float, setFloat] = useState<Floating | null>(null);
+  // The list of highlights while they are synced (the database's copy as the page was loaded, plus what was changed here since).
+  const items = useRef<Highlight[]>([]);
+  const itemsFor = useRef<string | null>(null);
   const painted = useRef<Painted[]>([]);
   // The effect owns the document listeners; the popup's buttons call its latest add/remove through these.
   const addRef = useRef<(start: number, end: number) => void>(() => {});
@@ -66,6 +80,11 @@ export function HighlightTools({ slug, title, articleId }: { slug: string; title
     const article = document.getElementById(articleId);
     const root = article?.querySelector(".prose") ?? null;
     if (!root || !supported()) return;
+    if (noteId !== undefined && itemsFor.current !== noteId) {
+      items.current = initial ?? [];
+      itemsFor.current = noteId;
+    }
+    const current = (): Highlight[] => (noteId !== undefined ? items.current : loadHighlightDoc(slug).items);
 
     function paint() {
       if (!root) return;
@@ -73,7 +92,7 @@ export function HighlightTools({ slug, title, articleId }: { slug: string; title
       const { text, starts } = joinPieces(pieces);
       const lens = pieces.map((p) => p.text.length);
       const next: Painted[] = [];
-      for (const h of loadHighlightDoc(slug).items) {
+      for (const h of current()) {
         const at = locateHighlight(text, h);
         const s = at && resolveOffset(starts, lens, at.start, "start");
         const e = at && resolveOffset(starts, lens, at.end, "end");
@@ -154,19 +173,62 @@ export function HighlightTools({ slug, title, articleId }: { slug: string; title
       const { text } = joinPieces(collectPieces(root));
       const h = makeHighlight(text, start, end);
       if (!h) return;
-      const doc = loadHighlightDoc(slug);
-      storeHighlightDoc(slug, { title, items: addHighlight(doc.items, h) });
+      const before = current();
+      const after = addHighlight(before, h);
+      if (noteId !== undefined) {
+        if (after !== before) {
+          items.current = after;
+          void saveHighlights(noteId, [h]).then((res) => {
+            if (res.ok) return;
+            items.current = removeHighlights(items.current, [h.id]);
+            paint();
+            toast(res.error, "danger");
+          });
+        }
+      } else {
+        storeHighlightDoc(slug, { title, items: after });
+      }
       window.getSelection()?.removeAllRanges();
       setFloat(null);
       paint();
     }
     addRef.current = add;
     removeRef.current = (ids) => {
-      const doc = loadHighlightDoc(slug);
-      storeHighlightDoc(slug, { title: doc.title || title, items: removeHighlights(doc.items, ids) });
+      if (noteId !== undefined) {
+        const gone = items.current.filter((h) => ids.includes(h.id));
+        items.current = removeHighlights(items.current, ids);
+        void deleteHighlights(noteId, ids).then((res) => {
+          if (res.ok) return;
+          items.current = [...items.current, ...gone].sort((a, b) => a.t - b.t);
+          paint();
+          toast(res.error, "danger");
+        });
+      } else {
+        const doc = loadHighlightDoc(slug);
+        storeHighlightDoc(slug, { title: doc.title || title, items: removeHighlights(doc.items, ids) });
+      }
       setFloat(null);
       paint();
     };
+
+    // Highlights made in this browser before they were kept in the database: send what the database does not have yet, then forget the
+    // local copy. If sending fails the local copy stays for the next time.
+    if (noteId !== undefined) {
+      const local = loadHighlightDoc(slug).items;
+      const fresh = local.filter((l) => !items.current.some((k) => k.id === l.id || (k.quote === l.quote && k.prefix === l.prefix)));
+      if (local.length > 0 && fresh.length === 0) storeHighlightDoc(slug, { title, items: [] });
+      else if (fresh.length > 0) {
+        items.current = [...items.current, ...fresh].sort((a, b) => a.t - b.t);
+        void saveHighlights(noteId, fresh).then((res) => {
+          if (res.ok) {
+            storeHighlightDoc(slug, { title, items: [] });
+            return;
+          }
+          items.current = removeHighlights(items.current, fresh.map((h) => h.id));
+          paint();
+        });
+      }
+    }
 
     paint();
     document.addEventListener("selectionchange", onSelection);
@@ -188,7 +250,7 @@ export function HighlightTools({ slug, title, articleId }: { slug: string; title
       document.removeEventListener("mousedown", dismiss);
       CSS.highlights.delete(NAME);
     };
-  }, [slug, title, articleId]);
+  }, [slug, title, articleId, noteId, initial, toast]);
 
   if (!float) return null;
   const btn = "h-9 rounded-lg px-3 text-meta font-semibold shadow-lg animate-fade-in print:hidden";

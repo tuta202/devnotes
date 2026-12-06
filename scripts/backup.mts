@@ -31,6 +31,7 @@ const TABLES: { name: string; order: string[] }[] = [
   { name: "notes", order: ["id"] },
   { name: "note_revisions", order: ["id"] },
   { name: "note_reviews", order: ["note_id"] },
+  { name: "note_highlights", order: ["note_id"] },
   { name: "admins", order: ["user_id"] },
 ];
 const PAGE = 1000;

@@ -5,6 +5,7 @@ import {
   joinPieces,
   locateHighlight,
   makeHighlight,
+  parseHighlight,
   parseHighlightDoc,
   removeHighlights,
   resolveOffset,
@@ -135,5 +136,17 @@ describe("highlightsToMarkdown", () => {
       { id: "2", quote: "line a\nline b", prefix: "", suffix: "", t: 2 },
     ]);
     expect(md).toBe("## My note\n\n> first\n\n> line a\n> line b\n");
+  });
+});
+
+describe("parseHighlight (one highlight from somewhere untrusted)", () => {
+  const good = { id: "a1", quote: "hello", prefix: "say ", suffix: " now", t: 1 };
+  it("accepts a well-formed highlight and drops unknown fields", () => {
+    expect(parseHighlight({ ...good, evil: "x" })).toEqual(good);
+  });
+  it("refuses anything else", () => {
+    for (const bad of [null, "x", 5, [], {}, { ...good, quote: "   " }, { ...good, id: "" }, { ...good, t: "1" }, { ...good, t: NaN }, { ...good, prefix: "x".repeat(65) }, { ...good, quote: "q".repeat(2001) }]) {
+      expect(parseHighlight(bad)).toBeNull();
+    }
   });
 });
