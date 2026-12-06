@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { todayLocal } from "@/lib/review";
-import { buildDigest, groupByPerson, recipientFor, type PersonDue } from "@/lib/review-email";
+import { buildDigest, groupByPerson, recipientFor, reviewEmailForPeople, selectRecipients, type PersonDue } from "@/lib/review-email";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { createPublicClient } from "@/lib/supabase/public";
 
 /**
- * Called once a day by Vercel Cron (vercel.json). Finds the notes due for re-reading and sends ONE e-mail per person who asked for it (the
- * owner of the site always has), each listing only that person's own notes, through Resend. Protected by CRON_SECRET; `?dry=1` does everything
+ * Called once a day by Vercel Cron (vercel.json). Finds the notes due for re-reading and sends ONE e-mail to the owner of the site (and, only when REVIEW_EMAIL_PEOPLE=1, to each
+ * other person who asked for it), each listing only that person's own notes, through Resend. Protected by CRON_SECRET; `?dry=1` does everything
  * except sending. Nobody gets an e-mail when nothing of theirs is due; one person's failure does not stop the others.
  */
 export async function GET(request: Request) {
@@ -23,7 +23,8 @@ export async function GET(request: Request) {
     console.error("review_digest_people failed", error.message);
     return Response.json({ ok: false, error: "Could not read the review schedule." }, { status: 500 });
   }
-  const people = groupByPerson((data ?? []) as PersonDue[]);
+  // The owner of the site always; the other people only when REVIEW_EMAIL_PEOPLE=1 (see reviewEmailForPeople).
+  const people = selectRecipients(groupByPerson((data ?? []) as PersonDue[]), reviewEmailForPeople());
   if (people.length === 0) return Response.json({ ok: true, people: 0, sent: 0, failed: 0 });
   if (dry) return Response.json({ ok: true, people: people.length, due: people.map((p) => p.due.length), sent: 0, failed: 0, dry: true });
 

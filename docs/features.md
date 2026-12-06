@@ -42,7 +42,7 @@ Mỗi người có tài khoản và một sổ ghi chú **riêng**: bài, tag, s
 - **Recent activity:** nhật ký ai làm gì với tài khoản nào. Ghi lại việc tạo, đặt lại mật khẩu, đổi email, xoá; không ghi nội dung bài.
 - Ai cũng đổi được mật khẩu của chính mình ở menu tài khoản (Change password).
 - **AI có hạn mức theo người** (Manage → AI): 0 = tắt (mặc định cho người mới), n lượt mỗi ngày. Chủ site không bị giới hạn. Người dùng thấy còn mấy lượt trong gợi ý của nút AI và trên trang Account; hết lượt thì nhận một câu giải thích, không phải lỗi chung.
-- **Email nhắc ôn riêng**: mỗi người tự bật ở Account; email chỉ liệt kê bài của họ và gửi tới email tài khoản của họ.
+- **Email nhắc ôn:** hiện chỉ chủ site nhận (một email mỗi sáng khi có bài đến hạn). Người khác dùng danh sách Review trong ứng dụng. Mở email cho người khác là một công tắc cấu hình (`REVIEW_EMAIL_PEOPLE=1`, cần tên miền gửi mail đã xác minh); khi bật, mỗi người tự bật ở Account và chỉ nhận bài của mình.
 
 ## 4. Chia sẻ
 

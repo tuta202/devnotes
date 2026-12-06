@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildDigest, groupByPerson, recipientFor } from "@/lib/review-email";
+import { buildDigest, groupByPerson, recipientFor, reviewEmailForPeople, selectRecipients } from "@/lib/review-email";
 
 vi.mock("server-only", () => ({}));
 
@@ -56,5 +56,26 @@ describe("review e-mail per person", () => {
     expect(recipientFor(other, "override@example.com")).toBe("b@example.com");
     expect(recipientFor(owner, "override@example.com")).toBe("override@example.com");
     expect(recipientFor(owner)).toBe("a@example.com");
+  });
+
+  it("sends only to the owner unless the other people are switched on", () => {
+    const people = groupByPerson(rows);
+    expect(selectRecipients(people, false).map((p) => p.userId)).toEqual(["u1"]);
+    expect(selectRecipients(people, true).map((p) => p.userId)).toEqual(["u1", "u2"]);
+  });
+
+  it("reads the switch from REVIEW_EMAIL_PEOPLE (off unless exactly 1)", () => {
+    const old = process.env.REVIEW_EMAIL_PEOPLE;
+    try {
+      delete process.env.REVIEW_EMAIL_PEOPLE;
+      expect(reviewEmailForPeople()).toBe(false);
+      process.env.REVIEW_EMAIL_PEOPLE = "true";
+      expect(reviewEmailForPeople()).toBe(false);
+      process.env.REVIEW_EMAIL_PEOPLE = "1";
+      expect(reviewEmailForPeople()).toBe(true);
+    } finally {
+      if (old === undefined) delete process.env.REVIEW_EMAIL_PEOPLE;
+      else process.env.REVIEW_EMAIL_PEOPLE = old;
+    }
   });
 });

@@ -52,6 +52,17 @@ export function groupByPerson(rows: PersonDue[]): PersonDigest[] {
 }
 
 /**
+ * Whether the daily e-mail may go to people other than the owner of the site: only when REVIEW_EMAIL_PEOPLE=1. Off by default, because the
+ * shared Resend test sender can reach nobody but the owner's own Resend address; turn it on once a domain is verified (REVIEW_EMAIL_FROM).
+ */
+export const reviewEmailForPeople = () => process.env.REVIEW_EMAIL_PEOPLE === "1";
+
+/** Who gets the e-mail: the owner always, the other people only when `includeOthers`. */
+export function selectRecipients(people: PersonDigest[], includeOthers: boolean): PersonDigest[] {
+  return people.filter((p) => p.isOwner || includeOthers);
+}
+
+/**
  * Where a person's e-mail goes: the address of their account. The owner of the site may have REVIEW_EMAIL_TO set (the address of the e-mail
  * service's own account, which is the only one it accepts while sending from the shared test address); then theirs goes there, as it always did.
  */
