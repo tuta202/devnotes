@@ -414,14 +414,15 @@ export function processChoice(items: ChoiceItem[], labeled: Labeled, max: number
 /**
  * Writes the questions of ONE kind for a long note: one call per group (a few at a time). A group that gives nothing usable is not an
  * error (its part of the note just has no question of this kind); only when no group gives anything the caller is told, by an empty list.
+ * A group whose call fails (twice) is counted in `missed` and the others are kept; when every call fails the error is thrown.
  * `dropped` is how many items the model wrote that failed a check, so the person is told rather than left to wonder.
  */
 export async function callKindGroups(
-  o: Call & { kind: "blank" | "choice"; title: string; groups: string[]; counts: number[]; concurrency?: number },
-): Promise<{ questions: StoredQuestion[]; usage: Usage; dropped: number }> {
-  const { kind, title, groups, counts, concurrency, signal, ...call } = o;
+  o: Call & { kind: "blank" | "choice"; title: string; groups: string[]; counts: number[]; concurrency?: number; meter?: Usage },
+): Promise<{ questions: StoredQuestion[]; usage: Usage; dropped: number; missed: number }> {
+  const { kind, title, groups, counts, concurrency, signal, meter, ...call } = o;
   let dropped = 0;
-  const r = await runGroups<StoredQuestion>({ groups, concurrency, signal }, async (i, labeled, sig) => {
+  const r = await runGroups<StoredQuestion>({ groups, concurrency, signal, meter }, async (i, labeled, sig) => {
     const part = groups.length > 1 ? { index: i + 1, of: groups.length } : undefined;
     const want = counts[i];
     const ask = askedFor(kind, want);
@@ -436,7 +437,7 @@ export async function callKindGroups(
     dropped += made.dropped;
     return { items: made.questions, usage };
   });
-  return { questions: r.items, usage: r.usage, dropped };
+  return { questions: r.items, usage: r.usage, dropped, missed: r.missed.length };
 }
 
 /* ───────────── checking an answer (by the app, no AI) ───────────── */

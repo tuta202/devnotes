@@ -12,10 +12,14 @@ export type Usage = { prompt: number; completion: number; total: number };
 export type AiErrorCode = "not_configured" | "upstream" | "timeout" | "cancelled" | "refused" | "too_long_output" | "bad_output" | "rate_limited" | "auth" | "bad_model";
 
 export class AiError extends Error {
-  constructor(public code: AiErrorCode, message: string) {
+  /** `usage`: what the model already charged for this call when it failed AFTER answering (a refusal, a cut-off or unusable answer): that money is spent either way. */
+  constructor(public code: AiErrorCode, message: string, public usage?: Usage) {
     super(message);
   }
 }
+
+/** Tokens a failed call was already charged for (0 when it never got an answer). */
+export const tokensSpentBy = (e: unknown) => (e instanceof AiError ? (e.usage?.total ?? 0) : 0);
 
 /** One sentence per failure, for the person; never the API's own text (it may echo the request). */
 export const AI_ERROR_TEXT: Record<AiErrorCode, string> = {
@@ -107,21 +111,22 @@ export async function callStructured<T>(o: StructuredCall<T>): Promise<{ data: T
   } catch {
     throw new AiError("bad_output", "not json");
   }
+  const u = json.usage;
+  const usage: Usage = { prompt: u?.prompt_tokens ?? 0, completion: u?.completion_tokens ?? 0, total: u?.total_tokens ?? 0 };
   const choice = json.choices?.[0];
-  if (choice?.message?.refusal) throw new AiError("refused", "refused");
-  if (choice?.finish_reason === "length") throw new AiError("too_long_output", "length");
+  if (choice?.message?.refusal) throw new AiError("refused", "refused", usage);
+  if (choice?.finish_reason === "length") throw new AiError("too_long_output", "length", usage);
   const content = choice?.message?.content;
-  if (!content) throw new AiError("bad_output", "empty");
+  if (!content) throw new AiError("bad_output", "empty", usage);
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
-    throw new AiError("bad_output", "answer is not json");
+    throw new AiError("bad_output", "answer is not json", usage);
   }
   const ok = o.schema.safeParse(parsed);
-  if (!ok.success) throw new AiError("bad_output", "answer has the wrong shape");
+  if (!ok.success) throw new AiError("bad_output", "answer has the wrong shape", usage);
 
-  const u = json.usage;
-  return { data: ok.data, usage: { prompt: u?.prompt_tokens ?? 0, completion: u?.completion_tokens ?? 0, total: u?.total_tokens ?? 0 } };
+  return { data: ok.data, usage };
 }

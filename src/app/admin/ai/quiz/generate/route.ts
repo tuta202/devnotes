@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AI_ERROR_TEXT, AiError } from "@/lib/ai";
 import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
+import type { Usage } from "@/lib/ai";
 import { QUIZ_KINDS, QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, callQuestionGroups, splitIntoGroups, worthReplacing, type QuizKind, type StoredQuestion } from "@/lib/quiz";
 import { callKindGroups, kindCounts } from "@/lib/quiz-kinds";
 import { beginWriting, endWriting } from "@/lib/quiz-lock";
@@ -19,6 +20,8 @@ const bodySchema = z.object({
 });
 
 const KIND_LABEL: Record<QuizKind, string> = { essay: "open", blank: "fill-in-the-blank", choice: "multiple-choice" };
+/** A write that was not saved on purpose (what is saved is better than what came back); the message is shown as it is. */
+class Kept extends Error {}
 const failText = (e: unknown) => AI_ERROR_TEXT[e instanceof AiError ? e.code : "upstream"];
 
 /**
@@ -73,38 +76,46 @@ export async function POST(request: Request) {
     // Each kind runs its own groups a few at a time; with several kinds at once each gets a share of the concurrency.
     const concurrency = Math.max(1, Math.floor(4 / kinds.length));
     const hash = contentHash(text);
-    type Outcome = { kind: QuizKind; wrote: number; dropped: number; tokens: number } | { kind: QuizKind; error: unknown };
+    type Outcome = { kind: QuizKind; wrote: number; dropped: number; missed: number; tokens: number } | { kind: QuizKind; error: unknown };
 
     const runKind = async (kind: QuizKind): Promise<Outcome> => {
       const spend = spends.find((s) => s.kind === kind)!;
+      // Filled in as each call ends (the failed ones too): the model charges for a call whether or not its answer could be used.
+      const meter: Usage = { prompt: 0, completion: 0, total: 0 };
       let answered = false;
       try {
         let questions: StoredQuestion[];
-        let tokens: number;
         let dropped = 0;
+        let missed: number;
         if (kind === "essay") {
-          const made = await callQuestionGroups({ ...g.settings, title: note.title, groups, counts: counts(kind), concurrency, signal });
+          const made = await callQuestionGroups({ ...g.settings, title: note.title, groups, counts: counts(kind), concurrency, signal, meter });
           questions = made.questions;
-          tokens = made.usage.total;
+          missed = made.missed;
         } else {
-          const made = await callKindGroups({ ...g.settings, kind, title: note.title, groups, counts: counts(kind), concurrency, signal });
+          const made = await callKindGroups({ ...g.settings, kind, title: note.title, groups, counts: counts(kind), concurrency, signal, meter });
           questions = made.questions;
-          tokens = made.usage.total;
           dropped = made.dropped;
+          missed = made.missed;
         }
-        answered = true; // the model answered: the tokens are spent whatever happens next
-        await spend.record(tokens);
+        answered = true; // at least one part was written: the money is spent whatever happens next
         const want = counts(kind).reduce((n, c) => n + c, 0);
         if (questions.length === 0) throw new AiError("bad_output", "no usable questions");
         if (!worthReplacing(questions.length, want, have(kind))) {
-          return { kind, error: new Error(`The AI wrote only ${questions.length} ${KIND_LABEL[kind]} questions, fewer than the ${have(kind)} saved ones, so the saved questions were kept. Please try again.`) };
+          return { kind, error: new Kept(`The AI wrote only ${questions.length} ${KIND_LABEL[kind]} questions, fewer than the ${have(kind)} saved ones, so the saved questions were kept. Please try again.`) };
+        }
+        // A result with parts missing may fill an empty kind (better some questions than none) but never replaces saved questions that cover the whole post.
+        if (missed > 0 && have(kind) > 0) {
+          return { kind, error: new Kept(`${missed} of the ${groups.length} parts of the post could not be written, so the saved ${KIND_LABEL[kind]} questions were kept. Please try again.`) };
         }
         await replaceKind(note.id, kind, hash, questions);
-        return { kind, wrote: questions.length, dropped, tokens };
+        return { kind, wrote: questions.length, dropped, missed, tokens: meter.total };
       } catch (e) {
-        // a call that never got an answer is given back
+        // when no call gave an answer at all, the use is given back
         if (!answered) await spend.refund();
         return { kind, error: e };
+      } finally {
+        // what the calls cost, whichever way it went
+        if (meter.total > 0) await spend.record(meter.total);
       }
     };
 
@@ -124,8 +135,8 @@ export async function POST(request: Request) {
     return aiReply(200, {
       ok: true,
       wrote: done.reduce((n, o) => n + o.wrote, 0),
-      perKind: Object.fromEntries(done.map((o) => [o.kind, { wrote: o.wrote, dropped: o.dropped }])),
-      failed: Object.fromEntries(failed.map((o) => [o.kind, o.error instanceof AiError ? (o.error.message === "no usable questions" ? `No usable ${KIND_LABEL[o.kind]} questions came back.` : failText(o.error)) : o.error instanceof Error && o.error.message.startsWith("The AI wrote only") ? o.error.message : "Could not save them."])),
+      perKind: Object.fromEntries(done.map((o) => [o.kind, { wrote: o.wrote, dropped: o.dropped, missed: o.missed }])),
+      failed: Object.fromEntries(failed.map((o) => [o.kind, o.error instanceof AiError ? (o.error.message === "no usable questions" ? `No usable ${KIND_LABEL[o.kind]} questions came back.` : failText(o.error)) : o.error instanceof Kept ? o.error.message : "Could not save them."])),
       overview: { ...(await quizOverview(note.id, note.content_md)), generating: false },
       usage,
     });

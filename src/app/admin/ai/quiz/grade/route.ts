@@ -74,7 +74,7 @@ export async function POST(request: Request) {
       r.grades.forEach((gr, k) => (grades[open[k].i] = gr));
       usage = r.usage;
     } catch (e) {
-      await spent.refund();
+      await spent.fail(e);
       return aiError(e);
     }
     await spent.record(usage.total);

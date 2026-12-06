@@ -15,7 +15,7 @@ import type { Usage } from "@/lib/ai";
 type Summary = { points: number; total: number; percent: number; suggestion: ReviewGrade | null };
 type Asked = AskedQuestion;
 /** What a write run reports: how many of each kind were written, how many items were left out for failing a check, and the kinds that failed. */
-type WriteReport = { wrote: number; perKind?: Partial<Record<QuizKind, { wrote: number; dropped: number }>>; failed?: Partial<Record<QuizKind, string>>; overview: QuizOverview; usage: Usage };
+type WriteReport = { wrote: number; perKind?: Partial<Record<QuizKind, { wrote: number; dropped: number; missed?: number }>>; failed?: Partial<Record<QuizKind, string>>; overview: QuizOverview; usage: Usage };
 type Phase = "loading" | "loadfailed" | "home" | "writing" | "starting" | "answering" | "grading" | "revealing" | "selfcheck" | "saving" | "done";
 
 const VERDICT: Record<Verdict, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
@@ -51,8 +51,9 @@ const KIND_WORD: Record<QuizKind, string> = { essay: "open", blank: "fill-in-the
 /** The sentences that tell what a write run did: what was saved, what was left out, what failed. */
 function describeWrite(r: Pick<WriteReport, "perKind" | "failed">): string[] {
   const notes: string[] = [];
-  for (const [k, v] of Object.entries(r.perKind ?? {}) as [QuizKind, { wrote: number; dropped: number }][]) {
+  for (const [k, v] of Object.entries(r.perKind ?? {}) as [QuizKind, { wrote: number; dropped: number; missed?: number }][]) {
     if (v.dropped > 0) notes.push(`${plural(v.dropped, "suggested " + KIND_WORD[k] + " question")} ${v.dropped === 1 ? "was" : "were"} left out because ${v.dropped === 1 ? "it" : "they"} did not match the post closely enough.`);
+    if (v.missed) notes.push(`${plural(v.missed, "part")} of the post got no ${KIND_WORD[k]} questions because the AI could not write them. The rest were saved; writing again replaces the whole set.`);
   }
   for (const [k, v] of Object.entries(r.failed ?? {}) as [QuizKind, string][]) notes.push(`The ${KIND_WORD[k]} questions were not written: ${v}`);
   return notes;

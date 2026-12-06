@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { AiError } from "@/lib/ai";
+import { z } from "zod";
+import { AiError, callStructured, tokensSpentBy } from "@/lib/ai";
 import { SUGGEST_MAX_CHARS, buildSuggestMessages, callSuggest, cleanSuggestion } from "@/lib/suggest";
 import { outdatedFlags, BANK_MAX, BANK_MIN, FALLBACK_EXCERPT_CHARS, SOURCE_MAX_CHARS, bestBlocks, labelBlocks, notesForGrading, sourceFor, withSource, type Item, GROUP_MAX_CHARS, GROUP_MIN_CHARS, MAX_GROUPS, allocateQuestions, bankSize, splitIntoGroups, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, callQuestionGroups, cleanQuestions, isStale, pickQuestions, summarize, worthReplacing, pickRandom, selectQuestions, QUIZ_MAX_ITEMS, MIN_QUESTIONS_TO_SUGGEST, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
 
@@ -346,9 +347,60 @@ describe("callQuestionGroups", () => {
     await expect(callQuestionGroups({ ...base, title: "T", groups: ["bad", "g", "g", "g", "g", "g"], counts: [2, 2, 2, 2, 2, 2], concurrency: 1, fetchImpl: f as unknown as typeof fetch })).rejects.toMatchObject({ code: "rate_limited" });
     expect(calls).toBe(1);
   });
-  it("rejects a group that came back nearly empty, so no part of the note is left without questions", async () => {
-    const f = async (_u: string, init: RequestInit) => ok(qs(tagOf(bodyOf(init)) === "thin" ? 1 : 4, "x"));
-    await expect(callQuestionGroups({ ...base, title: "T", groups: ["fine", "thin"], counts: [4, 4], fetchImpl: f as unknown as typeof fetch })).rejects.toMatchObject({ code: "bad_output" });
+  it("keeps the groups that worked when one group came back nearly empty (tried twice), and says which part is missing", async () => {
+    let thinCalls = 0;
+    const f = async (_u: string, init: RequestInit) => {
+      const thin = tagOf(bodyOf(init)) === "thin";
+      if (thin) thinCalls += 1;
+      return ok(qs(thin ? 1 : 4, tagOf(bodyOf(init))));
+    };
+    const r = await callQuestionGroups({ ...base, title: "T", groups: ["fine", "thin", "more"], counts: [4, 4, 4], fetchImpl: f as unknown as typeof fetch });
+    expect(r.questions).toHaveLength(8);
+    expect(r.missed).toBe(1);
+    expect(thinCalls).toBe(2);
+    expect(r.usage.total).toBe(48); // the thin answers were paid for as well: 4 calls of 12
+  });
+  it("fails when no group worked", async () => {
+    const f = async () => ok(qs(1, "x"));
+    await expect(callQuestionGroups({ ...base, title: "T", groups: ["a", "b"], counts: [4, 4], fetchImpl: f as unknown as typeof fetch })).rejects.toMatchObject({ code: "bad_output" });
+  });
+  it("tries a failed group once more: a hiccup does not lose the part", async () => {
+    let n = 0;
+    const f = async () => (++n === 1 ? reply({ error: "x" }, 500) : ok(qs(2, "x")));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await callQuestionGroups({ ...base, title: "T", groups: ["a"], counts: [2], fetchImpl: f as unknown as typeof fetch });
+    expect(r.questions).toHaveLength(2);
+    expect(r.missed).toBe(0);
+    expect(n).toBe(2);
+  });
+  it("keeps the others and reports the part when one group keeps failing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const f = async (_u: string, init: RequestInit) => (tagOf(bodyOf(init)) === "bad" ? reply({ error: "x" }, 500) : ok(qs(2, "x")));
+    const r = await callQuestionGroups({ ...base, title: "T", groups: ["a", "bad", "c"], counts: [2, 2, 2], fetchImpl: f as unknown as typeof fetch });
+    expect(r.questions).toHaveLength(4);
+    expect(r.missed).toBe(1);
+  });
+  it("does not retry a failure that cannot pass (a wrong key stops everything)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const f = vi.fn(async () => reply({ error: "x" }, 401));
+    await expect(callQuestionGroups({ ...base, title: "T", groups: ["a", "b", "c"], counts: [2, 2, 2], concurrency: 1, fetchImpl: f as unknown as typeof fetch })).rejects.toMatchObject({ code: "auth" });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it("fills the meter with every answered call, even when the run fails, so the caller can count what was spent", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const meter = { prompt: 0, completion: 0, total: 0 };
+    const f = async (_u: string, init: RequestInit) => (tagOf(bodyOf(init)) === "bad" ? reply({ error: "x" }, 429) : ok(qs(2, "x")));
+    await expect(callQuestionGroups({ ...base, title: "T", groups: ["a", "b", "bad", "c"], counts: [2, 2, 2, 2], concurrency: 1, meter, fetchImpl: f as unknown as typeof fetch })).rejects.toMatchObject({ code: "rate_limited" });
+    expect(meter.total).toBe(24); // the two groups before the failure
+  });
+  it("an answer that could not be used still reports its tokens on the error", async () => {
+    const f = async () => ok({ nonsense: true });
+    const e = await callStructured({ apiKey: "k", model: "m", messages: [], schemaName: "x", jsonSchema: {}, schema: z.object({ a: z.string() }), fetchImpl: f as unknown as typeof fetch }).catch((x) => x);
+    expect(e).toBeInstanceOf(AiError);
+    expect(e.code).toBe("bad_output");
+    expect(e.usage.total).toBe(12);
+    expect(tokensSpentBy(e)).toBe(12);
+    expect(tokensSpentBy(new Error("x"))).toBe(0);
   });
 });
 

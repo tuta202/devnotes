@@ -5,6 +5,10 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (AI cost: a failed part no longer wastes the rest)
+- **Writing questions for a long post keeps what worked.** A part (a group of `##` sections) whose call fails is tried once more; if it still fails, the other parts are saved and the panel says how many parts got no questions. Before, one failure threw away every part already paid for, and the use was given back so pressing again paid for all of it twice. A result with parts missing never replaces questions already saved for that kind (they cover the whole post and have history); it only fills an empty kind. A wrong key, wrong model, no credit left or leaving the page still stops everything at once.
+- **Tokens of a failed call are counted.** When the model answered but the answer could not be used (cut off, refused, wrong shape, a grading answer that left questions out), its tokens are now added to the person's total even though the use is given back, so the admin overview matches the real bill. Applies to Restructure, Suggest, writing and grading. No migration.
+
 ### Added (more kinds of quiz question)
 - **Quiz me has three kinds of question now.** Open questions are as before (you answer in your own words; the AI or you check them). New: **fill in the blank** (a sentence of the post with its key term hidden) and **multiple choice** (four options, one or two right, with tempting wrong ones). The app checks these two itself: instantly, no AI, no tokens, and a quiz made only of them takes no AI use at all.
 - **Each kind is written by its own AI calls, and you tick which kinds to write.** Putting everything in one call would make a weaker model mix up the jobs and invent more. Writing one kind replaces only that kind; a kind that fails leaves the others saved, and the panel says what was left out and why.

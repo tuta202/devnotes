@@ -292,7 +292,10 @@ Ví dụ: bài khoảng 12.000 ký tự (2.180 từ) có bốn mục: Bridge 3.0
 
 Tổng 19 câu (khoảng 2.180 / 120), mỗi nhóm một lần gọi, chạy tối đa 4 lần cùng lúc. Prompt báo "phần 2 trên 3" để model chỉ hỏi trong phần đó.
 
-**Tất cả hoặc không gì cả.** Một nhóm lỗi, hoặc trả về dưới nửa số câu cần (nghĩa là phần bài đó gần như không có câu hỏi), thì các lần gọi còn lại bị huỷ, **bộ cũ giữ nguyên** và không ghi gì vào DB. Kết quả cuối còn qua `worthReplacing`: không thay bộ cũ bằng bộ nhỏ hơn quá nhiều.
+**Giữ phần đã làm được, không trả tiền hai lần.** Một nhóm lỗi (mạng, lỗi server, hoặc câu trả lời không dùng được, kể cả trả về dưới nửa số câu cần) được **thử lại một lần** (`GROUP_RETRIES`, chỉ với lỗi `upstream` và `bad_output`). Vẫn lỗi thì nhóm đó thành "phần thiếu" (`missed`) và **các nhóm đã xong được giữ**, không bị huỷ. Chỉ khi **không nhóm nào** thành công mới báo lỗi. Lỗi làm mọi lần gọi vô nghĩa (sai key, sai model, hết tiền / quá nhiều yêu cầu, người dùng rời đi) thì dừng ngay.
+- **Loại chưa có câu nào:** lưu phần đã viết và báo "N part(s) of the post got no … questions"; viết lại sẽ thay cả bộ.
+- **Loại đã có câu:** kết quả thiếu phần **không thay** bộ cũ (bộ cũ bao phủ cả bài và có lịch sử), báo lỗi rõ. Ngoài ra vẫn qua `worthReplacing`: không thay bằng bộ nhỏ hơn quá nhiều.
+- **Token:** mọi lần gọi mà model đã trả lời đều được tính, kể cả lần câu trả lời không dùng được (`AiError.usage`, `tokensSpentBy`), để số token ở trang quản trị khớp với tiền thật. Lượt trong hạn mức chỉ hoàn lại khi **không** có lần gọi nào được trả lời (`aiSpend().fail`).
 
 **Chống gọi trùng.** Khoá theo bài (`src/lib/quiz-lock.ts`, trong bộ nhớ của instance, đặt trên `globalThis` để mọi route dùng chung một bản) từ chối yêu cầu viết thứ hai khi yêu cầu đầu chưa xong (409 `busy`).
 

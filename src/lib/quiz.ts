@@ -506,58 +506,95 @@ export function outdatedFlags(sources: string[], noteText: string): (boolean | n
   });
 }
 
+/** Failures that make every other call pointless (wrong key or model, no credit left, the person left): the whole run stops at once. */
+const FATAL: readonly string[] = ["auth", "bad_model", "not_configured", "rate_limited", "cancelled"];
+/** Failures worth one more try of the same group: a flaky network or server, or an answer that could not be used. */
+const RETRYABLE: readonly string[] = ["upstream", "bad_output"];
+/** Extra tries of one group before it is given up on. */
+export const GROUP_RETRIES = 1;
+
 /**
- * Runs `job` for each group of a long note, a few at a time, and joins what they return in order. All or nothing: when one job fails the
- * others are stopped and the error is the one that came first, so nothing half-written reaches the database.
+ * Runs `job` for each group of a long note, a few at a time, and joins what they return in order.
+ * A group that fails is tried once more (only for a failure that can pass: see RETRYABLE); if it still fails, the groups that worked are
+ * kept and the failed group's number is returned in `missed`, so one bad call does not throw away (and make the person pay again for)
+ * the others. Only when NO group worked is the first error thrown, and a failure that makes every call pointless (FATAL) stops the whole
+ * run at once. `usage` counts every call that was answered, the failed ones too: the money is spent either way. `meter`, when given, is
+ * filled in as calls finish, so a caller that gets an error still knows what was spent.
  */
 export async function runGroups<T>(
-  o: { groups: string[]; concurrency?: number; signal?: AbortSignal },
+  o: { groups: string[]; concurrency?: number; signal?: AbortSignal; meter?: Usage; retries?: number },
   job: (index: number, labeled: Labeled, signal: AbortSignal) => Promise<{ items: T[]; usage: Usage }>,
-): Promise<{ items: T[]; usage: Usage }> {
-  const { groups, concurrency = GROUP_CONCURRENCY, signal: parent } = o;
+): Promise<{ items: T[]; usage: Usage; missed: number[] }> {
+  const { groups, concurrency = GROUP_CONCURRENCY, signal: parent, retries = GROUP_RETRIES } = o;
+  const spent: Usage = o.meter ?? { prompt: 0, completion: 0, total: 0 };
+  const add = (u?: Usage) => {
+    if (!u) return;
+    spent.prompt += u.prompt;
+    spent.completion += u.completion;
+    spent.total += u.total;
+  };
   const stop = new AbortController();
   const signal = parent ? AbortSignal.any([parent, stop.signal]) : stop.signal;
-  const results: { items: T[]; usage: Usage }[] = new Array(groups.length);
+  const results: ({ items: T[] } | undefined)[] = new Array(groups.length);
+  const missed = new Set<number>();
   let next = 0;
-  let failure: unknown;
-  let failed = false;
+  let fatal: { error: unknown } | undefined;
+  let firstError: unknown;
+
+  async function attempt(i: number) {
+    for (let tries = 0; ; tries++) {
+      try {
+        const r = await job(i, labelBlocks(groups[i]), signal);
+        add(r.usage);
+        return r;
+      } catch (e) {
+        if (e instanceof AiError) add(e.usage);
+        const retry = e instanceof AiError && RETRYABLE.includes(e.code) && tries < retries && !signal.aborted;
+        if (!retry) throw e;
+      }
+    }
+  }
 
   async function worker() {
-    while (!failed) {
+    while (!fatal && !signal.aborted) {
       const i = next++;
       if (i >= groups.length) return;
       try {
-        results[i] = await job(i, labelBlocks(groups[i]), signal);
+        results[i] = await attempt(i);
       } catch (e) {
-        if (!failed) {
-          failed = true;
-          failure = e;
+        if (fatal) return; // the others were stopped by a failure already reported
+        if (!(e instanceof AiError) || FATAL.includes(e.code)) {
+          fatal = { error: e };
           stop.abort();
+          return;
         }
-        return;
+        firstError ??= e;
+        missed.add(i);
       }
     }
   }
   await Promise.all(Array.from({ length: Math.min(Math.max(1, concurrency), groups.length) }, worker));
-  if (failed) throw failure;
+  if (fatal) throw fatal.error;
 
-  const usage = results.reduce<Usage>((u, r) => ({ prompt: u.prompt + r.usage.prompt, completion: u.completion + r.usage.completion, total: u.total + r.usage.total }), { prompt: 0, completion: 0, total: 0 });
-  return { items: results.flatMap((r) => r.items), usage };
+  // Groups never started (the time ran out) are missed as well.
+  for (let i = 0; i < groups.length; i++) if (!results[i]) missed.add(i);
+  if (missed.size === groups.length) throw firstError ?? new AiError("timeout", "timeout");
+  return { items: results.flatMap((r) => r?.items ?? []), usage: spent, missed: [...missed].sort((x, y) => x - y) };
 }
 
 /**
- * Writes the open questions of a long note: one call per group. When one call fails (or a group comes back nearly empty, which would
- * leave that part of the note without questions) the others are stopped and nothing is returned.
+ * Writes the open questions of a long note: one call per group. A group that fails twice, or comes back nearly empty (which would leave
+ * that part of the note without questions), is reported in `missed` while the other groups are kept; when no group worked, the error is thrown.
  */
-export async function callQuestionGroups(o: Call & { title: string; groups: string[]; counts: number[]; concurrency?: number }): Promise<{ questions: StoredQuestion[]; usage: Usage }> {
-  const { title, groups, counts, concurrency, signal, ...call } = o;
-  const r = await runGroups<StoredQuestion>({ groups, concurrency, signal }, async (i, labeled, sig) => {
+export async function callQuestionGroups(o: Call & { title: string; groups: string[]; counts: number[]; concurrency?: number; meter?: Usage }): Promise<{ questions: StoredQuestion[]; usage: Usage; missed: number }> {
+  const { title, groups, counts, concurrency, signal, meter, ...call } = o;
+  const r = await runGroups<StoredQuestion>({ groups, concurrency, signal, meter }, async (i, labeled, sig) => {
     const part = groups.length > 1 ? { index: i + 1, of: groups.length } : undefined;
     const made = await callQuestions({ ...call, signal: sig, messages: buildQuestionMessages({ title, content: labeled.text, count: counts[i], part }), count: counts[i] });
-    if (made.questions.length < Math.max(1, Math.ceil(counts[i] / 2))) throw new AiError("bad_output", `group ${i + 1} too thin`);
+    if (made.questions.length < Math.max(1, Math.ceil(counts[i] / 2))) throw new AiError("bad_output", `group ${i + 1} too thin`, made.usage);
     return { items: made.questions.map((q) => withSource(q, labeled)), usage: made.usage };
   });
-  return { questions: r.items, usage: r.usage };
+  return { questions: r.items, usage: r.usage, missed: r.missed.length };
 }
 
 /**
@@ -579,9 +616,15 @@ export async function callGrades(o: Call & { title: string; notes?: string; item
       if (b && !got.has(b.i)) got.set(b.i, { verdict: g.verdict, feedback: g.feedback });
     }
   };
-  await ask(answered);
-  const missing = answered.filter((x) => !got.has(x.i));
-  if (missing.length > 0) await ask(missing);
-  if (answered.some((x) => !got.has(x.i))) throw new AiError("bad_output", "answers left ungraded");
+  try {
+    await ask(answered);
+    const missing = answered.filter((x) => !got.has(x.i));
+    if (missing.length > 0) await ask(missing);
+  } catch (e) {
+    // the call that failed was charged too, on top of the one before it
+    if (e instanceof AiError) e.usage = { prompt: usage.prompt + (e.usage?.prompt ?? 0), completion: usage.completion + (e.usage?.completion ?? 0), total: usage.total + (e.usage?.total ?? 0) };
+    throw e;
+  }
+  if (answered.some((x) => !got.has(x.i))) throw new AiError("bad_output", "answers left ungraded", usage);
   return { grades: cleanGrades([...got].map(([index, g]) => ({ index, ...g })), items), usage };
 }

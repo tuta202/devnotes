@@ -47,7 +47,7 @@ export async function POST(request: Request) {
       usage,
     });
   } catch (e) {
-    await spent.refund();
+    await spent.fail(e);
     return aiError(e);
   }
 }

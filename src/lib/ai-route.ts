@@ -1,5 +1,5 @@
 import "server-only";
-import { AI_ERROR_TEXT, AiError, type AiErrorCode } from "@/lib/ai";
+import { AI_ERROR_TEXT, AiError, tokensSpentBy, type AiErrorCode } from "@/lib/ai";
 import { requireUser } from "@/lib/admin-guard";
 import { createClient } from "@/lib/supabase/server";
 import { getNoteById } from "@/lib/notes";
@@ -78,7 +78,7 @@ type AiGuarded = { supabase: Awaited<ReturnType<typeof requireUser>> extends inf
 /**
  * Takes one use from the person's daily allowance, right before a call to the model. The count is kept by the database in one atomic step, so
  * two clicks at once cannot both take the last use. On `ok: true`, call `record(tokens)` when the call worked, or `refund()` when it failed
- * (a failed call must not cost the person a use). When there is no use left the answer is 429 with a sentence that says so.
+ * (a failed call must not cost the person a use). On a failure prefer `fail(error)`: it gives the use back and still counts the tokens of an answer that could not be used. When there is no use left the answer is 429 with a sentence that says so.
  */
 export async function aiSpend(g: AiGuarded) {
   const { data, error } = await g.supabase.rpc("ai_spend");
@@ -91,13 +91,21 @@ export async function aiSpend(g: AiGuarded) {
     const text = !r.limit ? "AI is not turned on for your account. Ask the owner of the site." : `You have used your ${r.limit} AI ${r.limit === 1 ? "use" : "uses"} for today. They come back tomorrow (Vietnam time).`;
     return { ok: false as const, response: aiFail(429, "limit", text) };
   }
+  const record = async (tokens: number) => {
+    await g.supabase.rpc("ai_add_tokens", { p_tokens: Math.round(tokens) });
+  };
+  const refund = async () => {
+    await g.supabase.rpc("ai_refund");
+  };
   return {
     ok: true as const,
-    refund: async () => {
-      await g.supabase.rpc("ai_refund");
-    },
-    record: async (tokens: number) => {
-      await g.supabase.rpc("ai_add_tokens", { p_tokens: Math.round(tokens) });
+    refund,
+    record,
+    /** The call failed: its tokens are counted when the model had already answered (refusal, cut-off, unusable answer), and the use is given back. */
+    fail: async (e: unknown) => {
+      const tokens = tokensSpentBy(e);
+      if (tokens > 0) await record(tokens);
+      await refund();
     },
   };
 }

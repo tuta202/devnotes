@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     await spent.record(usage.total);
     return aiReply(200, { ok: true, result, usage });
   } catch (e) {
-    await spent.refund();
+    await spent.fail(e);
     return aiError(e);
   }
 }

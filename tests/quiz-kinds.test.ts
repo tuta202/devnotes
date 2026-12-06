@@ -373,8 +373,17 @@ describe("callKindGroups", () => {
     const r = await callKindGroups({ ...base, kind: "blank", title: "T", groups: [NOTE], counts: [2], fetchImpl: f as unknown as typeof fetch });
     expect(r.questions).toEqual([]);
   });
-  it("fails as a whole when a call fails", async () => {
+  it("fails when every call fails (each tried twice)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const bad = vi.fn(async () => new Response("{}", { status: 500 }));
     await expect(callKindGroups({ ...base, kind: "blank", title: "T", groups: [NOTE], counts: [2], fetchImpl: bad as unknown as typeof fetch })).rejects.toBeDefined();
+    expect(bad).toHaveBeenCalledTimes(2);
+  });
+  it("keeps the parts that worked when one part keeps failing, and counts it as missed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const f = vi.fn(async (_u: string, init: RequestInit) => (bodyOf(init).messages[1].content.includes("<part>2 of 2</part>") ? new Response("{}", { status: 500 }) : ok({ items: [blank()] })));
+    const r = await callKindGroups({ ...base, kind: "blank", title: "T", groups: [NOTE, NOTE], counts: [1, 1], fetchImpl: f as unknown as typeof fetch });
+    expect(r.questions).toHaveLength(1);
+    expect(r.missed).toBe(1);
   });
 });
