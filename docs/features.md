@@ -41,7 +41,8 @@ Mỗi người có tài khoản và một sổ ghi chú **riêng**: bài, tag, s
 - **Manage:** đổi email, đặt mật khẩu mới (người đó bị đăng xuất khỏi mọi thiết bị), xoá tài khoản (gõ lại email để xác nhận; mất mọi bài và ảnh của người đó).
 - **Recent activity:** nhật ký ai làm gì với tài khoản nào. Ghi lại việc tạo, đặt lại mật khẩu, đổi email, xoá; không ghi nội dung bài.
 - Ai cũng đổi được mật khẩu của chính mình ở menu tài khoản (Change password).
-- Hiện chỉ chủ site dùng được các tính năng AI; hạn mức theo người là bước tiếp theo.
+- **AI có hạn mức theo người** (Manage → AI): 0 = tắt (mặc định cho người mới), n lượt mỗi ngày. Chủ site không bị giới hạn. Người dùng thấy còn mấy lượt trong gợi ý của nút AI và trên trang Account; hết lượt thì nhận một câu giải thích, không phải lỗi chung.
+- **Email nhắc ôn riêng**: mỗi người tự bật ở Account; email chỉ liệt kê bài của họ và gửi tới email tài khoản của họ.
 
 ## 4. Chia sẻ
 

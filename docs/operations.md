@@ -15,14 +15,16 @@ Gói free: Supabase tạm dừng dự án sau khoảng một tuần không hoạ
 
 ## 2. Email nhắc ôn (tuỳ chọn)
 
-1. Áp `20261202000100_review_digest.sql`.
+Mỗi người nhận **một email riêng** (gửi tới email của chính tài khoản đó, chỉ liệt kê bài của họ) nếu họ bật "E-mail me each morning…" ở trang Account. Chủ site mặc định đã bật (như trước đây). Người mới được mời mặc định **tắt**.
+
+1. Áp `20261202000100_review_digest.sql` và `20261214000100_ai_limits_and_digests.sql` (hàm `review_digest_people`).
 2. Tạo bí mật: `openssl rand -hex 32`. Lưu **băm** vào DB (SQL editor):
    `insert into public.private_config (key, value) values ('digest_token_sha256', encode(sha256(convert_to('BÍ-MẬT', 'utf8')), 'hex'));`
-3. [Resend](https://resend.com): tạo tài khoản và API key. Chưa xác minh tên miền thì chỉ gửi được tới email của chính tài khoản Resend (người gửi `onboarding@resend.dev`), đủ dùng ở đây. Gói free: 100 email mỗi ngày.
-4. Vercel → Environment Variables (Production), rồi redeploy: `CRON_SECRET` (đúng bí mật ở bước 2), `RESEND_API_KEY`, `REVIEW_EMAIL_TO`, tuỳ chọn `REVIEW_EMAIL_FROM`.
+3. [Resend](https://resend.com): tạo tài khoản và API key. Chưa xác minh tên miền thì **chỉ gửi được tới email của chính tài khoản Resend** (người gửi `onboarding@resend.dev`): đủ cho một mình chủ site, **không đủ cho người được mời**. Muốn gửi cho họ: xác minh một tên miền trong Resend rồi đặt `REVIEW_EMAIL_FROM` (vd. `DevNotes <reminders@ten-mien-cua-ban>`). Gói free: 100 email mỗi ngày.
+4. Vercel → Environment Variables (Production), rồi redeploy: `CRON_SECRET` (đúng bí mật ở bước 2), `RESEND_API_KEY`, `REVIEW_EMAIL_FROM` (cần khi gửi cho người khác), và `REVIEW_EMAIL_TO` (tuỳ chọn: địa chỉ **chỉ dành cho chủ site**, dùng khi tên miền chưa xác minh; nếu bỏ trống, email của chủ site đi tới email đăng nhập của chủ site).
 5. Thử: `curl -H "Authorization: Bearer $CRON_SECRET" "https://SITE/api/cron/review-digest?dry=1"` cho biết số bài đến hạn mà không gửi; bỏ `?dry=1` thì gửi thật.
 
-Cron chạy 01:00 UTC mỗi ngày (`vercel.json`) = khoảng 08:00 giờ Việt Nam. Không có bài nào đến hạn thì không gửi email.
+Cron chạy 01:00 UTC mỗi ngày (`vercel.json`) = khoảng 08:00 giờ Việt Nam. Ai không có bài đến hạn thì không nhận email. Một email lỗi (vd. Resend từ chối địa chỉ) **không chặn** những người khác; cron trả `502` kèm số gửi được và số lỗi để bạn thấy trong log Vercel. Chuẩn bị gửi nhiều người thì mỗi email cách nhau khoảng 0,6 giây.
 
 ## 3. Tính năng AI (tuỳ chọn)
 
@@ -39,8 +41,9 @@ Chỉ **chủ site** thấy mục **People** (biểu tượng nhóm người ở
 - **Gõ sai email:** Manage → **Change email** (không mất ghi chú; họ bị đăng xuất).
 - **Xoá người:** Manage → gõ lại đúng email → **Delete account permanently**. Mất vĩnh viễn: mọi bài, lịch sử, lịch ôn, quiz và ảnh của họ. Bạn **không** đọc được các thứ đó trước khi xoá. Trang People ghi lại việc xoá (không ghi nội dung).
 - **Không làm được từ web (có chủ đích):** đổi hay xoá chủ site, xoá chính mình. Việc đó làm trong database.
-- **AI cho người được mời:** hiện **chỉ chủ site** dùng được Restructure / Suggest / Quiz (khoá OpenAI là của bạn). Hạn mức theo người là bước tiếp theo; **đừng mời ai trước khi có** nếu bạn không muốn họ dùng (hiện họ chưa dùng được).
-- Email nhắc ôn hằng ngày hiện chỉ gửi cho chủ site (bài của chủ site). Nhắc riêng từng người là bước tiếp theo.
+- **AI cho người được mời:** khoá OpenAI là của bạn, nên mỗi người có **hạn mức mỗi ngày** (Manage → AI → "AI uses per day"). Người mới có **0** (AI tắt). Bạn tính theo số lần *dùng*: Restructure, Suggest details, viết bộ câu hỏi của một quiz và chấm quiz bằng AI mỗi việc là 1 lần; bắt đầu một quiz từ câu đã lưu, xem đáp án, tự chấm thì miễn phí. Lần gọi lỗi được hoàn lại. Hết lượt thì họ nhận câu "đã dùng hết, mai có lại" (giờ Việt Nam). Trang Manage cho thấy hôm nay họ đã dùng bao nhiêu và 7 ngày gần nhất tốn bao nhiêu token; chủ site không bị giới hạn.
+- **Email nhắc ôn riêng từng người:** mỗi người tự bật ở Account. Xem mục 2.
+- Lỗi nên gặp: người đó báo "AI is not turned on for your account" → hạn mức đang là 0; báo "used your N AI uses" → đã hết lượt hôm nay.
 
 ## 4. Nhập hàng loạt từ thư mục `.md`
 

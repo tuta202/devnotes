@@ -1,6 +1,6 @@
 # Mô hình dữ liệu
 
-Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 16 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
+Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 17 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
 
 ## 1. Bảng
 
@@ -18,6 +18,8 @@ erDiagram
 | `notes` | Một bài: `owner_id` (**người sở hữu**, mặc định là người đang đăng nhập), `slug` (duy nhất **trong sổ của mỗi người**; trên toàn site chỉ duy nhất giữa bài `published` và `unlisted`, vì người đọc mở chúng chỉ bằng slug), `title`, `content_md` (nguồn sự thật), `excerpt`, `status` (`private` / `unlisted`; **`published` bị ràng buộc `notes_never_public` từ chối**), `tags text[]`, `search tsvector`, `created_at`, `updated_at`, `published_at` (cột cũ, không còn dùng; giữ để không mất dữ liệu), và 3 cột series. | **`anon` không đọc được bảng này**; mỗi người đọc và ghi **bài của chính mình** (`owner_id = auth.uid()`) và không chuyển được bài cho người khác. Bài `unlisted` chỉ mở được qua `get_public_note`. |
 | `note_revisions` | Trạng thái của bài **trước** một lần đổi nội dung (tiêu đề, văn bản, tóm tắt, tag) cùng `content_length`. | Chủ của bài đọc; chỉ trigger ghi. |
 | `note_reviews` | Lịch ôn của một bài: `step` (0..20), `due_on`, `last_reviewed_on`, `review_count`. Khoá chính `note_id`, xoá theo bài. | Chủ của bài (cả đọc lẫn ghi); role `anon` không có quyền gì. Mỗi bài thuộc một người nên **lịch ôn tự tách theo người**. |
+| `user_settings` | Mỗi người: `ai_per_day` (0..500, mặc định 0 = AI tắt; chủ site không bị giới hạn) và `review_email` (có muốn email nhắc ôn không; chủ site hiện có được bật sẵn). | Không ai qua API; chỉ các hàm `my_account`, `set_my_review_email`, `admin_set_ai_limit`. |
+| `ai_usage` | Mỗi người mỗi ngày (giờ Việt Nam): số lần dùng AI và số token. Giữ 60 ngày. | Không ai qua API; chỉ `ai_spend`, `ai_refund`, `ai_add_tokens`, `admin_ai_overview`. |
 | `admin_audit` | Ai tạo / đặt lại mật khẩu / đổi email / xoá tài khoản nào, lúc nào (`action` chỉ nhận bốn giá trị). **Không khoá ngoại** nên còn lại sau khi tài khoản bị xoá. | Không ai qua API (không policy, không grant); chỉ `admin_log` (ghi) và `admin_list_audit` (đọc), cả hai chỉ chủ site. |
 | `private_config` | Cặp khoá–giá trị bí mật của server (hiện chỉ `digest_token_sha256`: **băm SHA-256** của token cron). Bật RLS, **không có policy nào**. | Không ai qua API. |
 
@@ -34,6 +36,10 @@ Chỉ mục: `notes(owner_id, updated_at desc)` (danh sách của mỗi người
 | `admin_series_summary()` | security invoker | Một dòng cho mỗi series **của người gọi**: số bài, lần sửa gần nhất. Hai người có thể cùng có series "react"; mỗi người chỉ thấy của mình. |
 | `reorder_series(series_slug, ids[])` | security invoker | Đặt thứ tự một series **của người gọi** (mục 5); trả về slug các bài unlisted của series (nay không dùng). |
 | `admin_list_users()`, `admin_get_user(id)` | security definer | Ai có tài khoản (email, ngày tạo, lần hoạt động cuối, có phải chủ site không). **Không** số bài hay nội dung. Chỉ chủ site. |
+| `ai_spend()`, `ai_refund()`, `ai_add_tokens(n)` | security definer | Lấy **một** lượt AI của người gọi nếu còn (nguyên tử); hoàn lại một lượt; cộng token. Người gọi luôn là `auth.uid()`. |
+| `my_account()`, `set_my_review_email(on)` | security definer | Cái người dùng thấy về chính mình (hạn mức, đã dùng, có bật email không) và công tắc email của họ. |
+| `admin_set_ai_limit(id, n)`, `admin_ai_overview()` | security definer | Chủ site đặt hạn mức (0..500; từ chối chủ site) và xem lượt/token của từng người. Chỉ chủ site. |
+| `review_digest_people(token, today)` | security definer | Bài đến hạn **gom theo người** cho email hằng ngày, chỉ cho người đã bật (và chủ site); tối đa 50 bài mỗi người, 200 người. Chỉ trả lời khi token đúng. |
 | `admin_revoke_sessions(id)` | security definer | Xoá mọi phiên của một người (sau đặt lại mật khẩu, đổi email, xoá). Từ chối chủ site. Chỉ chủ site gọi. |
 | `admin_log(...)`, `admin_list_audit(limit)` | security definer | Ghi / đọc nhật ký hoạt động. Người ghi luôn là người gọi, không phải tham số. Chỉ chủ site. |
 | `review_digest(token, today)` | security definer | Danh sách bài đến hạn ôn cho email hằng ngày, **chỉ bài của chủ site** (email gửi tới địa chỉ của chủ site); **chỉ trả lời khi token đúng** (mục 6). |
@@ -94,6 +100,7 @@ Việc nặng làm **lúc lưu**; `search_notes()` không đổi và vẫn là m
 | `20261212000100_no_public_notes` | **Bỏ đăng công khai.** Bài `published` thành `unlisted` (giữ nguyên `updated_at`, liên kết cũ vẫn mở), thêm `notes_never_public` (`status <> 'published'`), bỏ policy "published notes are public" và `revoke select` của `anon`, `get_public_note` chỉ trả bài `unlisted`. Tương thích với code cũ (trang công khai của nó chỉ còn trống). |
 | `20261212000200_drop_public_functions` | Xoá `search_notes`, `list_tags`, `get_series`, `list_series`, `list_wikilink_sources` và bỏ cột `published_count` của `admin_series_summary`. **Áp SAU khi deploy code mới** (code cũ còn gọi các hàm này). |
 | `20261213000100_user_management` | **Trang People.** `admin_audit` + `admin_log`, `admin_list_audit`, `admin_list_users`, `admin_get_user`, `admin_revoke_sessions` (xem mục 1 và 2). Chỉ thêm, nên áp **trước** khi deploy code dùng chúng. |
+| `20261214000100_ai_limits_and_digests` | **Hạn mức AI và email theo người.** `user_settings`, `ai_usage`, `ai_spend`, `ai_refund`, `ai_add_tokens`, `my_account`, `set_my_review_email`, `admin_set_ai_limit`, `admin_ai_overview`, `review_digest_people`; thêm `ai_limit_changed` vào nhật ký. Chủ site hiện có được đặt `review_email = true` (không đổi hành vi). Chỉ thêm, áp **trước** khi deploy. `review_digest` cũ vẫn còn cho code cũ. |
 | `20261207000100_snapshot_note` | `snapshot_note(note)`: chép **bản hiện tại** của một bài vào lịch sử ngay, bất kể luật 5 phút (chỉ bài của người gọi; không chép trùng bản mới nhất). "Restructure with AI" gọi nó trước khi thay chữ. |
 
 **Thứ tự áp lên cloud:** `20261211000100_note_owner` và `20261212000100_no_public_notes` **trước** khi deploy code tương ứng (code cũ vẫn chạy với chúng: bài đều của admin, `owner_id` mặc định theo người gọi, thư mục ảnh cũ còn mở cho admin, trang công khai cũ chỉ còn trống); `20261212000200_drop_public_functions` **sau** khi deploy. Sau mỗi migration chạy `npm run check:security` trên Supabase local.

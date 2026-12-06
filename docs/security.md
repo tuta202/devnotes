@@ -51,6 +51,15 @@ Trình dựng Markdown **không dùng `rehype-raw`**, nên HTML thô trong nội
 - **Quiz:** chữ của bài luôn đọc lại từ DB bằng phiên admin, không lấy từ request; trình duyệt chỉ gửi **id** câu hỏi (câu hỏi, đáp án chuẩn và đoạn nguồn lấy từ DB, nên không ai sửa được chúng trước khi chấm; đoạn nguồn do server lấy nguyên văn theo số khối model chỉ ra); đáp án đúng chỉ trả về **sau khi** đã nộp câu trả lời; `note_quiz_questions` và `note_quiz_attempts` bật RLS, chỉ admin đọc, không có quyền ghi trực tiếp (chỉ qua `replace_quiz_bank` và `record_quiz_attempt`, hai hàm kiểm `is_admin()` và hình dạng dữ liệu, điểm tính trong DB); câu bỏ trống luôn là "skipped" do server quyết định.
 - **Chi phí:** chỉ admin gọi được, mỗi lần gọi có giới hạn kích thước và thời gian; hạn mức chi tiêu đặt ở phía OpenAI.
 
+## 2.4b Hạn mức AI: tiền của chủ site
+
+Khoá OpenAI là của chủ site, nên mỗi lần AI thật sự được gọi phải tính vào hạn mức của **người bấm**, ở nơi không thể bỏ qua:
+- **Đếm ở database, không ở giao diện.** `ai_spend()` (security definer, lấy người gọi từ `auth.uid()`) kiểm và tăng bộ đếm trong **một câu lệnh**: nhiều yêu cầu cùng lúc cho lượt cuối chỉ một cái qua (phép thử: 8 yêu cầu song song, đúng 1 được). Chủ site không bị giới hạn. Người mới có 0.
+- **Route AI gọi nó ngay trước khi gọi model** (`aiSpend` trong `lib/ai-route.ts`), sau khi đã kiểm tra đầu vào. Gọi thẳng API mà không qua nút cũng bị chặn (HTTP 429). Việc "tắt nút" trên giao diện chỉ là lịch sự.
+- **Lần gọi lỗi được hoàn lại** (`ai_refund`); token thật được ghi (`ai_add_tokens`) để chủ site thấy ai tốn bao nhiêu. Hai bảng `user_settings`, `ai_usage` không có policy và không có grant: chỉ các hàm chạm tới chúng.
+- Chủ site chỉ thấy **con số** (lượt, token, hạn mức) của từng người, không thấy nội dung họ gửi cho AI.
+- Giới hạn mỗi lần gọi vẫn còn nguyên (độ dài đầu vào, `maxDuration`, số nhóm của quiz), nên chi phí tối đa của một người trong ngày = hạn mức × chi phí tối đa của một lần.
+
 ## 2.5 Service-role key trên server (trang People)
 
 Key này **bỏ qua mọi quy tắc** (RLS, quyền bảng). Cách hạn chế rủi ro:
@@ -58,7 +67,7 @@ Key này **bỏ qua mọi quy tắc** (RLS, quyền bảng). Cách hạn chế r
 - `adminCall()` hỏi `is_admin()` bằng **phiên của người gọi** rồi mới tạo client; người không phải chủ site không bao giờ chạm tới code dùng key.
 - Không thể quản lý chủ site qua web (`loadManageableUser` từ chối), nên không ai khoá hay xoá được chủ site từ giao diện; không xoá được chính mình.
 - Đặt lại mật khẩu và đổi email **ngắt mọi phiên** của người đó (`admin_revoke_sessions`); token đang dùng còn sống tối đa khoảng một giờ nhưng không gia hạn được. Xoá tài khoản cũng ngắt phiên trước.
-- Mọi thao tác tạo/đặt lại/đổi email/xoá được ghi vào `admin_audit` (không ai sửa hay xoá được qua API; không khoá ngoại nên bản ghi còn sau khi tài khoản bị xoá).
+- Mọi thao tác tạo/đặt lại/đổi email/xoá/đổi hạn mức AI được ghi vào `admin_audit` (không ai sửa hay xoá được qua API; không khoá ngoại nên bản ghi còn sau khi tài khoản bị xoá).
 - **Chủ site không đọc được bài của người khác**: các hàm liệt kê người (`admin_list_users`, `admin_get_user`) không trả số bài hay nội dung. Có thể xoá một tài khoản (mất hết bài của họ), nhưng không xem được trước.
 - Nếu key bị lộ: đổi (rotate) trong Supabase → Project Settings → API rồi cập nhật Vercel; sau đó xem `admin_audit` và danh sách tài khoản.
 
