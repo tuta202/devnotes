@@ -40,7 +40,7 @@ export async function saveNote(input: NoteInput): Promise<SaveResult> {
       series_order: series_order ?? Math.min(9999, (rows.find((r) => r.series_order !== null)?.series_order ?? 0) + 1),
     };
   }
-  const row = { ...fields, ...seriesCols, excerpt: fields.excerpt || makeExcerpt(fields.content_md) };
+  const row = { ...fields, ...seriesCols, excerpt: makeExcerpt(fields.content_md) }; // the summary is always the start of the text: nobody types one any more
 
   const query = id
     ? guard.supabase.from("notes").update(row).eq("id", id)

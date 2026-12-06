@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DRAFT_MAX_AGE_MS, draftKey, fieldsKey, isWorthKeeping, parseDraft, readDraft, removeDraft, serializeDraft, writeDraft, type DraftFields } from "@/lib/note-draft";
 
 const NOW = 1_800_000_000_000;
-const base: DraftFields = { title: "Hello", slug: "hello", tags: "a, b", excerpt: "", content: "text", series: "", order: "" };
+const base: DraftFields = { title: "Hello", slug: "hello", tags: "a, b", content: "text", series: "", order: "" };
 
 /** A stand-in for localStorage. */
 function fakeStore(initial: Record<string, string> = {}) {

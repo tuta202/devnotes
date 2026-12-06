@@ -10,7 +10,7 @@ import { useLeaveWarning } from "@/components/use-leave-warning";
 import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
 import { IconClock, IconDownload, IconExternal, IconEye, IconImage, IconTrash, IconUpload } from "@/components/ui/icons";
-import { Field, Input, RequiredMark, Textarea, inputClass } from "@/components/ui/input";
+import { Field, Input, RequiredMark, inputClass } from "@/components/ui/input";
 import { RestructureDialog, IconSparkle } from "@/components/restructure-dialog";
 import { QuizPanel } from "@/components/quiz-panel";
 import { ReviewToggle } from "@/components/review-toggle";
@@ -35,7 +35,6 @@ export type EditorInitial = {
   title: string;
   slug: string;
   content_md: string;
-  excerpt: string;
   /** The secret of the share link, when the post is shared. */
   share_token: string | null;
   tags: string[];
@@ -52,7 +51,6 @@ const fieldsOf = (initial?: EditorInitial): DraftFields => ({
   title: initial?.title ?? "",
   slug: initial?.slug ?? "",
   tags: (initial?.tags ?? []).join(", "),
-  excerpt: initial?.excerpt ?? "",
   content: initial?.content_md ?? "",
   series: initial?.series ?? "",
   order: initial?.series_order == null ? "" : String(initial.series_order),
@@ -108,8 +106,9 @@ export function NoteEditor({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [slug, setSlug] = useState(initial?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(Boolean(initial));
+  // The name is tucked away; it opens by itself when a save was refused because of it.
+  const [slugOpen, setSlugOpen] = useState(false);
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
-  const [excerpt, setExcerpt] = useState(initial?.excerpt ?? "");
   const [shareToken, setShareToken] = useState<string | null>(initial?.share_token ?? null);
   const [content, setContent] = useState(initial?.content_md ?? "");
   const [series, setSeries] = useState(initial?.series ?? "");
@@ -124,7 +123,7 @@ export function NoteEditor({
   const [quizWorking, setQuizWorking] = useState(false);
   const quizGuard = useCloseGuard(quizWorking, () => setQuizOpen(false));
   // What the fields held just before the AI version went in: "Undo AI" puts it back, until the next save.
-  const [aiUndo, setAiUndo] = useState<{ title: string; slug: string; slugTouched: boolean; excerpt: string; tags: string; content: string; series: string } | null>(null);
+  const [aiUndo, setAiUndo] = useState<{ title: string; slug: string; slugTouched: boolean; tags: string; content: string; series: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [revisions, setRevisions] = useState<RevisionRow[] | null>(null);
   const [revision, setRevision] = useState<Revision | null>(null);
@@ -139,7 +138,7 @@ export function NoteEditor({
 
   const snapshot = fieldsKey;
   const [saved, setSaved] = useState(() => snapshot(fieldsOf(initial)));
-  const current = { title, slug, tags, excerpt, content, series, order: seriesOrder };
+  const current = { title, slug, tags, content, series, order: seriesOrder };
   const dirty = snapshot(current) !== saved;
 
   /* ───────────── draft: unsaved text is kept in this browser and offered back after a crash or a closed tab ───────────── */
@@ -169,11 +168,11 @@ export function NoteEditor({
     if (!draftReady.current) return;
     const timer = window.setTimeout(() => {
       if (!draftReady.current) return;
-      if (dirty) writeDraft(storageKey, { title, slug, tags, excerpt, content, series, order: seriesOrder }, Date.now());
+      if (dirty) writeDraft(storageKey, { title, slug, tags, content, series, order: seriesOrder }, Date.now());
       else removeDraft(storageKey);
     }, DRAFT_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [dirty, storageKey, title, slug, tags, excerpt, content, series, seriesOrder]);
+  }, [dirty, storageKey, title, slug, tags, content, series, seriesOrder]);
 
   function restoreDraft() {
     if (!draftOffer) return;
@@ -182,7 +181,6 @@ export function NoteEditor({
     setSlug(f.slug);
     setSlugTouched(true);
     setTags(f.tags);
-    setExcerpt(f.excerpt);
     setContent(f.content);
     setSeries(f.series);
     setSeriesOrder(f.order);
@@ -239,11 +237,12 @@ export function NoteEditor({
       setError("The order in the series must be a whole number.");
       return;
     }
-    const input: NoteInput = { id, title, slug: slug.trim() || slugify(title, 100), content_md: content, excerpt, tags: parseTags(tags), series, series_order: order };
+    const input: NoteInput = { id, title, slug: slug.trim() || slugify(title, 100), content_md: content, tags: parseTags(tags), series, series_order: order };
     startTransition(async () => {
       const res = await saveNote(input);
       if (!res.ok) {
         setError(res.error);
+        if (/slug/i.test(res.error)) setSlugOpen(true);
         toast(res.error, "danger");
         return;
       }
@@ -287,12 +286,12 @@ export function NoteEditor({
         return;
       }
     }
-    setAiUndo({ title, slug, slugTouched, excerpt, tags, content, series });
+    setAiUndo({ title, slug, slugTouched, tags, content, series });
     setContent(r.content_md);
     setAiOpen(false);
-    // A post that still lacks its title, summary or tags is next in line for "Suggest details": open it, ready to click.
+    // A post that still lacks its title or tags is next in line for "Suggest details": open it, ready to click.
     // (Nothing is sent until the person clicks "Suggest" there.)
-    const missing = title.trim() === "" || excerpt.trim() === "" || parseTags(tags).length === 0;
+    const missing = title.trim() === "" || parseTags(tags).length === 0;
     if (missing) {
       setSuggestRun((n) => n + 1);
       setSuggestOpen(true);
@@ -307,9 +306,8 @@ export function NoteEditor({
 
   /** Fill in the fields the person ticked in "Suggest details". The text of the post is not touched. */
   function applySuggestion(s: Suggestion, pick: SuggestPick) {
-    setAiUndo((u) => u ?? { title, slug, slugTouched, excerpt, tags, content, series });
+    setAiUndo((u) => u ?? { title, slug, slugTouched, tags, content, series });
     if (pick.title && s.title) onTitle(s.title);
-    if (pick.excerpt && s.excerpt) setExcerpt(s.excerpt);
     if (pick.tags && s.tags.length > 0) setTags(s.tags.join(", "));
     if (pick.series && s.series) setSeries(s.series);
     setSuggestOpen(false);
@@ -321,7 +319,6 @@ export function NoteEditor({
     setTitle(aiUndo.title);
     setSlug(aiUndo.slug);
     setSlugTouched(aiUndo.slugTouched);
-    setExcerpt(aiUndo.excerpt);
     setTags(aiUndo.tags);
     setSeries(aiUndo.series);
     setContent(aiUndo.content);
@@ -350,11 +347,10 @@ export function NoteEditor({
 
   function restoreRevision() {
     if (!revision) return;
-    // The old version replaces the title, text, summary and tags in the editor; what was typed since the last save would be gone.
+    // The old version replaces the title, text and tags in the editor; what was typed since the last save would be gone.
     if (dirty && !window.confirm("Replace your unsaved changes with this old version?")) return;
     setTitle(revision.title);
     setContent(revision.content_md);
-    setExcerpt(revision.excerpt);
     setTags(revision.tags.join(", "));
     setHistoryOpen(false);
     toast("Old version loaded into the editor. Click Save to apply it, or reload the page to discard.", "info");
@@ -397,7 +393,6 @@ export function NoteEditor({
     }
     if (doc.slug && (!slugTouched || !slug)) setSlug(doc.slug);
     if (doc.tags) setTags(doc.tags.join(", "));
-    if (doc.excerpt) setExcerpt(doc.excerpt);
     setContent(doc.body);
     toast("Markdown content imported.", "success");
   }
@@ -634,7 +629,7 @@ export function NoteEditor({
               setSuggestOpen(true);
             }}
             disabled={!aiEnabled || content.trim() === ""}
-            title={!aiEnabled ? aiOffHint : content.trim() === "" ? "Write or paste some text first" : `Suggest a title, summary, tags and series${leftNote}`}
+            title={!aiEnabled ? aiOffHint : content.trim() === "" ? "Write or paste some text first" : `Suggest a title, tags and series${leftNote}`}
           >
             <IconSparkle className="size-4" /> Suggest details
           </Button>
@@ -739,23 +734,9 @@ export function NoteEditor({
             </p>
           )}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name for [[links]] (slug)" hint="Used by [[links]] and file names. Not part of a share link.">
-            <Input
-              value={slug}
-              onChange={(e) => {
-                setSlugTouched(true);
-                setSlug(e.target.value.toLowerCase());
-              }}
-              maxLength={100}
-              spellCheck={false}
-              className="font-mono text-meta"
-            />
-          </Field>
-          <Field label="Tag" hint="Separate with commas, up to 10.">
-            <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="docker, linux, devops" spellCheck={false} />
-          </Field>
-        </div>
+        <Field label="Tag" hint="Separate with commas, up to 10.">
+          <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="docker, linux, devops" spellCheck={false} />
+        </Field>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Series (optional)" hint="Group posts into a sequence, for example “Learn Kubernetes from 0”." className="sm:col-span-2">
             <Input value={series} onChange={(e) => setSeries(e.target.value)} list="series-titles" maxLength={100} placeholder="Leave empty if the post is not part of a series" />
@@ -771,9 +752,25 @@ export function NoteEditor({
         </div>
         <SharePanel noteId={id} token={shareToken} onToken={setShareToken} />
         <ReviewToggle noteId={id} initialDueOn={reviewDueOn} />
-        <Field label="Summary" hint="Leave empty to use the first 200 characters of the post.">
-          <Textarea value={excerpt} onChange={(e) => setExcerpt(e.target.value)} rows={2} maxLength={500} className="min-h-0" />
-        </Field>
+        <details open={slugOpen} onToggle={(e) => setSlugOpen(e.currentTarget.open)} className="rounded-xl border border-border px-4 py-3">
+          <summary className="cursor-pointer text-meta font-medium text-fg-muted hover:text-fg">
+            Advanced: name for [[links]] <code className="ml-1 font-mono text-label text-fg">{slug || "(made from the title)"}</code>
+          </summary>
+          <div className="mt-3 max-w-xl">
+            <Field label="Name (slug)" hint="Made from the title. It is what [[name]] links and file names use; it is not part of a share link, and changing it breaks [[links]] to this post that use the old name.">
+              <Input
+                value={slug}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  setSlug(e.target.value.toLowerCase());
+                }}
+                maxLength={100}
+                spellCheck={false}
+                className="font-mono text-meta"
+              />
+            </Field>
+          </div>
+        </details>
       </div>
 
       {/* Editor + preview */}
@@ -906,7 +903,6 @@ export function NoteEditor({
           onClose={() => setSuggestOpen(false)}
           content={content}
           title={title}
-          excerpt={excerpt}
           tags={parseTags(tags)}
           series={series}
           onApply={applySuggestion}

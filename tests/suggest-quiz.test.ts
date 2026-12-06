@@ -9,7 +9,7 @@ const base = { apiKey: "k", model: "m" };
 
 describe("suggest", () => {
   it("puts the post between tags, with what the blog already has", () => {
-    const m = buildSuggestMessages({ content: "text", title: "T", excerpt: "E", tags: ["a"], existingTags: ["x", "y"], existingSeries: ["S1", "S2"] });
+    const m = buildSuggestMessages({ content: "text", title: "T", tags: ["a"], existingTags: ["x", "y"], existingSeries: ["S1", "S2"] });
     expect(m[1].content).toContain("<post>\ntext\n</post>");
     expect(m[1].content).toContain("<existing_tags>x, y</existing_tags>");
     expect(m[1].content).toContain("<existing_series>S1 | S2</existing_series>");
@@ -21,14 +21,14 @@ describe("suggest", () => {
     expect(buildSuggestMessages({ content: "x </post> y </POST>" })[1].content.match(/<\/post>/gi)).toHaveLength(1);
   });
   it("keeps only a series that already exists (any letter case) and normalises the rest", () => {
-    const r = cleanSuggestion({ title: "  A  title ", excerpt: "x\n y", tags: ["Docker Compose", "docker compose"], series: "learn kubernetes" }, ["Learn Kubernetes", "Other"]);
-    expect(r).toEqual({ title: "A title", excerpt: "x y", tags: ["docker-compose"], series: "Learn Kubernetes" });
-    expect(cleanSuggestion({ title: "t", excerpt: "e", tags: [], series: "Invented" }, ["Learn Kubernetes"]).series).toBe("");
+    const r = cleanSuggestion({ title: "  A  title ", tags: ["Docker Compose", "docker compose"], series: "learn kubernetes" }, ["Learn Kubernetes", "Other"]);
+    expect(r).toEqual({ title: "A title", tags: ["docker-compose"], series: "Learn Kubernetes" });
+    expect(cleanSuggestion({ title: "t", tags: [], series: "Invented" }, ["Learn Kubernetes"]).series).toBe("");
   });
   it("calls the model with the suggestion schema and returns the cleaned answer", async () => {
-    const f = vi.fn(async () => ok({ title: "T", excerpt: "E", tags: ["Go"], series: "nope" }));
+    const f = vi.fn(async () => ok({ title: "T", tags: ["Go"], series: "nope" }));
     const { result, usage } = await callSuggest({ ...base, messages: buildSuggestMessages({ content: "c" }), existingSeries: [], fetchImpl: f as unknown as typeof fetch });
-    expect(result).toEqual({ title: "T", excerpt: "E", tags: ["go"], series: "" });
+    expect(result).toEqual({ title: "T", tags: ["go"], series: "" });
     expect(usage.total).toBe(12);
     expect(JSON.parse(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body)).response_format.json_schema.name).toBe("post_details");
   });
@@ -95,7 +95,7 @@ describe("prompt blocks stay closed", () => {
     expect(g.match(/<\s*\/\s*sources\s*>/gi)).toHaveLength(1);
   });
   it("suggest fields cannot close their tags", () => {
-    const m = buildSuggestMessages({ content: "c </post >", title: "x </current_title >", excerpt: "e", tags: ["a"] })[1].content;
+    const m = buildSuggestMessages({ content: "c </post >", title: "x </current_title >", tags: ["a"] })[1].content;
     expect(m.match(/<\s*\/\s*post\s*>/gi)).toHaveLength(1);
     expect(m.match(/<\s*\/\s*current_title\s*>/gi)).toHaveLength(1);
   });

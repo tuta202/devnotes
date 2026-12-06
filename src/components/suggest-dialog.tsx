@@ -8,20 +8,19 @@ import { Dialog } from "@/components/ui/dialog";
 import type { Suggestion } from "@/lib/suggest";
 import type { Usage } from "@/lib/ai";
 
-export type SuggestPick = { title: boolean; excerpt: boolean; tags: boolean; series: boolean };
+export type SuggestPick = { title: boolean; tags: boolean; series: boolean };
 
 /**
- * "Suggest details": asks the AI for a title, summary, tags and series from the post's text, shows them next to what the
+ * "Suggest details": asks the AI for a title, tags and series from the post's text, shows them next to what the
  * post has now, and fills in only what the person ticks. The text is sent only when they click "Suggest".
  */
 export function SuggestDialog({
-  open, onClose, content, title, excerpt, tags, series, onApply,
+  open, onClose, content, title, tags, series, onApply,
 }: {
   open: boolean;
   onClose: () => void;
   content: string;
   title: string;
-  excerpt: string;
   tags: string[];
   series: string;
   onApply: (s: Suggestion, pick: SuggestPick) => void;
@@ -29,7 +28,7 @@ export function SuggestDialog({
   const [phase, setPhase] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [answer, setAnswer] = useState<{ result: Suggestion; usage: Usage } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pick, setPick] = useState<SuggestPick>({ title: false, excerpt: false, tags: false, series: false });
+  const [pick, setPick] = useState<SuggestPick>({ title: false, tags: false, series: false });
   const abort = useRef<AbortController | null>(null);
   const guard = useCloseGuard(phase === "loading", onClose);
 
@@ -50,7 +49,7 @@ export function SuggestDialog({
       const res = await fetch("/admin/ai/suggest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content_md: content, title, excerpt, tags }),
+        body: JSON.stringify({ content_md: content, title, tags }),
         signal: controller.signal,
       });
       const json = (await res.json().catch(() => null)) as { ok: true; result: Suggestion; usage: Usage } | { ok: false; error?: string } | null;
@@ -61,7 +60,7 @@ export function SuggestDialog({
       }
       const r = json.result;
       // Start with the empty fields ticked: what the person already wrote is only replaced if they choose so.
-      setPick({ title: title.trim() === "" && r.title !== "", excerpt: excerpt.trim() === "" && r.excerpt !== "", tags: tags.length === 0 && r.tags.length > 0, series: series.trim() === "" && r.series !== "" });
+      setPick({ title: title.trim() === "" && r.title !== "", tags: tags.length === 0 && r.tags.length > 0, series: series.trim() === "" && r.series !== "" });
       setAnswer({ result: r, usage: json.usage });
       setPhase("done");
     } catch (e) {
@@ -74,7 +73,6 @@ export function SuggestDialog({
   const rows = answer
     ? ([
         ["title", "Title", title, answer.result.title],
-        ["excerpt", "Summary", excerpt, answer.result.excerpt],
         ["tags", "Tags", tags.join(", "), answer.result.tags.join(", ")],
         ["series", "Series", series, answer.result.series],
       ] as const)
@@ -89,7 +87,7 @@ export function SuggestDialog({
               <IconSparkle className="size-5" /> Suggest details
             </h2>
             <p className="mt-1 text-meta text-fg-muted">
-              The AI proposes a title, summary, tags and (if it clearly fits) one of your series, from the text of this post. Your text is not changed. It is sent to OpenAI only when you click “Suggest”.
+              The AI proposes a title, tags and (if it clearly fits) one of your series, from the text of this post. Your text is not changed. It is sent to OpenAI only when you click “Suggest”.
             </p>
           </div>
           <Button variant="ghost" size="sm" onClick={guard.requestClose}>

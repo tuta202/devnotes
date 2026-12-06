@@ -1,6 +1,6 @@
 # Mô hình dữ liệu
 
-Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 20 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
+Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 21 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
 
 ## 1. Bảng
 
@@ -14,9 +14,9 @@ erDiagram
 
 | Bảng | Nội dung | Ai đọc / ghi |
 |---|---|---|
-| `admins` | `user_id` của tài khoản admin. Thêm **bằng tay** (SQL editor hoặc `create-admin.mjs`), không từ app. | Không ai qua API (đã `revoke all`); chỉ `is_admin()` đọc. |
-| `notes` | Một bài: `owner_id` (**người sở hữu**, mặc định là người đang đăng nhập), `slug` (duy nhất **trong sổ của mỗi người**, không cần khác nhau giữa những người), `share_token` (32 ký tự hex ngẫu nhiên, **có đúng khi bài là `unlisted`**, do trigger đặt và xoá; client không chọn được), `title`, `content_md` (nguồn sự thật), `excerpt`, `status` (`private` / `unlisted`; **`published` bị ràng buộc `notes_never_public` từ chối**), `tags text[]`, `search tsvector`, `created_at`, `updated_at`, `published_at` (cột cũ, không còn dùng; giữ để không mất dữ liệu), và 3 cột series. | **`anon` không đọc được bảng này**; mỗi người đọc và ghi **bài của chính mình** (`owner_id = auth.uid()`) và không chuyển được bài cho người khác. Bài `unlisted` chỉ mở được qua `get_shared_note(mã)`. |
-| `note_revisions` | Trạng thái của bài **trước** một lần đổi nội dung (tiêu đề, văn bản, tóm tắt, tag) cùng `content_length`. | Chủ của bài đọc; chỉ trigger ghi. |
+| `admins` | `user_id` của tài khoản admin. Thêm **bằng tay** (SQL editor hoặc `create-owner.mjs`), không từ app. | Không ai qua API (đã `revoke all`); chỉ `is_admin()` đọc. |
+| `notes` | Một bài: `owner_id` (**người sở hữu**, mặc định là người đang đăng nhập), `slug` (duy nhất **trong sổ của mỗi người**, không cần khác nhau giữa những người), `share_token` (32 ký tự hex ngẫu nhiên, **có đúng khi bài là `unlisted`**, do trigger đặt và xoá; client không chọn được), `title`, `content_md` (nguồn sự thật), `excerpt`, `status` (`private` / `unlisted`; **`published` bị ràng buộc `notes_never_public` từ chối**), `tags text[]`, `search tsvector`, `created_at`, `updated_at`, và 3 cột series. (`excerpt` luôn do app tính từ chữ khi lưu; cột `published_at` cũ đã bị xoá.) | **`anon` không đọc được bảng này**; mỗi người đọc và ghi **bài của chính mình** (`owner_id = auth.uid()`) và không chuyển được bài cho người khác. Bài `unlisted` chỉ mở được qua `get_shared_note(mã)`. |
+| `note_revisions` | Trạng thái của bài **trước** một lần đổi nội dung (tiêu đề, văn bản, tóm tắt tự sinh, tag) cùng `content_length`. | Chủ của bài đọc; chỉ trigger ghi. |
 | `note_reviews` | Lịch ôn của một bài: `step` (0..20), `due_on`, `last_reviewed_on`, `review_count`. Khoá chính `note_id`, xoá theo bài. | Chủ của bài (cả đọc lẫn ghi); role `anon` không có quyền gì. Mỗi bài thuộc một người nên **lịch ôn tự tách theo người**. |
 | `user_settings` | Mỗi người: `ai_per_day` (0..500, mặc định 0 = AI tắt; chủ site không bị giới hạn) và `review_email` (có muốn email nhắc ôn không; chủ site hiện có được bật sẵn). | Không ai qua API; chỉ các hàm `my_account`, `set_my_review_email`, `admin_set_ai_limit`. |
 | `ai_usage` | Mỗi người mỗi ngày (giờ Việt Nam): số lần dùng AI và số token. Giữ 60 ngày. | Không ai qua API; chỉ `ai_spend`, `ai_refund`, `ai_add_tokens`, `admin_ai_overview`. |
@@ -102,6 +102,7 @@ Việc nặng làm **lúc lưu**; `search_my_notes()` dùng lại vector đó, n
 | `20261212000100_no_public_notes` | **Bỏ đăng công khai.** Bài `published` thành `unlisted` (giữ nguyên `updated_at`, liên kết cũ vẫn mở), thêm `notes_never_public` (`status <> 'published'`), bỏ policy "published notes are public" và `revoke select` của `anon`, `get_public_note` chỉ trả bài `unlisted`. Tương thích với code cũ (trang công khai của nó chỉ còn trống). |
 | `20261212000200_drop_public_functions` | Xoá `search_notes`, `list_tags`, `get_series`, `list_series`, `list_wikilink_sources` và bỏ cột `published_count` của `admin_series_summary`. **Áp SAU khi deploy code mới** (code cũ còn gọi các hàm này). |
 | `20261213000100_user_management` | **Trang People.** `admin_audit` + `admin_log`, `admin_list_audit`, `admin_list_users`, `admin_get_user`, `admin_revoke_sessions` (xem mục 1 và 2). Chỉ thêm, nên áp **trước** khi deploy code dùng chúng. |
+| `20261217000100_drop_published_at` | Xoá cột `notes.published_at` (ngày đăng công khai, không còn dùng) và chỉ mục `notes_published_idx`. Không hàm nào dùng nó nên áp **trước hoặc sau** khi deploy. |
 | `20261216000100_search_my_notes` | `search_my_notes(...)`: tìm toàn văn trong bài của chính người gọi, kèm đoạn trích. **Chỉ thêm**: áp **trước** khi deploy. |
 | `20261215000100_share_links` | **Liên kết chia sẻ bằng mã ngẫu nhiên.** Thêm `notes.share_token` (kiểm định dạng, unique, bắt buộc khớp trạng thái: có đúng khi `unlisted`), viết lại `notes_before_write` (trigger đặt/giữ/xoá mã; chia sẻ hay đổi series_order không phải là sửa bài nên không đổi `updated_at`), cấp mã cho các bài `unlisted` hiện có, thêm `get_shared_note` và `renew_share_link`. **Chỉ thêm**: áp **trước** khi deploy. |
 | `20261215000200_drop_slug_links` | Xoá `get_public_note(slug)` và chỉ mục `notes_shared_slug_key`. Áp **sau** khi deploy; từ đó liên kết kiểu `/p/<slug>` ngừng mở. |

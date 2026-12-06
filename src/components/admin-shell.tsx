@@ -82,7 +82,7 @@ function NavList({ variant, onNavigate, dueCount, isOwner }: { variant: Variant;
   const onPosts = pathname === "/admin" || (pathname.startsWith("/admin/") && !onNew && !onReview && !onSeries && !onPeople && !onAccount && !pathname.startsWith("/admin/export"));
   const drawer = variant === "drawer";
   return (
-    <nav aria-label="Admin" className={cn("flex flex-col", drawer ? "gap-1" : "items-center gap-2")}>
+    <nav aria-label="Main" className={cn("flex flex-col", drawer ? "gap-1" : "items-center gap-2")}>
       <NavItem href="/admin" label="Posts" active={onPosts} icon={<IconNote className="size-5" />} variant={variant} onNavigate={onNavigate} />
       <NavItem href="/admin/series" label="Series" active={onSeries} icon={<IconSeries className="size-5" />} variant={variant} onNavigate={onNavigate} />
       <NavItem href="/admin/review" label="Review" active={onReview} badge={dueCount} icon={<IconClock className="size-5" />} variant={variant} onNavigate={onNavigate} />

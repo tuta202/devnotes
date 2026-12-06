@@ -11,7 +11,7 @@ Deploy lên Vercel và Supabase cloud ở [operations.md](operations.md); cách 
 npm install
 npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,realtime,storage-api,postgres-meta,supavisor
 npx supabase status -o env      # chép API_URL, PUBLISHABLE_KEY, SERVICE_ROLE_KEY vào .env.local
-node --env-file=.env.local scripts/create-admin.mjs
+node --env-file=.env.local scripts/create-owner.mjs
 npm run dev                     # http://localhost:3000, đăng nhập ở /login
 ```
 
@@ -28,7 +28,7 @@ Cổng local là 54421 (API) và 54422 (DB) nên chạy được cùng lúc vớ
 | `OPENAI_API_KEY` | Vercel (Production) + `.env.local` | Khoá cho các tính năng AI (tuỳ chọn; thiếu thì nút AI bị khoá). **Đặt hạn mức chi tiêu hằng tháng** ở platform.openai.com |
 | `OPENAI_MODEL`, `OPENAI_LIGHT_MODEL`, `OPENAI_REASONING_EFFORT`, `OPENAI_BASE_URL` | Như trên | Tuỳ chọn: model, model nhẹ cho việc nhỏ, mức suy luận, địa chỉ API. Ý nghĩa và giá trị mặc định ở [ai/README.md](ai/README.md) mục 4 |
 | `SUPABASE_SERVICE_ROLE_KEY` | `.env.local` và **Vercel (bí mật, Production)** nếu bạn muốn mời người từ trang People | Tạo/đổi/xoá tài khoản. Nó **bỏ qua mọi quy tắc bảo mật**: chỉ ở server, không bao giờ `NEXT_PUBLIC_`. Mỗi action dùng nó đều kiểm chủ site trước. Thiếu thì trang People báo thiếu key. |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | **Chỉ `.env.local` ở máy cá nhân** | `create-admin` (tạo chủ site đầu tiên). |
+| `OWNER_EMAIL`, `OWNER_PASSWORD` | **Chỉ `.env.local` ở máy cá nhân** | `create-owner` (tạo chủ site đầu tiên). |
 
 ## 3. Kiểm tra nhanh
 

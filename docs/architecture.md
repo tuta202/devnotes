@@ -18,7 +18,7 @@ flowchart LR
   - `public.ts`: role `anon`, **không đọc cookie**, nên trang chia sẻ dựng được một lần rồi cache. Việc duy nhất nó làm được là hỏi `get_shared_note(mã)` (bài `unlisted`); `anon` không còn quyền đọc bảng `notes`.
   - `server.ts`: client theo phiên đăng nhập của người gọi; dùng trong `/admin` và server action. RLS cho mỗi người đọc/ghi **bài của chính họ**.
   - `client.ts` (trình duyệt): chỉ dùng để tải ảnh lên bucket (vào thư mục `<user id>/`) bằng phiên của người dùng; `proxy.ts`: làm mới phiên.
-- **Service-role key: chỉ để quản lý người.** Mọi thứ khác chạy bằng phiên của người dùng hoặc role `anon`. Riêng trang **People** cần key này (Auth Admin API: tạo tài khoản, đặt lại mật khẩu, đổi email, xoá, xoá ảnh của người bị xoá). `lib/supabase/admin.ts` là **nơi duy nhất** tạo client đó, có `import "server-only"`, và `adminCall()` (`lib/admin-guard.ts`) chỉ tạo nó **sau khi** hỏi DB `is_admin()` bằng phiên của chính người gọi. Không đặt key thì trang People báo thiếu key và mọi thứ khác vẫn chạy. Cron nhắc ôn **không** dùng nó (xem [security.md](security.md) mục 3). `create-admin`, `import:notes`, `backup`, `check:security` đọc nó từ `.env.local` ở máy cá nhân.
+- **Service-role key: chỉ để quản lý người.** Mọi thứ khác chạy bằng phiên của người dùng hoặc role `anon`. Riêng trang **People** cần key này (Auth Admin API: tạo tài khoản, đặt lại mật khẩu, đổi email, xoá, xoá ảnh của người bị xoá). `lib/supabase/admin.ts` là **nơi duy nhất** tạo client đó, có `import "server-only"`, và `adminCall()` (`lib/admin-guard.ts`) chỉ tạo nó **sau khi** hỏi DB `is_admin()` bằng phiên của chính người gọi. Không đặt key thì trang People báo thiếu key và mọi thứ khác vẫn chạy. Cron nhắc ôn **không** dùng nó (xem [security.md](security.md) mục 3). `create-owner`, `import:notes`, `backup`, `check:security` đọc nó từ `.env.local` ở máy cá nhân.
 
 ## 2. Chiến lược render và cache
 
@@ -51,7 +51,7 @@ Trong một lần render: `getPublicNote` bọc `React.cache`, vì `generateMeta
 
 ```
 supabase/migrations/   schema, RLS, trigger, hàm RPC, bucket ảnh (xem data-model.md)
-scripts/               create-admin.mjs, import-notes.mts, backup.mts, check-ui-sync.mjs, security-check.mjs
+scripts/               create-owner.mjs, import-notes.mts, backup.mts, check-ui-sync.mjs, security-check.mjs
 src/
   proxy.ts             làm mới phiên; chỉ chạy ở /admin và /login
   app/
@@ -92,7 +92,7 @@ Trang `/admin/series/[slug]` hiện **mọi bài của series** (private và unl
 
 ## 6. Trình soạn thảo (`note-editor.tsx`)
 
-- Markdown với xem trước trực tiếp và thanh công cụ nhỏ (kể cả nút chèn `[[ ]]`); dán nguyên một tệp `.md` vào bài trống, thả tệp lên, hoặc nút "Import .md file": front matter (`title`, `tags`, `description`, `slug`, `draft`/`status`) điền các ô; không có thì `# Heading` đầu tiên thành tiêu đề.
+- Markdown với xem trước trực tiếp và thanh công cụ nhỏ (kể cả nút chèn `[[ ]]`); dán nguyên một tệp `.md` vào bài trống, thả tệp lên, hoặc nút "Import .md file": front matter (`title`, `tags`, `slug`) điền các ô; không có thì `# Heading` đầu tiên thành tiêu đề.
 - **Ảnh:** dán ảnh chụp màn hình, thả tệp hoặc nút "Image". Ảnh được **nén ngay trong trình duyệt** (cạnh dài nhất ≤ 2000 px, WebP chất lượng 0,9, bỏ EXIF như toạ độ GPS; GIF giữ nguyên) rồi tải thẳng lên bucket `note-images` (thư mục `<user id>/`) bằng **phiên của chính bạn**; Markdown nhận `![alt](url)`. Tệp đặt tên ngẫu nhiên theo năm/tháng, `cache-control` 1 năm. SVG bị từ chối.
 - **Bản nháp (`note-draft.ts`):** chữ chưa lưu được chép vào `localStorage` sau khi ngừng gõ một lát. Sau khi trình duyệt sập, mất mạng hay đóng tab, mở lại bài sẽ *đề nghị* "Restore draft" hoặc "Discard". **Không tự áp** (bài trên server có thể đã đổi: thiết bị khác, bản khôi phục) và chưa lưu gì cho tới khi bấm Save. Bản nháp bị xoá khi lưu và bị bỏ sau 30 ngày; bản hỏng, sai phiên hay quá lớn bị bỏ qua, không bao giờ ném lỗi.
 - **Tính năng AI** (Restructure with AI, Suggest details, Quiz me): ba nút trong thanh thao tác của trình soạn thảo (Quiz me cũng có ở trang "Read again"); mỗi nút mở một hộp thoại, chỉ gọi server khi bạn bấm, và không có gì tự lưu. Chúng đi qua các route `/admin/ai/*` (dùng chung `aiGuard`: JSON-only, `requireAdmin`, khoá chỉ ở server). Nghiệp vụ, luồng kỹ thuật, dữ liệu và cấu hình: [ai/README.md](ai/README.md), [ai/restructure-and-suggest.md](ai/restructure-and-suggest.md), [ai/quiz.md](ai/quiz.md). Trước khi áp bản của Restructure, trình soạn thảo gọi `snapshotNote` để chép bản đã lưu vào lịch sử, và "Undo AI" trả lại chữ cũ cho tới lần Save kế tiếp.

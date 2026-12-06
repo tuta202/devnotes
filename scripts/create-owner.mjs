@@ -1,12 +1,12 @@
-// Creates the one admin account (and marks it as admin). Run it once per database:
-//   node --env-file=.env.local scripts/create-admin.mjs
-// Needs in the environment: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, ADMIN_EMAIL, ADMIN_PASSWORD.
+// Creates the account of the owner of the site (the person who invites the others) and marks it as the owner. Run it once per database:
+//   node --env-file=.env.local scripts/create-owner.mjs
+// Needs in the environment: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, OWNER_EMAIL, OWNER_PASSWORD.
 // The service-role key bypasses every security rule: use it only here, never in the app's public environment.
 import { createClient } from "@supabase/supabase-js";
 
-const { NEXT_PUBLIC_SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: key, ADMIN_EMAIL: email, ADMIN_PASSWORD: password } = process.env;
+const { NEXT_PUBLIC_SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: key, OWNER_EMAIL: email, OWNER_PASSWORD: password } = process.env;
 if (!url || !key || !email || !password) {
-  console.error("Set NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, ADMIN_EMAIL and ADMIN_PASSWORD.");
+  console.error("Set NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, OWNER_EMAIL and OWNER_PASSWORD.");
   process.exit(1);
 }
 if (password.length < 10) {
@@ -37,7 +37,7 @@ if (created.error) {
 
 const { error } = await supabase.from("admins").upsert({ user_id: userId }, { onConflict: "user_id" });
 if (error) {
-  console.error("Could not mark the user as admin:", error.message);
+  console.error("Could not mark the user as the owner:", error.message);
   process.exit(1);
 }
-console.log(`${email} is now the admin.`);
+console.log(`${email} is now the owner of the site.`);

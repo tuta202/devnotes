@@ -23,7 +23,6 @@ export const noteInputSchema = z.object({
     .max(100, "Slug can be at most 100 characters.")
     .regex(SLUG_RE, "Slug may only contain lowercase letters, digits and hyphens."),
   content_md: z.string().max(200000, "Content can be at most 200,000 characters."),
-  excerpt: z.string().trim().max(500, "Summary can be at most 500 characters."),
   tags: z.array(z.string().min(1).max(MAX_TAG_LENGTH)).max(MAX_TAGS, `Up to ${MAX_TAGS} tags.`),
   /** Name of the series the note belongs to; empty = none. */
   series: z.string().trim().max(100, "Series name can be at most 100 characters."),

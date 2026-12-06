@@ -10,12 +10,11 @@ const bodySchema = z.object({
   // Only the head is sent on (see SUGGEST_MAX_CHARS); the cap just keeps an absurd request from being read at all.
   content_md: z.string().max(500_000).refine((s) => s.trim().length > 0, "empty"),
   title: z.string().max(200).optional(),
-  excerpt: z.string().max(500).optional(),
   tags: z.array(z.string().max(60)).max(20).optional(),
 });
 
 /**
- * POST { content_md, title?, excerpt?, tags? } -> a suggested title, summary, tags and series. On their
+ * POST { content_md, title?, tags? } -> a suggested title, tags and series. On their
  * click; nothing is saved here. It is a small job, so it may use a lighter model (OPENAI_LIGHT_MODEL).
  */
 export async function POST(request: Request) {
@@ -23,7 +22,7 @@ export async function POST(request: Request) {
   if (!g.ok) return g.response;
   const parsed = bodySchema.safeParse(g.body);
   if (!parsed.success) return aiFail(400, "bad_request", "The post is empty or the request is not valid.");
-  const { content_md, title, excerpt, tags } = parsed.data;
+  const { content_md, title, tags } = parsed.data;
 
   // Tags and series the person already uses, so the suggestion reuses them. Not essential: without them it still works.
   const [existingTags, existingSeries] = await Promise.all([
@@ -36,7 +35,7 @@ export async function POST(request: Request) {
   try {
     const { result, usage } = await callSuggest({
       ...g.settings,
-      messages: buildSuggestMessages({ content: content_md, title, excerpt, tags, existingTags, existingSeries }),
+      messages: buildSuggestMessages({ content: content_md, title, tags, existingTags, existingSeries }),
       existingSeries,
       signal: aiSignal(request, MAX_SECONDS),
     });

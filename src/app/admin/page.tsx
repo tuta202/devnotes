@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
@@ -10,6 +11,8 @@ import { ADMIN_NOTES_PER_PAGE, MAX_SEARCH_LENGTH, countNotesByStatus, listAllNot
 import { clampPage, pageCount, parsePage } from "@/lib/paging";
 import { parseSnippet } from "@/lib/snippet";
 import { MAX_TAG_LENGTH, formatDate } from "@/lib/text";
+
+export const metadata: Metadata = { title: "Posts" };
 
 const TONE = { private: "neutral", unlisted: "warning" } as const;
 /** Tags shown as filters before the rest are folded away. */

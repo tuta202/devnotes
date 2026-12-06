@@ -7,7 +7,7 @@ Danh sách đầy đủ những gì DevNotes làm được, gom theo việc bạ
 
 - **Trình soạn thảo Markdown** có xem trước trực tiếp và thanh công cụ nhỏ. **Nguồn sự thật là cột `content_md`**; HTML không bao giờ được lưu. Một bài được chia sẻ bằng liên kết được dựng ở server (Shiki tô màu code, mục lục, thời gian đọc) rồi cache; lưu bài thì trang được làm mới.
 - **Trợ giúp khi gõ:** Enter nối tiếp danh sách, số, checkbox hoặc trích dẫn (Enter trên mục trống thì kết thúc); Tab / Shift+Tab thụt lề mục danh sách hoặc các dòng đang chọn (ở chỗ khác Tab vẫn chuyển tiêu điểm); ngoặc, dấu huyền và dấu nháy tự đóng, gõ đè lên đoạn đang chọn thì bao quanh nó (`*`, `_`, `$`, `~` cũng vậy); gõ `[[` hiện danh sách bài đã đăng để chọn; Ctrl+K tạo liên kết, dán một địa chỉ lên đoạn đang chọn thì biến nó thành liên kết; có nút cho danh sách việc, callout, bảng và sơ đồ; số từ và thời gian đọc dưới ô soạn. Gõ tiếng Việt (Telex, VNI) không bị ngắt, và mọi chỉnh sửa đi qua lệnh soạn thảo của chính trình duyệt nên Ctrl+Z hoàn tác từng bước.
-- **Dán hoặc nhập tệp `.md`:** dán nguyên một tệp vào bài trống, thả tệp lên trình soạn thảo, hoặc nút "Import .md file". Front matter (`title`, `tags`, `description`, `slug`, `draft`/`status`) điền các ô; không có thì `# Heading` đầu tiên thành tiêu đề.
+- **Dán hoặc nhập tệp `.md`:** dán nguyên một tệp vào bài trống, thả tệp lên trình soạn thảo, hoặc nút "Import .md file". Front matter (`title`, `tags`, `slug`) điền các ô (`description` và `status` không dùng ở đây: tóm tắt tự lấy từ chữ, và chia sẻ có khung riêng; riêng `npm run import:notes` vẫn đọc cả hai); không có thì `# Heading` đầu tiên thành tiêu đề.
 - **Ảnh:** dán ảnh chụp màn hình, thả tệp ảnh, hoặc nút "Image". Ảnh vào bucket công khai `note-images` (PNG, JPG, WebP, GIF, tối đa 5 MB; SVG bị từ chối) và Markdown nhận `![alt](url)`. Ảnh được nén ngay trong trình duyệt.
 - **Bản nháp:** chữ chưa lưu được chép vào trình duyệt (local storage) sau khi bạn ngừng gõ một lát. Sau khi trình duyệt sập, mất mạng hay đóng tab, mở lại bài sẽ hỏi "Restore draft" hoặc "Discard"; không có gì tự áp dụng và chưa lưu gì cho tới khi bấm Save. Bản nháp bị xoá khi lưu và bị bỏ sau 30 ngày.
 - **Lịch sử:** mỗi lần đổi chữ của bài, bản trước được giữ lại (tối đa một bản mỗi 5 phút, 50 bản mới nhất mỗi bài). "History" trong trình soạn thảo xem trước một bản; "Restore this version" nạp nó vào trình soạn thảo, chưa đổi gì cho tới khi bạn lưu.
@@ -58,7 +58,8 @@ Trong trình soạn thảo, khung **Share by link** (hiện sau khi bài đã đ
 - **Make a new link:** mã mới, **liên kết cũ ngừng mở ngay** (kể cả bản đã cache). Dùng khi lỡ gửi nhầm người.
 - **Stop sharing:** bài về `private`, mã bị xoá, liên kết ngừng mở ngay. Chia sẻ lại sau đó tạo mã **khác**, liên kết cũ không bao giờ sống lại. Xoá bài cũng làm liên kết ngừng mở.
 - Chia sẻ, dừng chia sẻ và đổi liên kết **không đổi ngày "updated"** của bài.
-- Slug (ô "Name for [[links]]") chỉ còn để dùng cho `[[…]]`, tên tệp xuất/nhập; đổi slug **không** ảnh hưởng liên kết đã chia sẻ.
+- **Slug** (tên dùng cho `[[…]]` và tên tệp xuất/nhập) tự sinh từ tiêu đề và **nằm trong mục thu gọn "Advanced: name for [[links]]"** của trình soạn thảo; mục này tự mở khi lưu bị từ chối vì slug (ví dụ đã dùng cho bài khác của bạn). Đổi slug **không** ảnh hưởng liên kết đã chia sẻ, nhưng làm hỏng `[[slug-cũ]]` ở các bài khác.
+- **Tóm tắt** không còn là ô nhập: luôn là phần đầu của chữ (khoảng 200 ký tự, bỏ định dạng) và chỉ dùng làm mô tả khi dán link chia sẻ vào chat. Tóm tắt tự gõ trước đây bị thay bằng phần đầu của chữ ở lần Save kế tiếp.
 
 
 ## 5. Ôn lại và tự kiểm tra
@@ -72,7 +73,7 @@ Trong trình soạn thảo, khung **Share by link** (hiện sau khi bài đã đ
 Chỉ chạy khi bạn bấm nút; chữ của bài được gửi tới OpenAI lúc đó và không lúc nào khác. Không có gì tự lưu.
 
 - **Restructure with AI:** biến chữ dán thô thành bài có cấu trúc (cùng ý, sắp xếp lại, thêm tiêu đề mục, danh sách, bảng, khối code), không bao giờ "sửa" chữ của bạn. Bạn thấy bản gốc cạnh bản mới, danh sách chỗ nên xem lại, cảnh báo nếu mất code, liên kết, ảnh hay con số, và cảnh báo nếu bản mới ngắn hẳn. Chưa đổi gì cho tới khi bấm "Use this version" và Save; "Undo AI" và History đưa chữ cũ về. Chỉ sắp xếp chữ: tiêu đề, tóm tắt, tag, series là việc của Suggest details, hộp này tự mở sau đó khi còn thiếu.
-- **Suggest details:** một cú bấm đề xuất tiêu đề, tóm tắt, tag và (khi thật sự khớp) một series đã có, từ chữ của bài. Bạn tick cái muốn dùng; chữ của bài không bị đụng tới; "Undo AI" trả giá trị cũ.
+- **Suggest details:** một cú bấm đề xuất tiêu đề, tag và (khi thật sự khớp) một series đã có, từ chữ của bài. Bạn tick cái muốn dùng; chữ của bài không bị đụng tới; "Undo AI" trả giá trị cũ.
 
 Chi tiết nghiệp vụ, luồng kỹ thuật, cấu hình và lỗi: [ai/README.md](ai/README.md).
 

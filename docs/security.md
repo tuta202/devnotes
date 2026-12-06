@@ -12,7 +12,7 @@ Mô hình: **mỗi người có sổ ghi chú riêng** (người được chủ 
 | Chủ site | Như người dùng, và có dòng trong `admins` | Thêm: dùng các tính năng AI (cho tới khi có hạn mức theo người), email nhắc ôn gửi tới địa chỉ của chủ site; **không** đọc được bài của người khác |
 | Vercel Cron | `Authorization: Bearer CRON_SECRET` | Gọi `/api/cron/review-digest` |
 
-Tài khoản chủ site tạo **một lần** bằng `scripts/create-admin.mjs`, việc đặt cờ admin là một dòng SQL chạy tay. Tài khoản của người được mời do chủ site tạo trong trang **People** (`/admin/users`): email + mật khẩu tạm; người đó **bắt buộc tự đặt mật khẩu mới** ở lần đăng nhập đầu (cờ `must_change_password` nằm trong `app_metadata`, chỉ service key ghi được; proxy chỉ cho vào `/admin/account` cho tới khi xong). Đăng ký công khai tắt ở cả cloud lẫn local (`enable_signup = false`): người ngoài không tự tạo được tài khoản.
+Tài khoản chủ site tạo **một lần** bằng `scripts/create-owner.mjs`, việc đặt cờ admin là một dòng SQL chạy tay. Tài khoản của người được mời do chủ site tạo trong trang **People** (`/admin/users`): email + mật khẩu tạm; người đó **bắt buộc tự đặt mật khẩu mới** ở lần đăng nhập đầu (cờ `must_change_password` nằm trong `app_metadata`, chỉ service key ghi được; proxy chỉ cho vào `/admin/account` cho tới khi xong). Đăng ký công khai tắt ở cả cloud lẫn local (`enable_signup = false`): người ngoài không tự tạo được tài khoản.
 
 ## 2. Các lớp bảo vệ
 

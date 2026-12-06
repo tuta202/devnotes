@@ -8,7 +8,7 @@
 import { parseTags } from "@/lib/text";
 
 /** The fields of the editor, exactly as the form holds them (tags as typed, order as text). */
-export type DraftFields = { title: string; slug: string; tags: string; excerpt: string; content: string; series: string; order: string };
+export type DraftFields = { title: string; slug: string; tags: string; content: string; series: string; order: string };
 
 export type NoteDraft = { v: 1; savedAt: number; fields: DraftFields };
 
@@ -22,7 +22,7 @@ const KEY_PREFIX = "devnotes:draft:";
 export const draftKey = (noteId?: string) => `${KEY_PREFIX}${noteId ?? "new"}`;
 
 /** What the editor compares to know whether anything changed: tags and numbers are normalised the way a save would. */
-export const fieldsKey = (f: DraftFields) => JSON.stringify([f.title, f.slug, parseTags(f.tags), f.excerpt, f.content, f.series.trim(), f.order.trim()]);
+export const fieldsKey = (f: DraftFields) => JSON.stringify([f.title, f.slug, parseTags(f.tags), f.content, f.series.trim(), f.order.trim()]);
 
 /** A draft is worth keeping only when it differs from what the note is at the moment (and, for a new post, is not empty). */
 export function isWorthKeeping(fields: DraftFields, base: DraftFields): boolean {
@@ -48,7 +48,7 @@ export function parseDraft(raw: string | null | undefined, now: number): NoteDra
   if (now - d.savedAt > DRAFT_MAX_AGE_MS) return null;
   if (typeof d.fields !== "object" || d.fields === null) return null;
   const f = d.fields as Record<string, unknown>;
-  if (![f.title, f.slug, f.tags, f.excerpt, f.content, f.series, f.order].every(isString)) return null;
+  if (![f.title, f.slug, f.tags, f.content, f.series, f.order].every(isString)) return null;
   if ((f.content as string).length > MAX_CONTENT) return null;
   return { v: 1, savedAt: d.savedAt, fields: f as unknown as DraftFields };
 }

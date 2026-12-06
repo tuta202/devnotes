@@ -5,6 +5,12 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (simpler editor and cleanup)
+- **The summary is gone from the editor.** It is always the start of the text now (it only describes a shared link in a chat); a summary typed by hand before is replaced by the start of the text the next time the post is saved. "Suggest details" no longer asks the AI for one (a little cheaper), and the old `description` front matter is ignored when you paste a file into the editor (`import:notes` still reads it).
+- **The slug is tucked away** under "Advanced: name for [[links]]" and made from the title; it opens by itself when a save is refused because of it. It was never a part of a share link any more.
+- **No more "Admin" in the page titles** (tabs now read "Edit post · DevNotes"); the navigation is labelled "Main". `scripts/create-admin.mjs` is now `scripts/create-owner.mjs` and reads `OWNER_EMAIL` / `OWNER_PASSWORD` (before: `ADMIN_EMAIL` / `ADMIN_PASSWORD`) — change them in `.env.local` before running it again.
+- **`notes.published_at` is dropped** with its index (new migration `20261217000100_drop_published_at`; nothing used it, so it can go before or after the deploy).
+
 ### Added (finding your notes)
 - **Search looks inside the text, not only the titles.** The search box now finds words in the title, the slug and the text of your own notes, best match first, each result showing the passage that matched with the matching words highlighted. Accents do not matter ("lap trinh" finds "lập trình" and the other way round); in the text a word must be whole, in titles and slugs a part of a word is enough. This uses the search column that was kept up to date on every save but no longer used since the public pages were removed.
 - **Filter by tag.** Your tags are chips with their counts above the list (the 14 most used, the rest under "+N more tags"); click one to filter, click it again to clear. Tags in the list and on the reading page are links. Tag, status and search combine and stay in the address when you change page.

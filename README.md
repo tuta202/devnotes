@@ -17,7 +17,7 @@ Its sibling project is [`cloud-cert-prep`](https://github.com/tuta202/cloud-cert
 - **Search and tags:** the search box finds words in titles *and* text (accents do not matter, with the matching passage shown); tags filter the list, alone or together with the search.
 - **Two states per note:** `private` (only you) and `unlisted` (anyone with the link).
 - **Review reminders:** notes come back after 1, 3, 7, 14, 30, 60 and then every 120 days, with an optional daily e-mail.
-- **Optional AI (OpenAI):** *Restructure* a pasted note, *Suggest* title/summary/tags, and *Quiz me* on your own notes. Nothing is saved without you pressing a button.
+- **Optional AI (OpenAI):** *Restructure* a pasted note, *Suggest* title/tags/series, and *Quiz me* on your own notes. Nothing is saved without you pressing a button.
 - **Your notes are yours.** Each note belongs to one person; the database (row level security) keeps everybody else out, the owner of the site included. Accounts are created by the owner, there is no sign-up.
 
 The complete feature list is in [`docs/features.md`](docs/features.md).
@@ -30,8 +30,8 @@ Needs Node.js and Docker.
 npm install
 npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,realtime,storage-api,postgres-meta,supavisor
 npx supabase status -o env      # copy API_URL, PUBLISHABLE_KEY and SERVICE_ROLE_KEY into .env.local (see .env.example)
-# add ADMIN_EMAIL and ADMIN_PASSWORD (10+ characters) to .env.local, then:
-node --env-file=.env.local scripts/create-admin.mjs
+# add OWNER_EMAIL and OWNER_PASSWORD (10+ characters) to .env.local, then:
+node --env-file=.env.local scripts/create-owner.mjs
 npm run dev                     # http://localhost:3000, sign in at /login
 ```
 

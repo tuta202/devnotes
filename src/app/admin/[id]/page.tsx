@@ -21,7 +21,6 @@ export default async function EditNotePage({ params }: PageProps<"/admin/[id]">)
         title: note.title,
         slug: note.slug,
         content_md: note.content_md,
-        excerpt: note.excerpt,
         share_token: note.share_token,
         tags: note.tags,
         series: note.series_title ?? "",
