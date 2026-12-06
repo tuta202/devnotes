@@ -7,20 +7,22 @@ Nguyên tắc chung của dự án: đưa việc nặng về **lúc lưu** (hi�
 
 | Nhóm | Kỹ thuật | Mục |
 |---|---|---|
-| Trang công khai | ISR + làm mới khi lưu; client không cookie; proxy không chạy ở trang công khai; `generateStaticParams` | 2 |
+| Trang chia sẻ | Cache + làm mới khi lưu; client không cookie; proxy không chạy ở trang chia sẻ | 2 |
 | Quản lý series | Một câu lệnh, chỉ ghi dòng đổi chỗ; trigger bỏ qua đổi vị trí; khoá; làm mới có chọn lọc | 3 |
 | Truy vấn | RPC gộp / nhẹ thay vì tải dữ liệu rồi lọc ở app; chỉ đếm khi chỉ cần số; `limit(1)` khi chỉ cần dòng cuối | 4 |
-| Tìm kiếm | Bỏ dấu lúc lưu, một chỉ mục GIN | 5 |
+| Tìm kiếm (đã gỡ khỏi ứng dụng) | Bỏ dấu lúc lưu, một chỉ mục GIN: còn trong DB, không còn trang nào dùng | 5 |
 | Tài nguyên | Nén ảnh ở trình duyệt, font, JS client tối thiểu | 6 |
 
-## 2. Trang công khai: gần như không tính toán lúc đọc
+## 2. Trang chia sẻ: gần như không tính toán lúc đọc
 
-- **ISR:** các trang công khai khai báo `export const revalidate = 86400` và `generateStaticParams` (mọi bài `published`, các trang `/page/[n]`, `/tag/[tag]`, `/series/[slug]`). Người đọc nhận HTML đã dựng sẵn từ cache; Markdown, Shiki và mục lục chỉ chạy một lần mỗi lần bài đổi.
-- **Làm mới ngay khi lưu, không cần đợi một ngày:** server action gọi `revalidatePath`. Lưu/xoá bài làm mới cả layout (`"/"`, `"layout"`), vì một bài đổi ảnh hưởng trang chủ, thẻ, series, RSS, sitemap. Lưu thứ tự series thì làm mới **đúng** trang cần (mục 3).
+Chỉ còn một trang mở được khi chưa đăng nhập: `/p/[slug]`, cho bài `unlisted`. (Trước đây có cả trang chủ, thẻ, series, RSS, sitemap; đã gỡ cùng với đăng công khai.)
+
+- **Cache:** trang khai báo `export const revalidate = 86400`. Lần xem đầu dựng HTML (Markdown, Shiki, mục lục chạy một lần), các lần sau nhận từ cache.
+- **Làm mới ngay khi lưu, không cần đợi một ngày:** server action gọi `revalidatePath("/", "layout")` khi lưu/xoá bài, nên đổi về `private`, đổi slug hay xoá có hiệu lực ngay. Lưu thứ tự series chỉ làm mới hai trang admin (mục 3).
 - **Client công khai không đọc cookie** (`lib/supabase/public.ts`): nếu trang đọc cookie, Next phải dựng lại mỗi request và mất cache.
-- **`proxy.ts` chỉ chạy ở `/admin` và `/login`** (`matcher`): mỗi request tới trang công khai không phải qua bước làm mới phiên.
-- **Một bài, một lần hỏi DB:** `getPublicNote` bọc `React.cache`; `generateMetadata` và trang dùng chung kết quả (trước đó hai lần gọi).
-- **Danh sách phân trang:** 12 bài mỗi trang công khai, 25 mỗi trang admin; `select … count: "exact"` kèm `range`, nên một trang không bao giờ tải cả danh sách. Trang quá cuối trả "không có dòng" (PGRST103) thay vì ném lỗi.
+- **`proxy.ts` chỉ chạy ở `/admin` và `/login`** (`matcher`): request tới trang chia sẻ không phải qua bước làm mới phiên.
+- **Một bài, một lần hỏi DB:** `getPublicNote` bọc `React.cache`; `generateMetadata` và trang dùng chung kết quả.
+- **Danh sách của bạn phân trang 25 bài** (`select … count: "exact"` kèm `range`), nên một trang không bao giờ tải cả danh sách. Trang quá cuối trả "không có dòng" (PGRST103) thay vì ném lỗi.
 - **Chưa đo:** TTFB, LCP/FCP/CLS thật và dung lượng JS từng trang. Bật Vercel Speed Insights hoặc chạy Lighthouse để lấy số.
 
 ## 3. Quản lý thứ tự series (đã đo)
@@ -37,8 +39,8 @@ Mục tiêu: sắp xếp lại series phải **nhanh, rẻ và không có tác d
 | `reorder_series`: **một câu `UPDATE … FROM unnest(ids) WITH ORDINALITY`** | Một lần đi–về mạng thay vì một lần mỗi bài; nguyên tử (hoặc cả danh sách, hoặc không gì cả). |
 | Điều kiện `series_order is distinct from vị trí` | **Chỉ ghi các bài thật sự đổi chỗ**: đổi chỗ hai bài ghi 2 dòng; lưu lại đúng thứ tự cũ ghi 0 dòng. |
 | `for update` trên các bài của series, sắp theo `id` | Hai lần lưu cùng lúc xếp hàng, không xen kẽ, không khoá chéo. |
-| Trả về slug các bài public/unlisted; `revalidatePath` chỉ các trang đó + `/series`, `/series/<slug>` + hai trang admin | Không làm mới cả site (`revalidatePath("/", "layout")`) chỉ vì đổi vị trí. |
-| `admin_series_summary()` đếm ở DB, **một dòng mỗi series** | Danh sách gợi ý tên series cho trình soạn thảo từng đọc tới 1.000 bài (kèm cả cột), nay là một dòng mỗi series. |
+| `revalidatePath` chỉ hai trang admin của series | Không làm mới cả site (`revalidatePath("/", "layout")`) chỉ vì đổi vị trí. |
+| `admin_series_summary()` đếm ở DB, **một dòng mỗi series của người gọi** | Danh sách gợi ý tên series cho trình soạn thảo từng đọc tới 1.000 bài (kèm cả cột), nay là một dòng mỗi series. |
 | `saveNote`: truy vấn "bài cuối của series" thêm `.limit(1)` | Chỉ cần dòng đầu của thứ tự đã sắp; trước đó tải mọi bài cùng series. |
 | Kéo thả HTML5 thuần, không thư viện | Không thêm dung lượng JS cho trang admin. |
 | Chỉ ghi khi bấm Save; danh sách gửi một lần | Không ghi theo từng lần kéo. |
@@ -55,11 +57,10 @@ Ghi chú khi đọc số: cột "Trigger cũ" là một mốc chung (~1.130 ms):
 
 ## 4. Truy vấn: đừng tải dữ liệu để lọc ở ứng dụng
 
-- **"Mentioned in" (backlinks).** Cách cũ tải **toàn văn tới 200 bài** cho mỗi lần dựng một trang, chỉ để tìm `[[link]]` trong đó. Nay `list_wikilink_sources()` trả mỗi bài có liên kết kèm **chỉ mảng đích liên kết** (vài byte); ứng dụng so khớp tại chỗ, rồi chỉ đọc văn bản của **vài bài khớp** để loại các liên kết nằm trong khối code (DB không phân biệt được). Phần lớn trang không đọc văn bản nào. Chưa đo thời gian; lợi ích là bỏ tới hàng trăm KB mỗi lần dựng trang.
+- **"Mentioned in" (backlinks): đã gỡ** cùng với trang công khai. Bài học còn nguyên: đừng tải văn bản của nhiều bài chỉ để tìm một mẫu trong đó; hãy để DB trả về đúng thứ cần (cách cũ tải toàn văn tới 200 bài mỗi lần dựng trang, cách mới chỉ vài byte mỗi bài).
 - **Số trên các chip trạng thái** (`countNotesByStatus`): `select id, count: "exact", head: true`, chạy song song cho từng trạng thái: **không đọc dòng nào**.
 - **Danh sách admin** chỉ chọn cột cần cho bảng (không có `content_md`); `getAdminSeries` cũng không lấy văn bản, chỉ `id, slug, title, status, updated_at, series_title`.
-- **Hàm đọc trả đúng cột cần:** `get_series`/`list_series`/`search_notes` không trả `content_md`.
-- **Chỉ mục khớp với truy vấn** (xem [data-model.md](data-model.md) mục 1): `published_at desc` có điều kiện cho trang chủ; GIN cho thẻ và tìm kiếm; `(series_slug, series_order)` cho series.
+- **Chỉ mục khớp với truy vấn** (xem [data-model.md](data-model.md) mục 1): `(owner_id, updated_at desc)` cho danh sách của mỗi người; unique `(owner_id, slug)`; `(series_slug, series_order)` cho series.
 - **Bỏ qua lịch sử không cần:** `notes_snapshot` chỉ chạy khi tiêu đề/văn bản/tóm tắt/tag thật sự đổi, tối đa 1 bản mỗi 5 phút, giữ 50 bản mới nhất; đổi thứ tự series không tạo bản.
 
 ## 5. Tìm kiếm
@@ -94,7 +95,6 @@ Tạo dữ liệu thử lớn (bài ~187.000 ký tự) trong giao dịch rồi `
 | Mức | Việc |
 |---|---|
 | Cần đo | LCP, FCP, CLS và TTFB thật trên bản deploy (Speed Insights hoặc Lighthouse). |
-| Cần đo | `list_wikilink_sources()` khi có nhiều bài (giới hạn cứng 2.000 dòng; lúc đó "Mentioned in" cần cách khác, vd. bảng liên kết dựng lúc lưu). |
 | Cần kiểm | Vùng đặt DB Supabase so với vùng Vercel của dự án (cùng khu vực châu Á là tốt nhất). |
 | Thấp | `revalidatePath("/", "layout")` khi lưu bài làm mới cả site: ổn với blog một người; nếu số bài lên hàng nghìn thì chuyển sang làm mới có chọn lọc như đã làm cho series. |
 | Thấp | Tìm kiếm trong danh sách admin dùng `ilike` trên tiêu đề / slug (quét tuần tự); đủ nhanh ở vài trăm bài, cân nhắc chỉ mục trigram nếu nhiều hơn. |

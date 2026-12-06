@@ -24,20 +24,20 @@ Hai dự án **sao chép tay** một bộ UI nhỏ. `scripts/check-ui-sync.mjs` 
 - **Next.js phiên bản này khác kiến thức cũ** (xem `AGENTS.md`): đọc `node_modules/next/dist/docs/` trước khi viết code mới (ví dụ `proxy.ts` thay `middleware.ts`, `PageProps<"/route">` có kiểu sinh sẵn).
 - **`.next/types` cũ gây lỗi `tsc`** kiểu `AppRoutes` không có route mới: chạy `next build` (hoặc `next dev`) để sinh lại. Thêm route mới thì cần bước này trước khi `tsc` hết lỗi.
 - **Dev server cũ gây cảnh báo hydration giả** sau khi đổi component/route: khởi động lại `next dev` trước khi tin vào cảnh báo.
-- **Đừng thêm `proxy`/cookie vào trang công khai**: đọc cookie làm trang mất cache (xem [performance.md](performance.md) mục 2). Trang công khai chỉ dùng `createPublicClient()`.
-- **Mọi server action ghi phải bắt đầu bằng `requireAdmin()`** và mọi hàm admin mới phải tự kiểm `is_admin()` ở DB; `revoke execute … from public, anon` rồi `grant` cho `authenticated`.
+- **Đừng thêm `proxy`/cookie vào trang chia sẻ `/p/[slug]`**: đọc cookie làm trang mất cache (xem [performance.md](performance.md) mục 2). Trang đó chỉ dùng `createPublicClient()` và `get_public_note`.
+- **Mọi server action phải bắt đầu bằng `requireUser()`** (hay `requireAdmin()` cho việc chỉ chủ site làm). Một truy vấn về bài phải lọc theo chủ (`ownerOrFail` trong `lib/notes.ts`) **và** DB phải tự kiểm bài thuộc người gọi: hàm `security definer` bỏ qua RLS nên **phải** kiểm `owner_id = auth.uid()` bên trong, và phải có phép thử trong `scripts/security-check.mjs`; `revoke execute … from public, anon` rồi `grant` cho `authenticated`.
 - **Hàm đổi kiểu kết quả không `create or replace` được**: phải `drop function` rồi tạo lại (đã làm cho `get_public_note` khi thêm cột series).
 - **Biến plpgsql tên `found` đụng với `FOUND` có sẵn**: đặt tên khác (đã gặp, hàm series dùng `matched`).
 - **`row(s.*)` trong plpgsql/SQL thử có thể báo "record type has not been registered"**: ghép chuỗi thay vì dựng bản ghi tạm.
 - **Thay đổi hàng loạt cột trên `notes` đi qua trigger `notes_before_write`** (dựng lại vector, đổi `updated_at`). Nếu cần cập nhật hàng loạt mà không muốn thế, phải tắt trigger đúng một câu lệnh như migration tìm không dấu đã làm, hoặc mở rộng điều kiện bỏ qua trong trigger.
-- **Liên kết wiki `[[…]]`**: bài chưa public hiện chữ thường ở trang công khai nhưng giữ nguyên trong xem trước của trình soạn thảo; backlinks phải luôn lọc theo bài `published` (RLS đã làm).
+- **Liên kết wiki `[[…]]`**: trong ứng dụng chỉ khớp **bài của chính người đó** (`listOwnNoteIndex`) và mở `/admin/<id>`; trên trang chia sẻ luôn hiện chữ thường (đừng truyền chỉ mục bài vào đó: người nhận sẽ biết tên các bài khác).
 - **Token dark mode khai báo hai lần** trong `globals.css`; `cn()` không gộp class Tailwind xung đột; class tuỳ ý phải viết nguyên văn (giống cloud-cert-prep).
 - **Sửa `next.config.ts`** thì `next dev` tự khởi động lại; sửa `supabase/config.jsonc` thì phải khởi động lại stack Supabase local.
 
 ## 4. Quy ước khi thêm migration hoặc hàm database
 
 - Migration **chỉ thêm** (bảng, cột, hàm mới; không đổi chữ ký những gì code đang chạy còn gọi) để áp lên cloud **trước** khi deploy code mà không làm hỏng bản đang chạy. Thứ tự và lý do: [operations.md](operations.md) mục 1.
-- Bảng mới bật RLS. Hàm mới: `set search_path`, `revoke execute … from public, anon` rồi `grant` đúng role, và tự kiểm `is_admin()` nếu là hàm quản trị.
+- Bảng mới bật RLS. Hàm mới: `set search_path`, `revoke execute … from public, anon` rồi `grant` đúng role, và tự kiểm quyền bên trong: bài phải thuộc người gọi (`owner_id = auth.uid()`), hoặc `is_admin()` nếu là việc của chủ site.
 - Đặt tên tệp `YYYYMMDDHHMMSS_mo_ta.sql` (xem thư mục `supabase/migrations/`), một tệp một thay đổi dễ hiểu, có chú thích đầu tệp nói vì sao.
 - Sau khi thêm migration: ghi vào bảng lịch sử ở [data-model.md](data-model.md) mục 7 và `CHANGELOG.md`.
 

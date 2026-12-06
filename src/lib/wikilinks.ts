@@ -1,7 +1,7 @@
 import { outsideCode } from "./markdown-code";
 import { slugify } from "./text";
 
-export type NoteRef = { slug: string; title: string };
+export type NoteRef = { slug: string; title: string; id?: string };
 
 /** [[Note title]], [[note-slug]] or [[note-slug|text to show]] */
 const WIKI = /\[\[([^\[\]\n|]+?)(?:\|([^\[\]\n]+?))?\]\]/g;
@@ -33,13 +33,13 @@ export function findNote(target: string, index: NoteRef[]): NoteRef | undefined 
  * Turns [[…]] into Markdown links to the notes in `index`. A link that matches no note becomes plain text
  * (readers never see brackets), or stays as typed with `keepUnresolved` (the editor preview shows what still needs fixing).
  */
-export function resolveWikilinks(md: string, index: NoteRef[], { keepUnresolved = false }: { keepUnresolved?: boolean } = {}): string {
+export function resolveWikilinks(md: string, index: NoteRef[], { keepUnresolved = false, href = (n) => `/p/${n.slug}` }: { keepUnresolved?: boolean; href?: (note: NoteRef) => string } = {}): string {
   return outsideCode(md, (text) =>
     text.replace(WIKI, (whole, rawTarget: string, rawLabel?: string) => {
       const target = rawTarget.trim();
       const label = (rawLabel ?? rawTarget).trim();
       const note = findNote(target, index);
-      if (note) return `[${label}](/p/${note.slug})`;
+      if (note) return `[${label}](${href(note)})`;
       return keepUnresolved ? whole : label;
     }),
   );

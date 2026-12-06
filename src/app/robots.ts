@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
-import { SITE_URL } from "@/lib/site";
 
+// A notebook: nothing here is meant to be found by search engines. (A shared note also says so in its own metadata.)
 export default function robots(): MetadataRoute.Robots {
-  return { rules: { userAgent: "*", allow: "/", disallow: ["/admin", "/login", "/search"] }, sitemap: `${SITE_URL}/sitemap.xml` };
+  return { rules: { userAgent: "*", disallow: "/" } };
 }

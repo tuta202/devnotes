@@ -127,7 +127,7 @@ async function dumpAccounts(client: SupabaseClient): Promise<Result> {
   }
 }
 
-/** Every note as <slug>.md (the same file the "Download .md" button gives). */
+/** Every note as <owner id>/<slug>.md (the same file the "Download .md" button gives). Slugs are only unique per person, hence one folder each. */
 async function dumpMarkdown(client: SupabaseClient, expected: number): Promise<Result> {
   const name = "notes-md";
   try {
@@ -136,12 +136,13 @@ async function dumpMarkdown(client: SupabaseClient, expected: number): Promise<R
     let n = 0;
     let bytes = 0;
     for (;;) {
-      const { data, error } = await client.from("notes").select("title,slug,tags,excerpt,status,published_at,content_md").order("id", { ascending: true }).range(n, n + PAGE - 1);
+      const { data, error } = await client.from("notes").select("owner_id,title,slug,tags,excerpt,status,content_md").order("id", { ascending: true }).range(n, n + PAGE - 1);
       if (error) throw new Error(error.message);
       if (!data || data.length === 0) break;
-      for (const note of data as ExportableNote[]) {
+      for (const note of data as (ExportableNote & { owner_id: string })[]) {
         const text = toMarkdownFile(note);
-        writeFileSync(join(folder, `${note.slug}.md`), text, { mode: 0o600 });
+        mkdirSync(join(folder, note.owner_id), { recursive: true, mode: 0o700 });
+        writeFileSync(join(folder, note.owner_id, `${note.slug}.md`), text, { mode: 0o600 });
         bytes += Buffer.byteLength(text);
       }
       n += data.length;

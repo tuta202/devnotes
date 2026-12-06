@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { aiError, aiFail, aiGuard, aiReply, aiSignal } from "@/lib/ai-route";
-import { listSeriesTitles, listTags } from "@/lib/notes";
+import { listOwnTags, listSeriesTitles } from "@/lib/notes";
 import { buildSuggestMessages, callSuggest } from "@/lib/suggest";
 
 export const maxDuration = 60;
@@ -25,9 +25,9 @@ export async function POST(request: Request) {
   if (!parsed.success) return aiFail(400, "bad_request", "The post is empty or the request is not valid.");
   const { content_md, title, excerpt, tags } = parsed.data;
 
-  // Tags and series already on the blog, so the suggestion reuses them. Not essential: without them it still works.
+  // Tags and series the person already uses, so the suggestion reuses them. Not essential: without them it still works.
   const [existingTags, existingSeries] = await Promise.all([
-    listTags().then((t) => t.map((x) => x.tag)).catch(() => []),
+    listOwnTags().catch(() => []),
     listSeriesTitles().catch(() => []),
   ]);
 

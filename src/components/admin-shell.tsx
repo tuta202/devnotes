@@ -8,7 +8,7 @@ import { LogoMark } from "@/components/logo-mark";
 import { ThemeMenu } from "@/components/theme-menu";
 import { Dialog } from "@/components/ui/dialog";
 import { ToastProvider } from "@/components/ui/toast";
-import { IconChevronRight, IconClock, IconClose, IconExternal, IconMenu, IconNote, IconPlus, IconSearch, IconSignOut } from "@/components/ui/icons";
+import { IconChevronRight, IconClock, IconClose, IconMenu, IconNote, IconPlus, IconSearch, IconSignOut } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 
 type Variant = "rail" | "drawer";
@@ -86,7 +86,6 @@ function NavList({ variant, onNavigate, dueCount }: { variant: Variant; onNaviga
       <NavItem href="/admin/review" label="Review" active={onReview} badge={dueCount} icon={<IconClock className="size-5" />} variant={variant} onNavigate={onNavigate} />
       <NavItem href="/admin/new" label="New post" active={onNew} icon={<IconPlus className="size-5" />} variant={variant} onNavigate={onNavigate} />
       {drawer ? <span className="my-2 h-px bg-white/10" aria-hidden /> : <span className="my-1 h-px w-6 bg-white/10" aria-hidden />}
-      <NavItem href="/" label="View public site" active={false} external icon={<IconExternal className="size-5" />} variant={variant} onNavigate={onNavigate} />
     </nav>
   );
 }

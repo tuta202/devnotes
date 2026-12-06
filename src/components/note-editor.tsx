@@ -91,7 +91,7 @@ export function NoteEditor({
   /** Series that already exist, offered as suggestions. */
   seriesTitles?: string[];
   /** Published notes, so [[links]] in the preview can be checked. */
-  noteIndex?: { slug: string; title: string }[];
+  noteIndex?: { id?: string; slug: string; title: string }[];
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -664,7 +664,7 @@ export function NoteEditor({
           )}
           {id && status !== "private" && (
             <Link href={`/p/${slug}`} target="_blank" className={buttonClass({ variant: "secondary", size: "sm" })}>
-              <IconExternal className="size-4" /> View post
+              <IconExternal className="size-4" /> Open shared page
             </Link>
           )}
           {id && (
@@ -729,7 +729,7 @@ export function NoteEditor({
           )}
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Address (slug)" hint={slugChanged ? "Changing the slug breaks the old link to this post." : `/p/${slug || "…"}`}>
+          <Field label="Address (slug)" hint={slugChanged ? "Changing the slug breaks the link you shared." : `/p/${slug || "…"}`}>
             <Input
               value={slug}
               onChange={(e) => {
@@ -741,7 +741,7 @@ export function NoteEditor({
               className="font-mono text-meta"
             />
           </Field>
-          <Field label="Status" hint={status === "unlisted" ? "Not listed; only people with the link can view it." : status === "private" ? "Only you can see it." : "Public and discoverable."}>
+          <Field label="Status" hint={status === "unlisted" ? "Not listed; only people with the link can open it. Sign-in not needed." : "Only you can see it."}>
             <select value={status} onChange={(e) => setStatus(e.target.value as NoteStatus)} className={inputClass}>
               {NOTE_STATUSES.map((s) => (
                 <option key={s} value={s}>
@@ -877,7 +877,7 @@ export function NoteEditor({
           </div>
           <div className={cn(tab === "preview" ? "block" : "hidden", "lg:block")}>
             <div className="h-[70dvh] min-h-80 overflow-y-auto rounded-lg border border-border bg-surface p-5" aria-label="Preview">
-              {content.trim() ? <MarkdownPreview>{resolveWikilinks(content, noteIndex, { keepUnresolved: true })}</MarkdownPreview> : <p className="text-fg-subtle">The preview will appear here.</p>}
+              {content.trim() ? <MarkdownPreview>{resolveWikilinks(content, noteIndex, { keepUnresolved: true, href: (n) => (n.id ? `/admin/${n.id}` : `/p/${n.slug}`) })}</MarkdownPreview> : <p className="text-fg-subtle">The preview will appear here.</p>}
             </div>
           </div>
         </div>

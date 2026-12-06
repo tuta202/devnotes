@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { NoteEditor } from "@/components/note-editor";
 import { aiConfigured } from "@/lib/ai-route";
-import { getNoteById, listNoteIndex, listSeriesTitles } from "@/lib/notes";
+import { getNoteById, listOwnNoteIndex, listSeriesTitles } from "@/lib/notes";
 import { getReview } from "@/lib/reviews";
 
 export const metadata: Metadata = { title: "Edit post" };
@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function EditNotePage({ params }: PageProps<"/admin/[id]">) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [note, seriesTitles, noteIndex, review] = await Promise.all([getNoteById(id), listSeriesTitles(), listNoteIndex(), getReview(id)]);
+  const [note, seriesTitles, noteIndex, review] = await Promise.all([getNoteById(id), listSeriesTitles(), listOwnNoteIndex(), getReview(id)]);
   if (!note) notFound();
   return (
     <NoteEditor

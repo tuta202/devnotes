@@ -34,8 +34,9 @@ Cron chạy 01:00 UTC mỗi ngày (`vercel.json`) = khoảng 08:00 giờ Việt 
 
 ```bash
 npm run import:notes -- ~/notes --dry-run     # chỉ báo sẽ làm gì, không ghi
-npm run import:notes -- ~/notes               # trạng thái lấy từ front matter, không có thì private
-npm run import:notes -- ~/notes --status published
+npm run import:notes -- ~/notes               # trạng thái lấy từ front matter (`published` hay `draft: false` vẫn vào private), không có thì private
+npm run import:notes -- ~/notes --status unlisted   # chia sẻ bằng liên kết; --status private là mặc định
+npm run import:notes -- ~/notes --owner someone@example.com   # bài thuộc người này (mặc định: chủ site)
 ```
 
 Cần `SUPABASE_SERVICE_ROLE_KEY`. Front matter đọc như trong trình soạn thảo; không có thì tên tệp thành tiêu đề. Ảnh `![alt](./img/a.png)` được tải lên và thay bằng URL công khai (đặt tên theo **băm nội dung** nên chạy lần hai không nhân đôi ảnh); ảnh thiếu thì báo và để nguyên. Bài trùng slug thì **được cập nhật**, nên sửa tệp rồi nhập lại được. Chưa chuyển `![[ảnh]]` của Obsidian.

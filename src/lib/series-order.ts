@@ -27,16 +27,6 @@ export function sameOrder(a: readonly { id: string }[], b: readonly { id: string
   return a.length === b.length && a.every((x, i) => x.id === b[i].id);
 }
 
-/**
- * The place each post has for a reader: only public posts are listed in the series, so a private or unlisted post has none (null) and
- * the public ones count 1, 2, 3 in order. Returns `{ position, total }` per post.
- */
-export function readerPositions(posts: readonly { status: NoteStatus }[]): ({ position: number; total: number } | null)[] {
-  const total = posts.filter((p) => p.status === "published").length;
-  let seen = 0;
-  return posts.map((p) => (p.status === "published" ? { position: ++seen, total } : null));
-}
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const SERIES_ERRORS = {

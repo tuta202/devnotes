@@ -29,7 +29,7 @@ export default async function SeriesList() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-card font-semibold text-fg">{s.series_title}</span>
                   <span className="mt-1 block text-label text-fg-muted">
-                    {s.note_count} {s.note_count === 1 ? "post" : "posts"} · {s.published_count} public · Edited {formatDate(s.last_updated)}
+                    {s.note_count} {s.note_count === 1 ? "post" : "posts"} · Edited {formatDate(s.last_updated)}
                   </span>
                 </span>
                 <span className="hidden text-meta font-medium text-fg-muted sm:block">Put in order</span>

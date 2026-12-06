@@ -1,13 +1,14 @@
 // Imports a folder of Markdown files as notes, uploading the images they reference from disk.
 //
 //   npm run import:notes -- <folder> --dry-run                 # show what would happen
-//   npm run import:notes -- <folder> [--status private|unlisted|published]
+//   npm run import:notes -- <folder> [--status private|unlisted] [--owner someone@example.com]
 //
 // - Front matter (title, slug, tags, description, status/draft) is read like the editor does. Without it the file name gives the title.
-// - Status: --status wins, then the front matter, then "private" (nothing becomes public by accident).
+// - Every note belongs to someone: --owner names that person by e-mail; without it the notes go to the owner of the site (the one row in `admins`).
+// - Status: --status wins, then the front matter, then "private" ("published" in a file means private here: share a note by choice, later).
 // - Images written as ![alt](./img/a.png) are uploaded to the note-images bucket (named by content hash, so running it twice
 //   does not duplicate them) and the address in the note is replaced by the public URL. Missing files are reported and left as written.
-// - A note whose slug already exists is updated, so the import can be re-run after editing the files.
+// - A note whose slug already exists in that person's notes is updated, so the import can be re-run after editing the files.
 // Needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (the service-role key bypasses every rule: use it from your own machine only).
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -23,10 +24,12 @@ const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const statusIdx = args.indexOf("--status");
 const statusArg = statusIdx >= 0 ? args[statusIdx + 1] : undefined;
-const folder = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--status");
+const ownerIdx = args.indexOf("--owner");
+const ownerArg = ownerIdx >= 0 ? args[ownerIdx + 1] : undefined;
+const folder = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--status" && args[i - 1] !== "--owner");
 
 if (!folder) {
-  console.error("Usage: npm run import:notes -- <folder> [--dry-run] [--status private|unlisted|published]");
+  console.error("Usage: npm run import:notes -- <folder> [--dry-run] [--status private|unlisted] [--owner someone@example.com]");
   process.exit(1);
 }
 if (statusArg && !(NOTE_STATUSES as readonly string[]).includes(statusArg)) {
@@ -61,7 +64,26 @@ if (files.length === 0) {
   process.exit(0);
 }
 
-const { data: existing, error: existingError } = await supabase.from("notes").select("slug");
+// Whose notes these are: the person named with --owner, or else the owner of the site.
+let ownerId: string;
+if (ownerArg) {
+  const { data: users, error } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+  const user = users?.users.find((u) => u.email?.toLowerCase() === ownerArg.toLowerCase());
+  if (error || !user) {
+    console.error(`No account with the e-mail ${ownerArg}${error ? `: ${error.message}` : ""}.`);
+    process.exit(1);
+  }
+  ownerId = user.id;
+} else {
+  const { data: admins, error } = await supabase.from("admins").select("user_id");
+  if (error || !admins || admins.length !== 1) {
+    console.error(`Cannot tell whose notes these are: pass --owner <e-mail>${error ? ` (${error.message})` : admins ? ` (there are ${admins.length} administrators)` : ""}.`);
+    process.exit(1);
+  }
+  ownerId = admins[0].user_id as string;
+}
+
+const { data: existing, error: existingError } = await supabase.from("notes").select("slug").eq("owner_id", ownerId);
 if (existingError) {
   console.error("Could not read the notes table:", existingError.message);
   process.exit(1);
@@ -88,7 +110,7 @@ async function uploadImage(file: string): Promise<string | null> {
     console.warn(`  ! ${basename(file)}: larger than ${MAX_IMAGE_BYTES / 1024 / 1024} MB`);
     return null;
   }
-  const path = `imported/${createHash("sha256").update(data).digest("hex").slice(0, 24)}${extname(file).toLowerCase()}`;
+  const path = `${ownerId}/imported/${createHash("sha256").update(data).digest("hex").slice(0, 24)}${extname(file).toLowerCase()}`;
   if (!dryRun) {
     const { error } = await supabase.storage.from(IMAGE_BUCKET).upload(path, data, { contentType: type, cacheControl: "31536000", upsert: true });
     if (error) {
@@ -143,6 +165,7 @@ for (const file of files) {
     excerpt: (doc.excerpt ?? makeExcerpt(body)).slice(0, 500),
     status,
     tags: doc.tags ?? [],
+    owner_id: ownerId,
   };
 
   const note = `${exists ? "update" : "create"} ${slug} [${status}] ← ${rel}` + (urlByPath.size ? ` (${urlByPath.size} image${urlByPath.size > 1 ? "s" : ""})` : "");
@@ -153,7 +176,7 @@ for (const file of files) {
     else created++;
     continue;
   }
-  const { error } = await supabase.from("notes").upsert(row, { onConflict: "slug" });
+  const { error } = await supabase.from("notes").upsert(row, { onConflict: "owner_id,slug" });
   if (error) {
     console.error(`✗ ${rel}: ${error.message}`);
     failed++;

@@ -22,7 +22,7 @@ Cổng local là 54421 (API) và 54422 (DB) nên chạy được cùng lúc vớ
 | Biến | Ở đâu | Việc |
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Vercel + `.env.local` | Địa chỉ dự án và khoá công khai |
-| `NEXT_PUBLIC_SITE_URL` | Vercel + `.env.local` | Địa chỉ thật của site: liên kết chuẩn (canonical), RSS, sitemap, thẻ chia sẻ dùng nó |
+| `NEXT_PUBLIC_SITE_URL` | Vercel + `.env.local` | Địa chỉ thật của site: liên kết trong email nhắc ôn và thẻ chia sẻ dùng nó |
 | `CRON_SECRET` | Vercel (Production) | Bí mật ≥ 16 ký tự; Vercel Cron gửi nó; DB lưu **băm SHA-256** của nó |
 | `RESEND_API_KEY`, `REVIEW_EMAIL_TO`, `REVIEW_EMAIL_FROM` | Vercel (Production) | Email nhắc ôn (tuỳ chọn) |
 | `OPENAI_API_KEY` | Vercel (Production) + `.env.local` | Khoá cho các tính năng AI (tuỳ chọn; thiếu thì nút AI bị khoá). **Đặt hạn mức chi tiêu hằng tháng** ở platform.openai.com |

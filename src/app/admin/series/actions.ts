@@ -18,15 +18,12 @@ export async function saveSeriesOrder(slug: string, ids: string[]): Promise<Save
   const parsed = parseOrderInput(slug, ids);
   if (!parsed.ok) return parsed;
 
-  const { data, error } = await guard.supabase.rpc("reorder_series", { p_series_slug: parsed.slug, p_ids: parsed.ids });
+  const { error } = await guard.supabase.rpc("reorder_series", { p_series_slug: parsed.slug, p_ids: parsed.ids });
   if (error) {
     console.error("saveSeriesOrder failed", error);
     return { ok: false, error: seriesErrorMessage(error.message) };
   }
 
-  for (const postSlug of (data ?? []) as string[]) revalidatePath(`/p/${postSlug}`);
-  revalidatePath("/series");
-  revalidatePath(`/series/${parsed.slug}`);
   revalidatePath("/admin/series");
   revalidatePath(`/admin/series/${parsed.slug}`);
   return { ok: true };

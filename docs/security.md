@@ -7,18 +7,18 @@ Mô hình: **mỗi người có sổ ghi chú riêng** (người được chủ 
 
 | Vai | Cách xác định | Làm được |
 |---|---|---|
-| Người đọc ẩn danh | Khoá công khai (`anon`) | Đọc bài `published`; mở bài `unlisted` **nếu biết slug** (qua `get_public_note`) |
-| Người dùng | Đăng nhập email + mật khẩu | Đọc/ghi **bài của chính mình** cùng lịch sử, lịch ôn, quiz, ảnh trong thư mục của mình; không đặt được `published` |
-| Chủ site | Như người dùng, và có dòng trong `admins` | Thêm: đặt bài `published`, dùng các tính năng AI (cho tới khi có hạn mức theo người); **không** đọc được bài của người khác |
+| Khách (chưa đăng nhập) | Khoá công khai (`anon`) | Chỉ mở được bài `unlisted` **nếu biết slug** (qua `get_public_note`); không đọc được bảng `notes` |
+| Người dùng | Đăng nhập email + mật khẩu | Đọc/ghi **bài của chính mình** cùng lịch sử, lịch ôn, quiz, ảnh trong thư mục của mình |
+| Chủ site | Như người dùng, và có dòng trong `admins` | Thêm: dùng các tính năng AI (cho tới khi có hạn mức theo người), email nhắc ôn gửi tới địa chỉ của chủ site; **không** đọc được bài của người khác |
 | Vercel Cron | `Authorization: Bearer CRON_SECRET` | Gọi `/api/cron/review-digest` |
 
-Tài khoản admin tạo **một lần** bằng `scripts/create-admin.mjs` (service-role key chỉ dùng ở máy cá nhân), việc đặt cờ admin là một dòng SQL chạy tay. Đăng ký công khai tắt ở cả cloud lẫn local (`enable_signup = false`).
+Tài khoản admin tạo **một lần** bằng `scripts/create-admin.mjs` (service-role key chỉ dùng ở máy cá nhân), việc đặt cờ admin là một dòng SQL chạy tay. Tài khoản của người được mời cũng chưa có giao diện tạo (bước tiếp theo). Đăng ký công khai tắt ở cả cloud lẫn local (`enable_signup = false`).
 
 ## 2. Các lớp bảo vệ
 
 ### 2.1 RLS và quyền bảng (lớp chính)
-- `notes`: `anon` và `authenticated` chỉ **SELECT** được bài `published` (policy `published notes are public`); chủ bài có policy riêng cho SELECT/INSERT/UPDATE/DELETE, tất cả dùng `owner_id = (select auth.uid())`; thêm `with check` để **không chuyển được bài cho người khác** và chỉ chủ site đặt được `published`.
-- **Bài `unlisted` không có policy SELECT.** Chúng chỉ đến được qua hàm `get_public_note(slug)` (security definer, kiểm `status in ('published','unlisted')`). Hệ quả: API (REST/GraphQL) **không liệt kê được** chúng; ai không có liên kết thì không thấy. Trang của chúng có `noindex` và không nằm trong danh sách, RSS, sitemap hay tìm kiếm.
+- `notes`: **không còn bài nào đọc được công khai**. `anon` bị `revoke select`; chủ bài có policy SELECT/INSERT/UPDATE/DELETE dùng `owner_id = (select auth.uid())`, thêm `with check` để **không chuyển được bài cho người khác**. Ràng buộc `notes_never_public` khiến chính DB từ chối `published`, kể cả với chủ site hay khi ai đó viết nhầm code.
+- **Bài `unlisted` chỉ mở được qua hàm `get_public_note(slug)`** (security definer, kiểm `status = 'unlisted'`). Hệ quả: API (REST/GraphQL) **không liệt kê được** chúng; ai không có liên kết thì không thấy. Trang của chúng có `noindex`, `robots.txt` cấm toàn bộ, và không nằm trong danh sách hay tìm kiếm nào. Slug của bài chia sẻ là bí mật yếu (đoán được nếu đặt theo tiêu đề): bài nhạy cảm thì giữ `private`.
 - `admins`, `private_config`: `revoke all` khỏi `anon`/`authenticated` (và RLS bật, `private_config` không có policy).
 - `note_revisions`: chỉ chủ của bài đọc (policy kiểm qua bảng `notes`), **chỉ trigger ghi** (security definer); không có policy INSERT/UPDATE/DELETE cho role API.
 - `note_reviews`, `note_quiz_questions`, `note_quiz_attempts`: mọi policy kiểm bài **thuộc người gọi**; `anon` không có quyền nào.

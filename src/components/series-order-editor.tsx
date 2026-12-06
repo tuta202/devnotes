@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { saveSeriesOrder } from "@/app/admin/series/actions";
 import { useLeaveWarning } from "@/components/use-leave-warning";
 import { Badge } from "@/components/ui/badge";
@@ -10,10 +10,10 @@ import { IconChevronDown } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { STATUS_LABEL } from "@/lib/note-schema";
-import { moveItem, readerPositions, sameOrder, type SeriesPost } from "@/lib/series-order";
+import { moveItem, sameOrder, type SeriesPost } from "@/lib/series-order";
 import { formatDate } from "@/lib/text";
 
-const TONE = { private: "neutral", unlisted: "warning", published: "success" } as const;
+const TONE = { private: "neutral", unlisted: "warning" } as const;
 
 /** Six dots: the handle to grab a post by. Drawn here, not in the shared icon file, which is kept identical in both repositories. */
 function Grip({ className }: { className?: string }) {
@@ -43,7 +43,6 @@ export function SeriesOrderEditor({ slug, posts }: Props) {
   const focusAfterMove = useRef<string | null>(null);
 
   const dirty = !sameOrder(items, saved);
-  const positions = useMemo(() => readerPositions(items), [items]);
 
   // Moving a row re-inserts it in the list, which can drop keyboard focus: put it back on the button that was used.
   useEffect(() => {
@@ -76,7 +75,7 @@ export function SeriesOrderEditor({ slug, posts }: Props) {
       const result = await saveSeriesOrder(slug, items.map((p) => p.id));
       if (result.ok) {
         setSaved(items);
-        toast("Order saved. Readers see it now.", "success");
+        toast("Order saved.", "success");
       } else {
         setError(result.error);
       }
@@ -89,7 +88,6 @@ export function SeriesOrderEditor({ slug, posts }: Props) {
 
       <ol className="space-y-2" aria-label="Posts of the series, in order">
         {items.map((post, i) => {
-          const place = positions[i];
           const dragging = dragId === post.id;
           const target = overId === post.id && dragId !== null && dragId !== post.id;
           return (
@@ -131,7 +129,6 @@ export function SeriesOrderEditor({ slug, posts }: Props) {
                 </Link>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-label text-fg-muted">
                   <Badge tone={TONE[post.status]}>{STATUS_LABEL[post.status]}</Badge>
-                  {place ? <span>Readers see: post {place.position}/{place.total}</span> : <span>Not in the public list</span>}
                   <span className="hidden sm:inline">Edited {formatDate(post.updated_at)}</span>
                 </p>
               </div>

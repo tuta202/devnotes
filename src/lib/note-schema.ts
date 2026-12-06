@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { SLUG_RE, MAX_TAGS, MAX_TAG_LENGTH } from "./text";
 
-export const NOTE_STATUSES = ["private", "unlisted", "published"] as const;
+/** A note is private, or shared by its link (unlisted). Nothing is published to the world; the database refuses it too. */
+export const NOTE_STATUSES = ["private", "unlisted"] as const;
 export type NoteStatus = (typeof NOTE_STATUSES)[number];
 
 export const STATUS_LABEL: Record<NoteStatus, string> = {
   private: "Private",
   unlisted: "Anyone with the link",
-  published: "Public",
 };
 
 export const noteInputSchema = z.object({

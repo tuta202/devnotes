@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SERIES_POSTS, SERIES_ERRORS, moveItem, parseOrderInput, readerPositions, sameOrder, seriesErrorMessage } from "../src/lib/series-order";
+import { MAX_SERIES_POSTS, SERIES_ERRORS, moveItem, parseOrderInput, sameOrder, seriesErrorMessage } from "../src/lib/series-order";
 
 const ID = (n: number) => `aaaaaaaa-0000-0000-0000-${String(n).padStart(12, "0")}`;
 
@@ -38,17 +38,6 @@ describe("sameOrder", () => {
     expect(sameOrder(list("a", "b"), list("b", "a"))).toBe(false);
     expect(sameOrder(list("a"), list("a", "b"))).toBe(false);
     expect(sameOrder([], [])).toBe(true);
-  });
-});
-
-describe("readerPositions", () => {
-  it("counts only public posts, in order", () => {
-    const r = readerPositions([{ status: "published" }, { status: "private" }, { status: "published" }, { status: "unlisted" }, { status: "published" }]);
-    expect(r).toEqual([{ position: 1, total: 3 }, null, { position: 2, total: 3 }, null, { position: 3, total: 3 }]);
-  });
-  it("gives nobody a place when nothing is public", () => {
-    expect(readerPositions([{ status: "private" }, { status: "unlisted" }])).toEqual([null, null]);
-    expect(readerPositions([])).toEqual([]);
   });
 });
 

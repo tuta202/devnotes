@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { IconArrowLeft, IconEdit } from "@/components/ui/icons";
 import { aiConfigured } from "@/lib/ai-route";
-import { getNoteById, listNoteIndex } from "@/lib/notes";
+import { getNoteById, listOwnNoteIndex } from "@/lib/notes";
 import { quizOverview } from "@/lib/quiz-store";
 import { GRADE_LABEL, REVIEW_GRADES, daysBetween, describeDays, nextReview, todayLocal, type ReviewGrade } from "@/lib/review";
 import { getReview } from "@/lib/reviews";
@@ -32,12 +32,12 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
   const { id } = await params;
   const sp = await searchParams;
   if (!UUID.test(id)) notFound();
-  const [note, review, index] = await Promise.all([getNoteById(id), getReview(id), listNoteIndex()]);
+  const [note, review, index] = await Promise.all([getNoteById(id), getReview(id), listOwnNoteIndex()]);
   if (!note || !review) notFound();
 
   const today = todayLocal();
   const overdue = daysBetween(review.due_on, today);
-  const md = resolveWikilinks(note.content_md, index);
+  const md = resolveWikilinks(note.content_md, index, { href: (n) => (n.id ? `/admin/${n.id}` : `/p/${n.slug}`) });
   // The saved questions with how each went, whether the note was edited since, and the last quiz: from the database only, no AI call.
   // When this fails the panel asks again by itself (and says so if it cannot).
   const quiz = aiConfigured() ? await quizOverview(note.id, note.content_md).catch(() => undefined) : undefined;
@@ -78,7 +78,7 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
           )}
           <h1 className="text-balance text-2xl font-semibold leading-tight tracking-tight text-fg sm:text-3xl">{note.title}</h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-fg-muted">
-            {note.status !== "published" && <Badge tone={note.status === "private" ? "neutral" : "warning"}>{STATUS_LABEL[note.status]}</Badge>}
+            {note.status !== "private" && <Badge tone="warning">{STATUS_LABEL[note.status]}</Badge>}
             <span>{review.last_reviewed_on ? `Last read ${formatDate(review.last_reviewed_on)}` : "First time back"}</span>
             {overdue > 0 && <Badge tone="danger">{overdue} {overdue === 1 ? "day" : "days"} overdue</Badge>}
             <Link href={`/admin/${note.id}`} className="inline-flex items-center gap-1 font-medium hover:text-fg">

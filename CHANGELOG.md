@@ -5,6 +5,14 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Removed
+- **Publishing to the world.** DevNotes is a personal notebook now: the public home page, tag and series pages, search, RSS, sitemap, reading list and offline reading are gone. A note is `private`, or `unlisted` (anyone with the link can open it; never listed, never indexed). Notes that were `published` became `unlisted`, so their links still open. The database refuses `published` from now on. Apply `20261212000100_no_public_notes` BEFORE deploying and `20261212000200_drop_public_functions` AFTER.
+- The "Mentioned in" list, "Keep reading", the series box and the author line on a shared page: a shared note shows nothing about your other notes. `[[links]]` show as plain text there.
+
+### Changed (notebook)
+- `[[links]]` now match your own notes (any status) and open them inside the app. The sign-in page, the 404 page, `robots.txt` and the install manifest were reworded for a notebook; the old offline-reading service worker is replaced by one that removes itself and what it saved.
+- `import:notes` needs an owner (`--owner e-mail`, default: the owner of the site); front matter `published` / `draft: false` now imports as private. Backups write notes to `<owner id>/<slug>.md`.
+
 ### Added
 - **Notes belong to a person** (step 1 of letting more than one person use DevNotes; nobody else can sign in yet). New migration `20261211000100_note_owner`: each note has an owner, and its history, review schedule, quiz and images follow it. A person reads and changes only their own notes; the owner of the site no longer reads other people's notes either. Existing notes are given to the one administrator. Apply the migration to the cloud BEFORE deploying.
 - `npm run check:security`: a two-person attack test against the local Supabase (reading, editing, deleting, handing over, quiz, series, e-mail digest, images). It was also run backwards: a deliberately opened leak makes it fail.

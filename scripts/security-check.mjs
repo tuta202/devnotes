@@ -112,7 +112,7 @@ try {
   r = await b("POST", "/rest/v1/notes", { body: { slug: `bx-${stamp}`, title: "t", owner_id: A.uid }, headers: REP });
   check("B cannot create a note owned by A", denied(r), r);
   r = await b("POST", "/rest/v1/notes", { body: { slug: `pub-${stamp}`, title: "t", status: "published" }, headers: REP });
-  check("B cannot publish (only the owner of the site may)", denied(r), r);
+  check("B cannot publish (nobody can)", denied(r), r);
   r = await b("POST", "/rest/v1/notes", { body: { slug: `u-${stamp}`, title: "t", status: "unlisted" }, headers: REP });
   check("B cannot take the slug of A's unlisted note", denied(r), r);
   r = await b("POST", "/rest/v1/notes", { body: { slug: `x-${stamp}`, title: "B private", content_md: "secret of B" }, headers: REP });
@@ -211,13 +211,22 @@ try {
   r = await call("POST", "/auth/v1/signup", { body: { email: `selfsignup-${Date.now()}@example.test`, password: "Test-pass-12345" } });
   check("self sign-up is refused", r.status >= 400 && r.json?.error_code === "signup_disabled", r);
 
-  console.log("== The owner of the site ==");
+  console.log("== Nothing is public ==");
   r = await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { status: "published" }, headers: REP });
-  check("A may publish", r.status < 300 && r.json?.[0]?.status === "published", r);
+  check("not even the owner of the site can publish a note (the database refuses it)", denied(r), r);
+  r = await a("POST", "/rest/v1/notes", { body: { slug: `pub2-${stamp}`, title: "t", status: "published" }, headers: REP });
+  check("…nor create one that is published", denied(r), r);
+  r = await call("GET", "/rest/v1/notes?select=id,title&limit=5");
+  check("a visitor who is not signed in reads nothing from the notes table, shared notes included", emptyOrDenied(r), r);
   r = await b("GET", `/rest/v1/notes?select=id&id=eq.${u.id}`);
-  check("a published note is readable by B (public)", Array.isArray(r.json) && r.json.length === 1, r);
+  check("B cannot read A's shared note through the table either (only the link opens it)", emptyOrDenied(r), r);
   r = await b("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { title: "hacked" }, headers: REP });
-  check("…but still not editable by B", emptyOrDenied(r), r);
+  check("…nor edit it", emptyOrDenied(r), r);
+  for (const fn of ["search_notes", "list_tags", "list_series"]) {
+    // These served the public pages; they stay until the clean-up migration, and must answer nothing in the meantime.
+    r = await call("POST", `/rest/v1/rpc/${fn}`, { body: fn === "search_notes" ? { p_query: "secret", p_limit: 10 } : {} });
+    check(`rpc ${fn}: nothing to find (or already removed)`, denied(r) || (Array.isArray(r.json) && r.json.length === 0), r);
+  }
 } finally {
   try {
     if (savedDigest !== null && savedDigest !== "") sql(`update public.private_config set value = '${savedDigest.replace(/'/g, "''")}' where key = 'digest_token_sha256'`);

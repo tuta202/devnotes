@@ -3,8 +3,8 @@
 [![CI](https://github.com/tuta202/devnotes/actions/workflows/ci.yml/badge.svg)](https://github.com/tuta202/devnotes/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A blog and notebook for technical notes. Write in Markdown on the site, publish a note as public, unlisted or private,
-and let spaced re-reading reminders (and an optional AI quiz) help you remember what you wrote.
+A personal notebook for learning and remembering. Write in Markdown, keep notes private (or share one by its link), and let spaced
+re-reading reminders (and an optional AI quiz) help you remember what you wrote. Each person who has an account has their own notebook.
 
 Next.js 16 · TypeScript · Tailwind v4 · Supabase (Auth + Postgres + Storage) · deploys to Vercel.
 Its sibling project is [`cloud-cert-prep`](https://github.com/tuta202/cloud-cert-prep); the two share one UI kit.
@@ -12,12 +12,12 @@ Its sibling project is [`cloud-cert-prep`](https://github.com/tuta202/cloud-cert
 ## Highlights
 
 - **Markdown editor** with live preview, drafts kept in the browser, version history, image paste/drop, and import/export of `.md` files.
-- **Rich notes:** KaTeX formulas, callouts, code titles and line highlights, Mermaid diagrams, `[[links]]` between notes with backlinks, and series with a drag-to-order admin page.
-- **Public site** that is almost static (ISR): search that works without Vietnamese accents, tags, RSS, sitemap, share cards, dark mode, highlights, a reading list, focus mode, print styles, offline reading.
-- **Three states per note:** `private`, `unlisted` (reachable by link only, never listed) and `published`.
+- **Rich notes:** KaTeX formulas, callouts, code titles and line highlights, Mermaid diagrams, `[[links]]` between your notes, and series with a drag-to-order page.
+- **Share one note by its link** (`unlisted`): readable without signing in, never listed, never indexed, with a share card, reading preferences, highlights, focus mode and print styles. Nothing is published to the world.
+- **Two states per note:** `private` (only you) and `unlisted` (anyone with the link).
 - **Review reminders:** notes come back after 1, 3, 7, 14, 30, 60 and then every 120 days, with an optional daily e-mail.
 - **Optional AI (OpenAI):** *Restructure* a pasted note, *Suggest* title/summary/tags, and *Quiz me* on your own notes. Nothing is saved without you pressing a button.
-- **One admin, no sign-up.** Access rules live in the database (row level security), not in the UI.
+- **Your notes are yours.** Each note belongs to one person; the database (row level security) keeps everybody else out, the owner of the site included. Accounts are created by the owner, there is no sign-up.
 
 The complete feature list is in [`docs/features.md`](docs/features.md).
 

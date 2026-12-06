@@ -5,7 +5,7 @@ export type Imported = {
   slug?: string;
   tags?: string[];
   excerpt?: string;
-  status?: "private" | "unlisted" | "published";
+  status?: "private" | "unlisted";
   body: string;
 };
 
@@ -81,10 +81,11 @@ export function parseMarkdownFile(text: string): Imported {
   const slugSource = asText(meta.slug);
   const status = (() => {
     const s = asText(meta.status)?.toLowerCase();
-    if (s === "private" || s === "unlisted" || s === "published") return s;
+    // Nothing is published to the world here: a file from a blog ("published", "draft: false") comes in private, and is shared by choice later.
+    if (s === "private" || s === "unlisted") return s;
+    if (s === "published") return "private" as const;
     const draft = asText(meta.draft)?.toLowerCase();
-    if (draft === "true") return "private" as const;
-    if (draft === "false") return "published" as const;
+    if (draft === "true" || draft === "false") return "private" as const;
     return undefined;
   })();
 
@@ -107,8 +108,7 @@ export type ExportableNote = {
   slug: string;
   tags: string[];
   excerpt: string;
-  status: "private" | "unlisted" | "published";
-  published_at: string | null;
+  status: "private" | "unlisted";
   content_md: string;
 };
 
@@ -118,7 +118,6 @@ export function toMarkdownFile(n: ExportableNote): string {
   if (n.tags.length > 0) lines.push(`tags: [${n.tags.join(", ")}]`);
   if (n.excerpt) lines.push(`description: ${JSON.stringify(n.excerpt)}`);
   lines.push(`status: ${n.status}`);
-  if (n.published_at) lines.push(`date: ${n.published_at}`);
   lines.push("---", "");
   return `${lines.join("\n")}\n${n.content_md.replace(/^\n+/, "").replace(/\s*$/, "\n")}`;
 }

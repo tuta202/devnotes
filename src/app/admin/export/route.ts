@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/admin-guard";
 import { toMarkdownFile, type ExportableNote } from "@/lib/frontmatter";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const COLUMNS = "title,slug,tags,excerpt,status,published_at,content_md";
+const COLUMNS = "title,slug,tags,excerpt,status,content_md";
 
 /** GET /admin/export?id=<uuid> → one .md file. GET /admin/export → every note as a .zip of .md files. Each person gets their own notes only. */
 export async function GET(request: NextRequest) {

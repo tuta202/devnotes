@@ -10,7 +10,7 @@ import { ADMIN_NOTES_PER_PAGE, countNotesByStatus, listAllNotes } from "@/lib/no
 import { clampPage, pageCount, parsePage } from "@/lib/paging";
 import { formatDate } from "@/lib/text";
 
-const TONE = { private: "neutral", unlisted: "warning", published: "success" } as const;
+const TONE = { private: "neutral", unlisted: "warning" } as const;
 
 function pick(v: string | string[] | undefined) {
   return Array.isArray(v) ? v[0] : v;
@@ -52,7 +52,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
     <div className="space-y-6">
       <PageHeader
         title="Posts"
-        description={`${counts.all} ${counts.all === 1 ? "post" : "posts"}, ${count("published")} published.`}
+        description={`${counts.all} ${counts.all === 1 ? "post" : "posts"}, ${count("unlisted")} shared with a link.`}
         actions={
           <>
             {counts.all > 0 && (

@@ -23,7 +23,7 @@ export default function LoginPage() {
           </Link>
           <div className="space-y-1.5">
             <h1 className="text-balance text-2xl font-semibold tracking-tight">Sign in</h1>
-            <p className="text-meta text-fg-muted">Only the blog owner can write and edit posts.</p>
+            <p className="text-meta text-fg-muted">Sign in to your notes. Accounts are created by the owner; there is no sign-up.</p>
           </div>
         </div>
         <SignInForm />
