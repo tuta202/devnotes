@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { NoteReader } from "@/components/note-reader";
@@ -8,18 +9,24 @@ import { IconEdit, IconExternal } from "@/components/ui/icons";
 import { getNoteById, getNoteHighlights, listOwnNoteIndex } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
 
-export const metadata: Metadata = { title: "Read" };
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// One load for the title of the tab and for the page.
+const loadNote = cache(async (id: string) => (UUID.test(id) ? getNoteById(id) : null));
+
+export async function generateMetadata({ params }: PageProps<"/admin/[id]/read">): Promise<Metadata> {
+  const { id } = await params;
+  const note = await loadNote(id);
+  return { title: note?.title ?? "Note not found" };
+}
+
 /**
- * Your own note, set up for reading, whatever its status. A private note has no shared page, so this is where it is read with the
- * contents, highlights, focus mode and print that a shared note has. Somebody else's id is "not found", like any other missing note.
+ * Your own note, set up for reading, whatever its status. A private note has no shared page, so this is where it is read, in the same
+ * frame and with the same tools (contents, highlights, focus mode, print) as a shared note. Somebody else's id is "not found".
  */
 export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]/read">) {
   const { id } = await params;
-  if (!UUID.test(id)) notFound();
-  const [note, index, highlights] = await Promise.all([getNoteById(id), listOwnNoteIndex(), getNoteHighlights(id).catch(() => [])]);
+  const [note, index, highlights] = await Promise.all([loadNote(id), listOwnNoteIndex(), getNoteHighlights(id).catch(() => [])]);
   if (!note) notFound();
 
   // Your own [[links]] open the other note for reading, the same way.

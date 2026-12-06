@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { saveSeriesOrder } from "@/app/admin/series/actions";
+import { saveSeriesOrder } from "@/app/admin/(shell)/series/actions";
 import { useLeaveWarning } from "@/components/use-leave-warning";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

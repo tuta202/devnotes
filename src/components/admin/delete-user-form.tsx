@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
-import { deleteUser, type AccountActionState } from "@/app/admin/users/[id]/actions";
+import { deleteUser, type AccountActionState } from "@/app/admin/(shell)/users/[id]/actions";
 
 /** Permanent deletion, guarded by typing the account's email. The server checks it again. */
 export function DeleteUserForm({ userId, email }: { userId: string; email: string }) {

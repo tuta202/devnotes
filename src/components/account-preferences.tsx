@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
-import { saveReviewEmail, type PreferenceState } from "@/app/admin/account/actions";
+import { saveReviewEmail, type PreferenceState } from "@/app/admin/(shell)/account/actions";
 
 /** "E-mail me when notes are due": the person's own switch for the daily reminder. */
 export function ReviewEmailForm({ initial }: { initial: boolean }) {

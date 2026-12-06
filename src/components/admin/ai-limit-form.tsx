@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
-import { setAiLimit, type AccountActionState } from "@/app/admin/users/[id]/actions";
+import { setAiLimit, type AccountActionState } from "@/app/admin/(shell)/users/[id]/actions";
 
 /** The owner chooses how many AI uses per day this person has. 0 turns AI off for them. */
 export function AiLimitForm({ userId, limit }: { userId: string; limit: number }) {

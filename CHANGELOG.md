@@ -5,6 +5,10 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (one reading page)
+- **Your own reading page now looks and works like a shared note.** It used to sit inside the notebook frame (side rail, search bar, breadcrumb), which squeezed the text and made reading feel like editing. Now both pages use one frame (`ReaderFrame`): a slim top bar with the site name and the light/dark button, and the same wide centred column. The only difference is the button on the right: **Posts** (back to the list) instead of "Sign in". The browser tab is named after the post.
+- Under the hood: `/admin` is split into two route groups, `(shell)` for the notebook (list, editor, series, review, people, account) and `(reader)` for the reading page. Every address stays the same. The shared page is still cached (it does not read cookies); the reading page keeps the toasts that the highlights use.
+
 ### Added (security check in CI)
 - **`check:security` now runs on GitHub** (`.github/workflows/security.yml`): it starts a local Supabase on the runner, applies every migration and plays the attack test. It runs when `supabase/`, the script or the workflow changes, and by hand. It had never run on GitHub before this change, so the first run may need a small fix.
 - `supabase/seed.sql` no longer inserts a welcome note: a note needs an owner and `published` is refused, so `supabase start` / `db reset` would have failed on it (and so would the new job). The migration chain was also checked from an empty database.

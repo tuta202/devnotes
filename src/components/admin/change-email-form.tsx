@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
-import { changeEmail, type AccountActionState } from "@/app/admin/users/[id]/actions";
+import { changeEmail, type AccountActionState } from "@/app/admin/(shell)/users/[id]/actions";
 
 /** Fix a mistyped email without losing the account's data. */
 export function ChangeEmailForm({ userId, email }: { userId: string; email: string }) {
