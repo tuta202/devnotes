@@ -5,6 +5,10 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added (security check in CI)
+- **`check:security` now runs on GitHub** (`.github/workflows/security.yml`): it starts a local Supabase on the runner, applies every migration and plays the attack test. It runs when `supabase/`, the script or the workflow changes, and by hand. It had never run on GitHub before this change, so the first run may need a small fix.
+- `supabase/seed.sql` no longer inserts a welcome note: a note needs an owner and `published` is refused, so `supabase start` / `db reset` would have failed on it (and so would the new job). The migration chain was also checked from an empty database.
+
 ### Fixed (the back button)
 - **The browser's Back and Forward buttons now ask before leaving a page with unsaved work** (the editor, the order of a series, answers of a quiz that are not checked yet), like a click on a link already did. It uses the Navigation API, so a browser without it behaves as before. The hook is shared with cloud-cert-prep, where it covers a running exam, the question editor and the access form.
 

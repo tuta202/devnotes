@@ -15,7 +15,7 @@ node --env-file=.env.local scripts/create-owner.mjs
 npm run dev                     # http://localhost:3000, đăng nhập ở /login
 ```
 
-Cổng local là 54421 (API) và 54422 (DB) nên chạy được cùng lúc với `cloud-cert-prep`. `supabase/seed.sql` thêm một bài chào. **Khi `git pull` có migration mới, DB local không tự có**: áp tay bằng `psql` hoặc `supabase db reset`. Dấu hiệu quên: một RPC báo "function does not exist". (Khi làm trang series, DB local còn thiếu hai migration gần nhất.)
+Cổng local là 54421 (API) và 54422 (DB) nên chạy được cùng lúc với `cloud-cert-prep`. `supabase/seed.sql` để trống có chủ ý (một bài giờ phải thuộc về một người, nên không có gì để gieo sẵn): tạo tài khoản bằng `scripts/create-owner.mjs` rồi viết bài đầu tiên. **Khi `git pull` có migration mới, DB local không tự có**: áp tay bằng `psql` hoặc `supabase db reset`. Dấu hiệu quên: một RPC báo "function does not exist". (Khi làm trang series, DB local còn thiếu hai migration gần nhất.)
 
 ## 2. Biến môi trường
 

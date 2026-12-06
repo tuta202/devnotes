@@ -1,0 +1,80 @@
+name: Security check
+
+# The two-person attack test (`npm run check:security`) against a real local Supabase stack: it applies every migration, then plays
+# people who must NOT be able to read or change each other's data. It needs no secrets: the stack and its keys exist only on this
+# runner for the length of the job, and the script refuses to talk to anything that is not localhost.
+#
+# It runs when something it depends on changes (migrations, the Supabase config, the script itself), not on every push.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - "scripts/security-check.mjs"
+      - ".github/workflows/security.yml"
+  pull_request:
+    paths:
+      - "supabase/**"
+      - "scripts/security-check.mjs"
+      - ".github/workflows/security.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    name: Attack test against local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Set up the Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start a local Supabase (applies every migration)
+        # Only what the test needs: database, auth, API and storage.
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,postgres-meta
+
+      - name: Write the local keys to .env.local
+        run: |
+          set -euo pipefail
+          supabase status -o env > "$RUNNER_TEMP/status.env"
+          get() { grep -E "^$1=" "$RUNNER_TEMP/status.env" | head -1 | cut -d= -f2- | tr -d '"' || true; }  # empty, not a failure, when absent
+          url=$(get API_URL)
+          anon=$(get ANON_KEY); [ -n "$anon" ] || anon=$(get PUBLISHABLE_KEY)
+          service=$(get SERVICE_ROLE_KEY); [ -n "$service" ] || service=$(get SECRET_KEY)
+          if [ -z "$url" ] || [ -z "$anon" ] || [ -z "$service" ]; then
+            echo "supabase status did not give the API address and both keys" >&2
+            exit 1
+          fi
+          echo "::add-mask::$anon"
+          echo "::add-mask::$service"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$url"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$anon"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$service"
+          } > .env.local
+
+      - name: Attack test
+        run: node scripts/security-check.mjs
+
+      - name: Show the database log when it failed
+        if: failure()
+        run: |
+          docker ps --format '{{.Names}}'
+          for c in $(docker ps --format '{{.Names}}' | grep '^supabase_db_'); do docker logs --tail 80 "$c" || true; done

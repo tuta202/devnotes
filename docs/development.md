@@ -47,4 +47,5 @@ Hai dự án **sao chép tay** một bộ UI nhỏ. `scripts/check-ui-sync.mjs` 
 
 - **Vì sao có `next typegen`:** kiểu `PageProps` và `LayoutProps` do Next.js sinh ra (xem bẫy "`.next/types` cũ" ở mục 3). Trên máy sạch không có thư mục `.next`, nên thiếu bước này `tsc` báo "Cannot find name 'PageProps'".
 - **Chạy lại đúng như CI ở máy bạn:** clone sạch rồi `npm ci && npm run lint && npx next typegen && npx tsc --noEmit && npm test`.
-- **CI không chạy:** `npm run build`, `npm run check:security` (cần Docker và Supabase local), `npm run check:ui-sync` (cần repo kia nằm cạnh; thiếu thì script bỏ qua). Hai việc đó tự chạy tay khi đổi route, cấu hình hay bộ UI dùng chung.
+- **Job riêng `.github/workflows/security.yml`** chạy `check:security` trên một Supabase local dựng ngay trên runner (`supabase start`, áp mọi migration; không cần secret, khoá chỉ tồn tại trong job). Chỉ chạy khi đổi `supabase/**`, chính script hoặc workflow đó (và có nút chạy tay). Chưa từng chạy thật trên GitHub khi viết: lần đầu có thể phải chỉnh. Chuỗi migration và bước lấy khoá đã được thử riêng ở máy.
+- **CI không chạy:** `npm run build` và `npm run check:ui-sync` (cần repo kia nằm cạnh; thiếu thì script bỏ qua). Hai việc đó tự chạy tay khi đổi route, cấu hình hay bộ UI dùng chung.
