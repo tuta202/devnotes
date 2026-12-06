@@ -10,8 +10,8 @@ export type SaveOrderResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Save the order of one series: `ids` lists ALL its posts, first to last. The database checks that the list is exactly the series (so a
- * page that was open while the series changed cannot scramble it) and writes only the posts that moved. Only the two series pages need
- * refreshing: a shared note shows nothing about its series.
+ * page that was open while the series changed cannot scramble it) and writes only the posts that moved. A shared page says "part 2 of 5"
+ * about its series, so the cached shared pages are refreshed too.
  */
 export async function saveSeriesOrder(slug: string, ids: string[]): Promise<SaveOrderResult> {
   const guard = await requireUser();
@@ -26,8 +26,8 @@ export async function saveSeriesOrder(slug: string, ids: string[]): Promise<Save
     return { ok: false, error: seriesErrorMessage(error.message) };
   }
 
-  revalidatePath("/admin/series");
-  revalidatePath(`/admin/series/${parsed.slug}`);
+  // a shared page says "part 2 of 5" about its series, so the cached shared pages are refreshed too
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
@@ -84,11 +84,11 @@ export async function moveNotesToSeries(rawIds: string[], name: string, order: "
     const bad = results.find((r) => r.error);
     if (bad?.error) {
       console.error("moveNotesToSeries failed", bad.error);
-      if (count > 0) revalidatePath("/admin", "layout");
+      if (count > 0) revalidatePath("/", "layout");
       return { ok: false, error: count > 0 ? `Moved ${count}, then it stopped. Try again for the rest.` : "Could not change the series. Try again later." };
     }
   }
-  revalidatePath("/admin", "layout");
+  revalidatePath("/", "layout");
   return { ok: true, count, skipped, slug: target.slug, title };
 }
 
@@ -109,12 +109,12 @@ export async function removeNotesFromSeries(rawIds: string[]): Promise<{ ok: tru
       .select("id");
     if (error) {
       console.error("removeNotesFromSeries failed", error);
-      if (count > 0) revalidatePath("/admin", "layout");
+      if (count > 0) revalidatePath("/", "layout");
       return { ok: false, error: count > 0 ? `Removed ${count}, then it stopped. Try again for the rest.` : "Could not change the series. Try again later." };
     }
     count += data?.length ?? 0;
   }
-  revalidatePath("/admin", "layout");
+  revalidatePath("/", "layout");
   return { ok: true, count, skipped: ids.length - count };
 }
 
@@ -140,6 +140,6 @@ export async function renameSeries(slug: string, name: string): Promise<{ ok: tr
     return { ok: false, error: "Could not rename the series. Try again later." };
   }
   if (!data || data.length === 0) return { ok: false, error: "This series no longer exists. Reload the page." };
-  revalidatePath("/admin", "layout");
+  revalidatePath("/", "layout");
   return { ok: true, slug: next.slug, title: next.title };
 }

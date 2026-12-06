@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { NoteReader } from "@/components/note-reader";
+import { SeriesKicker } from "@/components/series-kicker";
 import { getSharedNote } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
 
@@ -36,5 +37,7 @@ export default async function SharedNotePage({ params }: PageProps<"/p/[token]">
 
   // [[links]] to other notes show as plain text: the other notes are not shared, and a visitor must not learn their titles by a link.
   const md = resolveWikilinks(note.content_md, []);
-  return <NoteReader storageKey={token} note={note} md={md} badge={<Badge tone="warning">Shared with a link</Badge>} />;
+  // Where the post is in its series, as words only: a link to another post would hand its secret to somebody who was given just this one.
+  const kicker = note.series_title && note.series_position && note.series_count ? <SeriesKicker title={note.series_title} position={note.series_position} count={note.series_count} /> : undefined;
+  return <NoteReader storageKey={token} note={note} md={md} badge={<Badge tone="warning">Shared with a link</Badge>} kicker={kicker} />;
 }

@@ -8,12 +8,18 @@ import { isShareToken } from "@/lib/share-token";
 import { parseHighlightDoc, type Highlight } from "@/lib/highlights";
 import { MAX_SERIES_POSTS, type SeriesPost } from "@/lib/series-order";
 
-/** A note shared by link, as the shared page shows it: only what a visitor may know (no id, slug, tags or series). */
+/**
+ * A note shared by link, as the shared page shows it: only what a visitor may know. No id, slug or tags, and of its series only the name
+ * and the place in it (never the title or link of another post).
+ */
 export type SharedNote = {
   title: string;
   excerpt: string;
   content_md: string;
   updated_at: string;
+  series_title: string | null;
+  series_position: number | null;
+  series_count: number | null;
 };
 
 export type RevisionRow = { id: string; created_at: string; title: string; content_length: number };

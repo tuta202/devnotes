@@ -28,6 +28,8 @@ export function NoteReader({
   tags = [],
   tagHref,
   highlights,
+  kicker,
+  after,
 }: {
   /** Where this browser remembers the reading position and the highlights of the note (any string that is the same every time). */
   storageKey: string;
@@ -41,6 +43,10 @@ export function NoteReader({
   tagHref?: (tag: string) => string;
   /** Keep the highlights in the database, for this note (the owner's page). Without it they stay in the reader's browser. */
   highlights?: { noteId: string; initial: Highlight[] };
+  /** Above the title, under the tags (the post's place in its series). */
+  kicker?: ReactNode;
+  /** Under the text, inside the article (the owner's page puts the series here). Hidden in focus mode and when printing by what it renders. */
+  after?: ReactNode;
 }) {
   const toc = extractToc(md);
 
@@ -58,6 +64,7 @@ export function NoteReader({
               ))}
             </div>
           )}
+          {kicker}
           <h1 className="text-balance text-3xl font-semibold leading-tight tracking-tight text-fg sm:text-4xl">{note.title}</h1>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-fg-muted">
             {badge}
@@ -88,6 +95,7 @@ export function NoteReader({
         )}
 
         <Markdown className="read-scale mt-8">{md}</Markdown>
+        {after}
       </article>
 
       {toc.length >= 3 && (

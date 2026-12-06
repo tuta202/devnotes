@@ -36,7 +36,7 @@ Trong một lần render: `getPublicNote` bọc `React.cache`, vì `generateMeta
 
 | Route | Vai trò |
 |---|---|
-| `/p/[token]` | **Bài được chia sẻ bằng liên kết** (mã ngẫu nhiên, chỉ bài `unlisted`; mã sai định dạng là 404 mà không hỏi database): Markdown dựng ở server (Shiki tô màu code, mục lục, thời gian đọc), `noindex`, ảnh chia sẻ 1200×630. Không có tên tác giả, thẻ, series hay liên kết sang bài khác; `[[…]]` chỉ hiện chữ. Công cụ đọc: mục lục tô sáng mục đang đọc, thanh tiến độ, về đầu trang, phóng to ảnh, nhớ vị trí đọc theo thiết bị, cỡ chữ A−/A+, menu Aa, tô sáng, chế độ tập trung, in. |
+| `/p/[token]` | **Bài được chia sẻ bằng liên kết** (mã ngẫu nhiên, chỉ bài `unlisted`; mã sai định dạng là 404 mà không hỏi database): Markdown dựng ở server (Shiki tô màu code, mục lục, thời gian đọc), `noindex`, ảnh chia sẻ 1200×630. Không có tên tác giả, thẻ hay liên kết sang bài khác; thuộc series thì chỉ có một dòng chữ "Part n of m · tên series" (không liên kết); `[[…]]` chỉ hiện chữ. Công cụ đọc: mục lục tô sáng mục đang đọc, thanh tiến độ, về đầu trang, phóng to ảnh, nhớ vị trí đọc theo thiết bị, cỡ chữ A−/A+, menu Aa, tô sáng, chế độ tập trung, in. |
 | `/robots.txt` | Cấm toàn bộ. Không có `sitemap.xml`, `rss.xml`, tìm kiếm hay trang thẻ công khai. |
 | `/login` | Đăng nhập (không có đăng ký; tài khoản do chủ site tạo). |
 | `/admin` | Danh sách mọi bài (mọi trạng thái), 20 bài mỗi trang. Bộ lọc kết hợp được qua địa chỉ: `?tag=`, `?status=` (chỉ hiện khi có bài chia sẻ), `?q=` (tìm trong tiêu đề, slug và nội dung bằng `search_my_notes`, kèm đoạn trích). Số trên mỗi chip chỉ đếm, không đọc dòng; mỗi bài có liên kết "Series: tên · #n". |
@@ -88,7 +88,7 @@ Trang `/admin/series/[slug]` hiện **mọi bài của series** (private và unl
 - **Chỉ ghi khi bấm Save order**; không ghi sau mỗi lần kéo. Danh sách đầy đủ gửi lên một lần, được **đánh lại 1, 2, 3…**.
 - **Kéo thả** dùng HTML5 drag-and-drop thuần (không thêm thư viện, không tăng dung lượng JS); **nút lên/xuống** làm việc cho bàn phím và điện thoại, có vùng thông báo (`aria-live`) và trả tiêu điểm về đúng nút sau khi di chuyển.
 - **Bảo vệ người dùng:** cảnh báo khi rời trang có thay đổi chưa lưu; nút Reset; trang "đã cũ" (series đổi từ chỗ khác) bị DB từ chối và giữ nguyên thứ tự bạn đã xếp trên màn hình kèm thông báo dễ hiểu; trang được `key` theo danh sách id đã lưu nên khi server đổi, trình soạn thảo bắt đầu lại từ trạng thái mới.
-- **Phía server:** server action `saveSeriesOrder` (`admin/series/actions.ts`) kiểm tra phiên, kiểm tra đầu vào bằng `parseOrderInput` (cùng luật với DB), gọi RPC `reorder_series` (chỉ xét bài của người gọi), rồi làm mới đúng hai trang admin của series. Không dùng `revalidatePath("/", "layout")` như khi lưu bài: trang chia sẻ không hiện series nên không cần làm mới.
+- **Phía server:** server action `saveSeriesOrder` (`admin/series/actions.ts`) kiểm tra phiên, kiểm tra đầu vào bằng `parseOrderInput` (cùng luật với DB), gọi RPC `reorder_series` (chỉ xét bài của người gọi), rồi `revalidatePath("/", "layout")` như khi lưu bài: trang chia sẻ nói "Part n of m" về series nên bản cache của nó phải được làm mới khi thứ tự, tên hoặc thành viên của series đổi (mọi action đổi series đều làm vậy).
 - Chưa có: đổi tên series (tên nằm trong từng bài) và gỡ một bài khỏi series ngay trên trang này; hai việc đó làm trong trình soạn thảo của từng bài.
 
 ## 6. Trình soạn thảo (`note-editor.tsx`)

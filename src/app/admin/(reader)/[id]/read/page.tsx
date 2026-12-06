@@ -4,10 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ShareMenu } from "@/components/share-menu";
 import { NoteReader } from "@/components/note-reader";
+import { SeriesKicker } from "@/components/series-kicker";
+import { SeriesNav } from "@/components/series-nav";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { IconEdit } from "@/components/ui/icons";
-import { getNoteById, getNoteHighlights, listOwnNoteIndex } from "@/lib/notes";
+import { getAdminSeries, getNoteById, getNoteHighlights, listOwnNoteIndex } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,11 +31,14 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
   const { id } = await params;
   const [note, index, highlights] = await Promise.all([loadNote(id), listOwnNoteIndex(), getNoteHighlights(id).catch(() => [])]);
   if (!note) notFound();
+  // A post of a series shows its place in it, with the posts before and after (they open for reading, the same way).
+  const series = note.series_slug ? await getAdminSeries(note.series_slug).catch(() => null) : null;
 
   // Your own [[links]] open the other note for reading, the same way.
   const md = resolveWikilinks(note.content_md, index);
   const shareToken = note.share_token;
   const shared = shareToken !== null;
+  const place = series ? series.posts.findIndex((p) => p.id === note.id) : -1;
 
   return (
     <NoteReader
@@ -43,6 +48,8 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
       tags={note.tags}
       tagHref={(t) => `/admin?tag=${encodeURIComponent(t)}`}
       highlights={{ noteId: note.id, initial: highlights }}
+      kicker={series && place >= 0 ? <SeriesKicker title={series.title} position={place + 1} count={series.posts.length} href="#series" /> : undefined}
+      after={series && note.series_slug ? <SeriesNav slug={note.series_slug} title={series.title} posts={series.posts} currentId={note.id} /> : undefined}
       badge={shared ? <Badge tone="warning">Anyone with the link</Badge> : <Badge>Private</Badge>}
       actions={
         <>

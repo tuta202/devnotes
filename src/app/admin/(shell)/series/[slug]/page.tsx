@@ -21,7 +21,7 @@ export default async function SeriesOrderPage({ params }: PageProps<"/admin/seri
     <div className="space-y-4">
       <PageHeader
         title={title}
-        description={`${posts.length} ${posts.length === 1 ? "post" : "posts"} · the order is only for you: a shared note shows nothing about its series.`}
+        description={`${posts.length} ${posts.length === 1 ? "post" : "posts"} · a shared note shows only the series name and its place in it.`}
         actions={<RenameSeries slug={slug} title={title} />}
       />
 

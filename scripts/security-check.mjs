@@ -334,7 +334,22 @@ try {
   check("a shared note has a 32-character random token, made by the database", /^[0-9a-f]{32}$/.test(u.share_token ?? ""), u);
   check("a private note has no token", x.share_token === null, x);
   r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: u.share_token } });
-  check("the link gives a visitor the title, text, summary and date, and nothing else (no id, slug, tags, series)", r.json?.length === 1 && Object.keys(r.json[0]).sort().join() === "content_md,excerpt,title,updated_at" && r.json[0].title === "A unlisted", r);
+  check("the link gives a visitor the title, text, summary and date, and nothing else (no id, slug, tags; of a series only its name and place)", r.json?.length === 1 && Object.keys(r.json[0]).sort().join() === "content_md,excerpt,series_count,series_position,series_title,title,updated_at" && r.json[0].title === "A unlisted", r);
+  check("a note in no series has no series name or place", r.json?.[0]?.series_title === null && r.json[0].series_position === null && r.json[0].series_count === null, r);
+  // A shared note in a series says "part 2 of 5" and the series name: never another post's title, slug or link. Another person's series
+  // with the same slug is not counted, and the place follows the order of the series page (position, then creation date, then slug).
+  const sSlug = `ser-${stamp}`;
+  await a("PATCH", `/rest/v1/notes?id=eq.${x.id}`, { body: { series_title: "Shared series", series_slug: sSlug, series_order: 1 } });
+  await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { series_title: "Shared series", series_slug: sSlug, series_order: 2 } });
+  await b("POST", "/rest/v1/notes", { body: { slug: `bser-${stamp}`, title: "B same series slug", content_md: "b", status: "private", series_title: "Shared series", series_slug: sSlug, series_order: 1 } });
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: u.share_token } });
+  check("a shared note in a series gets its name and place: part 2 of 2 (the other person's series of the same slug is not counted)", r.json?.[0]?.series_title === "Shared series" && r.json[0].series_position === 2 && r.json[0].series_count === 2, r);
+  check("…and nothing of the other post (its title and text are not in what the visitor gets)", !JSON.stringify(r.json).includes("A private") && !JSON.stringify(r.json).includes("secret of A") && !JSON.stringify(r.json).includes("B same series slug"), r);
+  await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { series_order: 0 } });
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: u.share_token } });
+  check("moving the post to the front of its series changes its place at once: part 1 of 2", r.json?.[0]?.series_position === 1 && r.json[0].series_count === 2, r);
+  await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { series_title: null, series_slug: null, series_order: null } });
+  await a("PATCH", `/rest/v1/notes?id=eq.${x.id}`, { body: { series_title: null, series_slug: null, series_order: null } });
   r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: `u-${stamp}` } });
   check("the slug of a shared note opens nothing", Array.isArray(r.json) && r.json.length === 0, r);
   r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: "0".repeat(32) } });
