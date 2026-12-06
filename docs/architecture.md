@@ -18,7 +18,7 @@ flowchart LR
   - `public.ts`: role `anon`, **không đọc cookie**, nên trang chia sẻ dựng được một lần rồi cache. Việc duy nhất nó làm được là hỏi `get_public_note(slug)` (bài `unlisted`); `anon` không còn quyền đọc bảng `notes`.
   - `server.ts`: client theo phiên đăng nhập của người gọi; dùng trong `/admin` và server action. RLS cho mỗi người đọc/ghi **bài của chính họ**.
   - `client.ts` (trình duyệt): chỉ dùng để tải ảnh lên bucket (vào thư mục `<user id>/`) bằng phiên của người dùng; `proxy.ts`: làm mới phiên.
-- **Không có service-role key trên Vercel.** Ứng dụng không cần: mọi thao tác đều chạy bằng phiên của người dùng hoặc role `anon`. Key đó chỉ dùng ở máy cá nhân cho `create-admin`, `import:notes`, `backup` và `check:security` (trên Supabase local).
+- **Service-role key: chỉ để quản lý người.** Mọi thứ khác chạy bằng phiên của người dùng hoặc role `anon`. Riêng trang **People** cần key này (Auth Admin API: tạo tài khoản, đặt lại mật khẩu, đổi email, xoá, xoá ảnh của người bị xoá). `lib/supabase/admin.ts` là **nơi duy nhất** tạo client đó, có `import "server-only"`, và `adminCall()` (`lib/admin-guard.ts`) chỉ tạo nó **sau khi** hỏi DB `is_admin()` bằng phiên của chính người gọi. Không đặt key thì trang People báo thiếu key và mọi thứ khác vẫn chạy. Cron nhắc ôn **không** dùng nó (xem [security.md](security.md) mục 3). `create-admin`, `import:notes`, `backup`, `check:security` đọc nó từ `.env.local` ở máy cá nhân.
 
 ## 2. Chiến lược render và cache
 

@@ -10,7 +10,7 @@ Dành cho người chạy site. Cài đặt local và biến môi trường ở 
 
 Vì sao: code mới gọi hàm mới (vd. `admin_series_summary`, `reorder_series`); nếu code lên trước, trang đó lỗi cho tới khi migration được áp. Các migration của dự án được viết **chỉ thêm** (hàm / cột / trigger mới, không đổi chữ ký những gì code cũ đang gọi) nên áp trước không làm hỏng bản đang chạy. Migration `20261206000100_series_admin.sql` giả định `20261205000100_search_without_accents.sql` đã áp.
 
-Lần đầu: tạo dự án Supabase; Authentication → Providers → Email: bật và **tắt "Allow new users to sign up"**; URL Configuration: Site URL là địa chỉ thật; áp mọi migration (migration thứ hai tạo bucket `note-images` nên Storage phải bật); chạy `create-admin.mjs` một lần với URL và service-role key của cloud (hoặc tạo user trong dashboard rồi `insert into public.admins (user_id) select id from auth.users where email = '…'`); trên Vercel đặt ba biến công khai (xem [getting-started.md](getting-started.md) mục 2).
+Lần đầu: tạo dự án Supabase; Authentication → Providers → Email: bật và **tắt "Allow new users to sign up"**; URL Configuration: Site URL là địa chỉ thật; áp mọi migration (migration thứ hai tạo bucket `note-images` nên Storage phải bật); chạy `create-admin.mjs` một lần với URL và service-role key của cloud (hoặc tạo user trong dashboard rồi `insert into public.admins (user_id) select id from auth.users where email = '…'`); trên Vercel đặt ba biến công khai (xem [getting-started.md](getting-started.md) mục 2) và, để mời người từ trang People, thêm `SUPABASE_SERVICE_ROLE_KEY` (bí mật, Production).
 Gói free: Supabase tạm dừng dự án sau khoảng một tuần không hoạt động (mở dashboard để bật lại); Vercel Hobby chỉ cho dùng phi thương mại, và Cron Hobby có thể chạy trong khung giờ đó chứ không chính xác phút.
 
 ## 2. Email nhắc ôn (tuỳ chọn)
@@ -29,6 +29,18 @@ Cron chạy 01:00 UTC mỗi ngày (`vercel.json`) = khoảng 08:00 giờ Việt 
 1. Áp lên cloud **trước** khi deploy, theo thứ tự: `20261207000100_snapshot_note.sql` (một hàm), `20261208000100_note_quiz.sql` (hai bảng và hai hàm cho Quiz me), `20261209000100_quiz_limits.sql` (nâng trần: bộ tới 40 câu, một quiz tới 20 câu) và `20261210000100_quiz_source.sql` (cột `source`: đoạn nguồn của từng câu hỏi). Tất cả chỉ thêm hoặc nới. Thiếu `quiz_source` thì **mọi** thao tác quiz báo lỗi (mọi route đọc cột này); thiếu `quiz_limits` thì bộ trên 30 câu và quiz trên 8 câu báo "Could not read or save".
 2. Tạo khoá ở platform.openai.com, đặt hạn mức chi tiêu, thêm `OPENAI_API_KEY` (và nếu cần `OPENAI_MODEL`) vào Vercel, rồi redeploy.
 3. Model, mức suy luận, giới hạn, thời gian chờ và bảng lỗi: [ai/README.md](ai/README.md) mục 4 và 6.
+
+## 3b. Mời và quản lý người dùng (trang People)
+
+Chỉ **chủ site** thấy mục **People** (biểu tượng nhóm người ở thanh bên). Cần `SUPABASE_SERVICE_ROLE_KEY` trên Vercel (bí mật, Production) rồi redeploy.
+
+- **Mời một người:** People → **Add person** → nhập email → **Generate** một mật khẩu tạm (hoặc tự gõ) → Create account → **gửi email và mật khẩu cho họ qua kênh riêng** (ứng dụng không gửi email). Người đó đăng nhập, bị đưa thẳng tới trang đổi mật khẩu và phải chọn mật khẩu của riêng mình trước khi làm gì khác. Họ có một sổ trống của riêng họ.
+- **Quên mật khẩu:** Manage → **Set new password**: họ bị đăng xuất khỏi mọi thiết bị và lại phải tự chọn mật khẩu ở lần đăng nhập tới.
+- **Gõ sai email:** Manage → **Change email** (không mất ghi chú; họ bị đăng xuất).
+- **Xoá người:** Manage → gõ lại đúng email → **Delete account permanently**. Mất vĩnh viễn: mọi bài, lịch sử, lịch ôn, quiz và ảnh của họ. Bạn **không** đọc được các thứ đó trước khi xoá. Trang People ghi lại việc xoá (không ghi nội dung).
+- **Không làm được từ web (có chủ đích):** đổi hay xoá chủ site, xoá chính mình. Việc đó làm trong database.
+- **AI cho người được mời:** hiện **chỉ chủ site** dùng được Restructure / Suggest / Quiz (khoá OpenAI là của bạn). Hạn mức theo người là bước tiếp theo; **đừng mời ai trước khi có** nếu bạn không muốn họ dùng (hiện họ chưa dùng được).
+- Email nhắc ôn hằng ngày hiện chỉ gửi cho chủ site (bài của chủ site). Nhắc riêng từng người là bước tiếp theo.
 
 ## 4. Nhập hàng loạt từ thư mục `.md`
 

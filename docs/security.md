@@ -12,7 +12,7 @@ Mô hình: **mỗi người có sổ ghi chú riêng** (người được chủ 
 | Chủ site | Như người dùng, và có dòng trong `admins` | Thêm: dùng các tính năng AI (cho tới khi có hạn mức theo người), email nhắc ôn gửi tới địa chỉ của chủ site; **không** đọc được bài của người khác |
 | Vercel Cron | `Authorization: Bearer CRON_SECRET` | Gọi `/api/cron/review-digest` |
 
-Tài khoản admin tạo **một lần** bằng `scripts/create-admin.mjs` (service-role key chỉ dùng ở máy cá nhân), việc đặt cờ admin là một dòng SQL chạy tay. Tài khoản của người được mời cũng chưa có giao diện tạo (bước tiếp theo). Đăng ký công khai tắt ở cả cloud lẫn local (`enable_signup = false`).
+Tài khoản chủ site tạo **một lần** bằng `scripts/create-admin.mjs`, việc đặt cờ admin là một dòng SQL chạy tay. Tài khoản của người được mời do chủ site tạo trong trang **People** (`/admin/users`): email + mật khẩu tạm; người đó **bắt buộc tự đặt mật khẩu mới** ở lần đăng nhập đầu (cờ `must_change_password` nằm trong `app_metadata`, chỉ service key ghi được; proxy chỉ cho vào `/admin/account` cho tới khi xong). Đăng ký công khai tắt ở cả cloud lẫn local (`enable_signup = false`): người ngoài không tự tạo được tài khoản.
 
 ## 2. Các lớp bảo vệ
 
@@ -51,9 +51,20 @@ Trình dựng Markdown **không dùng `rehype-raw`**, nên HTML thô trong nội
 - **Quiz:** chữ của bài luôn đọc lại từ DB bằng phiên admin, không lấy từ request; trình duyệt chỉ gửi **id** câu hỏi (câu hỏi, đáp án chuẩn và đoạn nguồn lấy từ DB, nên không ai sửa được chúng trước khi chấm; đoạn nguồn do server lấy nguyên văn theo số khối model chỉ ra); đáp án đúng chỉ trả về **sau khi** đã nộp câu trả lời; `note_quiz_questions` và `note_quiz_attempts` bật RLS, chỉ admin đọc, không có quyền ghi trực tiếp (chỉ qua `replace_quiz_bank` và `record_quiz_attempt`, hai hàm kiểm `is_admin()` và hình dạng dữ liệu, điểm tính trong DB); câu bỏ trống luôn là "skipped" do server quyết định.
 - **Chi phí:** chỉ admin gọi được, mỗi lần gọi có giới hạn kích thước và thời gian; hạn mức chi tiêu đặt ở phía OpenAI.
 
+## 2.5 Service-role key trên server (trang People)
+
+Key này **bỏ qua mọi quy tắc** (RLS, quyền bảng). Cách hạn chế rủi ro:
+- Chỉ một file tạo client dùng nó (`src/lib/supabase/admin.ts`, `import "server-only"`: build lỗi nếu một component client import nó). Chỉ có server action của trang People và hành động đổi mật khẩu của chính người dùng (xoá cờ `must_change_password`) gọi tới.
+- `adminCall()` hỏi `is_admin()` bằng **phiên của người gọi** rồi mới tạo client; người không phải chủ site không bao giờ chạm tới code dùng key.
+- Không thể quản lý chủ site qua web (`loadManageableUser` từ chối), nên không ai khoá hay xoá được chủ site từ giao diện; không xoá được chính mình.
+- Đặt lại mật khẩu và đổi email **ngắt mọi phiên** của người đó (`admin_revoke_sessions`); token đang dùng còn sống tối đa khoảng một giờ nhưng không gia hạn được. Xoá tài khoản cũng ngắt phiên trước.
+- Mọi thao tác tạo/đặt lại/đổi email/xoá được ghi vào `admin_audit` (không ai sửa hay xoá được qua API; không khoá ngoại nên bản ghi còn sau khi tài khoản bị xoá).
+- **Chủ site không đọc được bài của người khác**: các hàm liệt kê người (`admin_list_users`, `admin_get_user`) không trả số bài hay nội dung. Có thể xoá một tài khoản (mất hết bài của họ), nhưng không xem được trước.
+- Nếu key bị lộ: đổi (rotate) trong Supabase → Project Settings → API rồi cập nhật Vercel; sau đó xem `admin_audit` và danh sách tài khoản.
+
 ## 3. Nhắc ôn qua email mà không cần service-role key
 
-Vercel cần biết bài nào đến hạn, nhưng lịch ôn là dữ liệu admin-only (RLS) và **không được để service-role key trên Vercel**. Cách làm:
+Vercel cần biết bài nào đến hạn, nhưng lịch ôn là dữ liệu riêng của từng người (RLS). Cron không cần và **không dùng service-role key**. Cách làm:
 - Hàm `review_digest(token, today)` là "cửa hẹp": trả **chỉ** `note_id`, tiêu đề, ngày đến hạn (≤ 50 dòng) và chỉ cho ai biết token. DB chỉ lưu **SHA-256** của token trong `private_config`.
 - Token sai hoặc thiếu nhận **kết quả rỗng, không lỗi** (không dò được gì); token phải ≥ 16 ký tự.
 - Route `/api/cron/review-digest` chỉ nhận `Authorization: Bearer CRON_SECRET`, so sánh **thời gian hằng số** (`timingSafeEqual` trên hai băm cùng độ dài; `lib/cron-auth.ts`, có test); secret thiếu hay < 16 ký tự thì không bao giờ qua.

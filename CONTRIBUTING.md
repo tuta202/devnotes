@@ -55,7 +55,7 @@ A short imperative subject (about 70 characters), then a blank line and a few li
 
 ## Never commit
 
-Secrets, keys, `.env.local`, backups (`backups/`) or private note text. The service-role key must never be set on the hosting platform: the app does not need it.
+Secrets, keys, `.env.local`, backups (`backups/`) or private note text. The service-role key is used only in `src/lib/supabase/admin.ts`, on the server, after the caller is proven to be the owner; never in a client component or an `NEXT_PUBLIC_` variable.
 
 ## License
 

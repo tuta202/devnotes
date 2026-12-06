@@ -5,6 +5,10 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added (people)
+- **People page** (owner of the site only): create the account of somebody you invite (temporary password, which they must replace at first sign-in), change an e-mail, set a new password (signs them out everywhere) and delete an account together with its notes and images. Every change is written to an activity log. Everybody has a notebook of their own; the list of people shows no note counts and never any content. Needs `SUPABASE_SERVICE_ROLE_KEY` on the server (used in one server-only file, after checking the caller is the owner). New migration `20261213000100_user_management` (additive: apply before deploying). `check:security` covers the new functions and the activity log.
+- **Account page** (`/admin/account`) and a "Change password" entry in the account menu.
+
 ### Removed
 - **Publishing to the world.** DevNotes is a personal notebook now: the public home page, tag and series pages, search, RSS, sitemap, reading list and offline reading are gone. A note is `private`, or `unlisted` (anyone with the link can open it; never listed, never indexed). Notes that were `published` became `unlisted`, so their links still open. The database refuses `published` from now on. Apply `20261212000100_no_public_notes` BEFORE deploying and `20261212000200_drop_public_functions` AFTER.
 - The "Mentioned in" list, "Keep reading", the series box and the author line on a shared page: a shared note shows nothing about your other notes. `[[links]]` show as plain text there.

@@ -27,7 +27,8 @@ Cổng local là 54421 (API) và 54422 (DB) nên chạy được cùng lúc vớ
 | `RESEND_API_KEY`, `REVIEW_EMAIL_TO`, `REVIEW_EMAIL_FROM` | Vercel (Production) | Email nhắc ôn (tuỳ chọn) |
 | `OPENAI_API_KEY` | Vercel (Production) + `.env.local` | Khoá cho các tính năng AI (tuỳ chọn; thiếu thì nút AI bị khoá). **Đặt hạn mức chi tiêu hằng tháng** ở platform.openai.com |
 | `OPENAI_MODEL`, `OPENAI_LIGHT_MODEL`, `OPENAI_REASONING_EFFORT`, `OPENAI_BASE_URL` | Như trên | Tuỳ chọn: model, model nhẹ cho việc nhỏ, mức suy luận, địa chỉ API. Ý nghĩa và giá trị mặc định ở [ai/README.md](ai/README.md) mục 4 |
-| `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | **Chỉ `.env.local` ở máy cá nhân** | `create-admin`, `import:notes`, `backup`. **Không bao giờ đặt service-role key lên Vercel**: app không cần. |
+| `SUPABASE_SERVICE_ROLE_KEY` | `.env.local` và **Vercel (bí mật, Production)** nếu bạn muốn mời người từ trang People | Tạo/đổi/xoá tài khoản. Nó **bỏ qua mọi quy tắc bảo mật**: chỉ ở server, không bao giờ `NEXT_PUBLIC_`. Mỗi action dùng nó đều kiểm chủ site trước. Thiếu thì trang People báo thiếu key. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | **Chỉ `.env.local` ở máy cá nhân** | `create-admin` (tạo chủ site đầu tiên). |
 
 ## 3. Kiểm tra nhanh
 

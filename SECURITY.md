@@ -39,4 +39,4 @@ Please give a reasonable time to fix a problem before you disclose it publicly.
 
 The threat model, the layers of protection and the known remaining risks are described (in Vietnamese) in [docs/security.md](docs/security.md).
 In short: access rules are enforced in the database with row level security, there is a single admin account and no public sign-up, Markdown is rendered
-without raw HTML, and the service-role key is never placed on the hosting platform.
+without raw HTML, and the service-role key (needed only by the People page) is used in one server-only file, after the caller has been proven to be the owner of the site.

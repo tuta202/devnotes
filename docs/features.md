@@ -34,6 +34,15 @@ Trang `/p/<slug>` là trang **duy nhất** mở được mà không cần đăng
 - **Danh sách bài của bạn** (`/admin`) phân trang 25 bài mỗi trang và giữ bộ lọc trạng thái (All / Private / Anyone with the link); ô tìm theo tiêu đề hoặc slug.
 - **Giao diện tối** theo hệ thống hoặc chọn tay, không nháy khi tải trang.
 
+## 3b. Nhiều người dùng (trang People)
+
+Mỗi người có tài khoản và một sổ ghi chú **riêng**: bài, tag, series, lịch ôn, quiz và ảnh của ai thì người đó thấy; chủ site cũng không đọc được bài của người khác. **Chủ site** (tài khoản có dòng trong `admins`) thấy thêm mục **People**:
+- **Add person:** email + mật khẩu tạm (có nút Generate và Copy). Người được mời **buộc phải tự đặt mật khẩu mới** ở lần đăng nhập đầu; chỉ trang đổi mật khẩu mở được cho tới khi xong.
+- **Manage:** đổi email, đặt mật khẩu mới (người đó bị đăng xuất khỏi mọi thiết bị), xoá tài khoản (gõ lại email để xác nhận; mất mọi bài và ảnh của người đó).
+- **Recent activity:** nhật ký ai làm gì với tài khoản nào. Ghi lại việc tạo, đặt lại mật khẩu, đổi email, xoá; không ghi nội dung bài.
+- Ai cũng đổi được mật khẩu của chính mình ở menu tài khoản (Change password).
+- Hiện chỉ chủ site dùng được các tính năng AI; hạn mức theo người là bước tiếp theo.
+
 ## 4. Chia sẻ
 
 Đổi trạng thái một bài sang **Anyone with the link**, rồi bấm **Open shared page** để lấy địa chỉ. Người nhận mở được ngay, không cần tài khoản. Trang có `noindex` và `robots.txt` cấm toàn bộ, nên công cụ tìm kiếm không lập chỉ mục. Mỗi bài có ảnh xem trước riêng 1200×630 (tiêu đề, thẻ, ngày) và thẻ Open Graph/Twitter, để link dán vào chat hiện thành thẻ đẹp. Đổi bài về `private` hoặc xoá bài là liên kết ngừng mở được ngay. Đổi **slug** làm liên kết cũ hỏng.
