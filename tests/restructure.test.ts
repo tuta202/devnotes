@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AiError, MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, buildMessages, callRestructure, cleanResult, missingFrom, restructureMaxTokens, resultSchema, shrunkTo, wordCount } from "@/lib/restructure";
+import { AiError, addedIn, MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, MAX_NOTES_JOINED, MAX_PART_CHARS, MIN_LAST_PART_CHARS, PART_SOFT_MAX_CHARS, SINGLE_CALL_MAX_CHARS, SYSTEM_PROMPT, buildMessages, callRestructure, cleanResult, joinParts, missingFrom, oversizedPart, restructureMaxTokens, restructureNote, resultSchema, shrunkTo, splitForRestructure, wordCount } from "@/lib/restructure";
 import { escapeTags } from "@/lib/ai";
 
 const good = { content_md: "## Images\n\nText", notes: [{ kind: "merged", text: "Two lines about images were merged." }] };
@@ -217,5 +217,280 @@ describe("restructureMaxTokens", () => {
 describe("escapeTags", () => {
   it("breaks a closing tag written with spaces or capitals, and leaves other tags alone", () => {
     expect(escapeTags("a </notes> b </ NOTES > c </post> d <b>", "notes")).toBe("a <\\/notes> b <\\/NOTES> c </post> d <b>");
+  });
+});
+
+describe("limits and the prompt", () => {
+  it("accepts notes up to 60,000 characters, in one call up to 30,000", () => {
+    expect(MAX_INPUT_CHARS).toBe(60_000);
+    expect(SINGLE_CALL_MAX_CHARS).toBe(30_000);
+    expect(MAX_PART_CHARS).toBe(SINGLE_CALL_MAX_CHARS);
+  });
+  it("tells the model to choose the heading levels itself, whatever the notes use", () => {
+    expect(SYSTEM_PROMPT).toMatch(/heading levels of the notes are often wrong/i);
+    expect(SYSTEM_PROMPT).toMatch(/no level is ever skipped/i);
+  });
+  it("marks a part for the model, and only when it is a part", () => {
+    expect(buildMessages({ content: "a", part: { index: 2, of: 3 } })[1].content).toContain("<part>2 of 3</part>\n<notes>\na\n</notes>");
+    expect(buildMessages({ content: "a" })[1].content).not.toContain("<part>");
+    expect(SYSTEM_PROMPT).toMatch(/<part> block/);
+  });
+});
+
+/** A note of `sections` sections, each with a heading of `level` and about `size` characters of text. */
+const note = (sections: number, size: number, level = 2) =>
+  Array.from({ length: sections }, (_, i) => `${"#".repeat(level)} Section ${i + 1}\n\n${`Paragraph ${i + 1}. `.repeat(Math.ceil(size / 13)).trim()}`).join("\n\n");
+
+describe("splitForRestructure", () => {
+  it("leaves a note of up to 30,000 characters whole", () => {
+    expect(splitForRestructure("short note")).toEqual(["short note"]);
+    const n = note(10, 2_900);
+    expect(n.length).toBeLessThanOrEqual(SINGLE_CALL_MAX_CHARS);
+    expect(splitForRestructure(n)).toEqual([n]);
+  });
+  it("cuts a longer note at its headings into parts that all fit, and joining them gives the note back", () => {
+    const n = note(30, 1_900); // about 60,000 characters
+    expect(n.length).toBeGreaterThan(55_000);
+    const parts = splitForRestructure(n);
+    expect(parts.length).toBeGreaterThanOrEqual(3);
+    expect(parts.length).toBeLessThanOrEqual(4);
+    for (const p of parts) expect(p.length).toBeLessThanOrEqual(PART_SOFT_MAX_CHARS);
+    for (const p of parts.slice(1)) expect(p).toMatch(/^## Section/); // every cut is at a heading
+    expect(parts.join("\n\n")).toBe(n);
+  });
+  it("cuts at a heading of ANY level (the levels of a raw note are often wrong)", () => {
+    const n = note(30, 1_900, 4);
+    const parts = splitForRestructure(n);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts.slice(1)) expect(p).toMatch(/^#### Section/);
+    expect(parts.join("\n\n")).toBe(n);
+  });
+  it("never cuts inside a code block, and a heading-looking line inside code is not a cut", () => {
+    const code = `\`\`\`bash\n# not a heading\n${"echo line\n\n".repeat(900)}\`\`\``;
+    const n = `${note(8, 3_000)}\n\n${code}\n\n${note(8, 3_000)}`;
+    expect(n.length).toBeGreaterThan(SINGLE_CALL_MAX_CHARS);
+    const parts = splitForRestructure(n);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) expect((p.match(/^\s*```/gm) ?? []).length % 2).toBe(0);
+    expect(parts.join("\n\n")).toBe(n.replace(/\n{3,}/g, "\n\n"));
+  });
+  it("cuts between paragraphs when there are no headings at all", () => {
+    const n = Array.from({ length: 60 }, (_, i) => `Paragraph ${i}. `.repeat(70).trim()).join("\n\n");
+    const parts = splitForRestructure(n);
+    expect(n.length).toBeGreaterThan(SINGLE_CALL_MAX_CHARS);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) expect(p.length).toBeLessThanOrEqual(PART_SOFT_MAX_CHARS);
+    expect(parts.join("\n\n")).toBe(n);
+  });
+  it("joins a tiny last part to the one before it", () => {
+    const n = `${note(16, 1_900)}\n\n## Last\n\nA few words.`;
+    const parts = splitForRestructure(n);
+    expect(parts.at(-1)!.length).toBeGreaterThanOrEqual(MIN_LAST_PART_CHARS);
+    expect(parts.at(-1)).toContain("A few words.");
+  });
+  it("handles Windows line endings", () => {
+    expect(splitForRestructure(note(30, 1_900).replace(/\n/g, "\r\n")).every((p) => !p.includes("\r"))).toBe(true);
+  });
+  it("reports a block that cannot be cut and is too long for one call", () => {
+    const wall = "word ".repeat(7_000); // 35,000 characters, no blank line
+    expect(oversizedPart(splitForRestructure(`${note(2, 3_000)}\n\n${wall}`))).toBeGreaterThan(MAX_PART_CHARS);
+    expect(oversizedPart(splitForRestructure(note(30, 1_900)))).toBeNull();
+    expect(oversizedPart(["short"])).toBeNull();
+  });
+});
+
+describe("joinParts", () => {
+  it("joins the texts in order and keeps every note, up to a limit", () => {
+    const r = joinParts([
+      { content_md: "A", notes: [{ kind: "unclear", text: "a1" }] },
+      { content_md: "B", notes: [] },
+      { content_md: "C", notes: Array.from({ length: 30 }, (_, i) => ({ kind: "missing" as const, text: `c${i}` })) },
+    ]);
+    expect(r.content_md).toBe("A\n\nB\n\nC");
+    expect(r.notes[0].text).toBe("a1");
+    expect(r.notes).toHaveLength(MAX_NOTES_JOINED);
+  });
+});
+
+describe("restructureNote", () => {
+  const long = note(30, 1_900);
+  const partOf = (init: RequestInit) => /<part>(\d+) of (\d+)<\/part>/.exec(JSON.parse(String(init.body)).messages[1].content);
+  /** Answers each part with "RESULT <n>" and counts the calls (and where a part was asked for twice). */
+  const answering = (fail: (part: number, call: number) => Response | null = () => null) => {
+    const calls: Record<number, number> = {};
+    const f = vi.fn(async (_url: string, init: RequestInit) => {
+      const m = partOf(init);
+      const n = m ? Number(m[1]) : 0;
+      calls[n] = (calls[n] ?? 0) + 1;
+      return fail(n, calls[n]) ?? ok({ content: JSON.stringify({ content_md: `## RESULT ${n}\n\ntext`, notes: [{ kind: "merged", text: `note of part ${n}` }] }) });
+    });
+    return { f: f as unknown as typeof fetch, calls, mock: f };
+  };
+  const base = { apiKey: "sk", model: "m" };
+
+  it("restructures a short note in one call, as before, without a part marker", async () => {
+    const a = answering();
+    const r = await restructureNote({ ...base, content: "short note", fetchImpl: a.f });
+    expect(r.parts).toBe(1);
+    expect(a.mock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String((a.mock.mock.calls[0] as unknown as [string, RequestInit])[1].body)).messages[1].content).not.toContain("<part>");
+  });
+
+  it("restructures a long note part by part, joins the results in order and adds up the tokens", async () => {
+    const a = answering();
+    const r = await restructureNote({ ...base, content: long, fetchImpl: a.f });
+    expect(r.parts).toBeGreaterThanOrEqual(3);
+    expect(a.mock).toHaveBeenCalledTimes(r.parts);
+    expect(r.result.content_md).toBe(Array.from({ length: r.parts }, (_, i) => `## RESULT ${i + 1}\n\ntext`).join("\n\n"));
+    expect(r.result.notes.map((n) => n.text)).toEqual(Array.from({ length: r.parts }, (_, i) => `note of part ${i + 1}`));
+    expect(r.usage).toEqual({ prompt: 10 * r.parts, completion: 20 * r.parts, total: 30 * r.parts });
+  });
+
+  it("sends the parts side by side, not one after the other", async () => {
+    let running = 0;
+    let peak = 0;
+    const f = (async () => {
+      running++;
+      peak = Math.max(peak, running);
+      await new Promise((r) => setTimeout(r, 15));
+      running--;
+      return ok({ content: JSON.stringify({ content_md: "## x", notes: [] }) });
+    }) as unknown as typeof fetch;
+    await restructureNote({ ...base, content: long, fetchImpl: f });
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(3);
+  });
+
+  it("tries a part once more after a failure that can pass, and the note still works", async () => {
+    const a = answering((part, call) => (part === 2 && call === 1 ? reply({}, { status: 500 }) : null));
+    const r = await restructureNote({ ...base, content: long, fetchImpl: a.f });
+    expect(a.calls[2]).toBe(2);
+    expect(r.result.content_md).toContain("RESULT 2");
+  });
+
+  it("gives up when a part fails again, throws that error and says what the answered calls cost", async () => {
+    const a = answering((part) => (part === 2 ? reply({}, { status: 500 }) : null));
+    const err = await restructureNote({ ...base, content: long, fetchImpl: a.f }).catch((e) => e);
+    expect(err).toBeInstanceOf(AiError);
+    expect(err.code).toBe("upstream");
+    expect(a.calls[2]).toBe(2); // asked twice, not three times
+    expect(err.usage.total).toBeGreaterThanOrEqual(30); // the parts that were answered were paid for
+  });
+
+  it("does not retry what would come back the same (a refusal, a bad key), and stops at once", async () => {
+    const a = answering((part) => (part === 1 ? reply({}, { status: 401 }) : null));
+    const err = await restructureNote({ ...base, content: long, fetchImpl: a.f }).catch((e) => e);
+    expect(err.code).toBe("auth");
+    expect(a.calls[1]).toBe(1);
+  });
+
+  it("stops the parts in flight when the caller goes away", async () => {
+    const ctl = new AbortController();
+    const f = ((_url: string, init: RequestInit) =>
+      new Promise((_res, rej) => {
+        init.signal?.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" })));
+        setTimeout(() => ctl.abort(), 5);
+      })) as unknown as typeof fetch;
+    const err = await restructureNote({ ...base, content: long, fetchImpl: f, signal: ctl.signal }).catch((e) => e);
+    expect(err).toBeInstanceOf(AiError);
+    expect(err.code).toBe("cancelled");
+  });
+
+  it("asks each part for room by its own size", async () => {
+    const a = answering();
+    await restructureNote({ ...base, content: long, fetchImpl: a.f });
+    const limits = a.mock.mock.calls.map((c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)).max_completion_tokens as number);
+    for (const n of limits) expect(n).toBeLessThan(restructureMaxTokens(long.length));
+  });
+});
+
+describe("addedIn", () => {
+  const source = [
+    "docker notes",
+    "an image is a read-only template. run `docker images` to list them. port 8080 is used.",
+    "containers run images; see https://docs.docker.com/engine/ for more. the daemon is called dockerd, config in /etc/docker/daemon.json.",
+    "steps: 1. pull the image 2. run it",
+    "```bash",
+    "docker run -d -p 8080:80 nginx",
+    "```",
+    "tcp is used between client and daemon. [[Volumes]] are covered elsewhere.",
+  ].join("\n\n");
+
+  it("finds nothing when the text was only reworded and reorganised", () => {
+    const out = [
+      "A short introduction to Docker and its basics.",
+      "## Images And Containers",
+      "An image is a read-only template. To list the images, run `docker images`.",
+      "Port 8080 is used. For more, see https://docs.docker.com/engine/.",
+      "> [!TIP] Remember\n> The daemon is called dockerd.",
+      "```bash\ndocker run -d -p 8080:80 nginx\n```",
+      "### Steps",
+      "1. Pull the image.\n2. Run it.",
+      "- Config lives in /etc/docker/daemon.json.\n- TCP is used between the client and the daemon.",
+      "```mermaid\nflowchart LR\n  A[Client] --> B[Daemon]\n```",
+      "See [[Volumes]].",
+    ].join("\n\n");
+    expect(addedIn(source, out)).toEqual([]);
+  });
+
+  it("reports a figure, a link, a command, a code line, a name and a code-like word that the original does not have", () => {
+    const out = [
+      "## Containers",
+      "Port 8080 is used, and port 9090 for metrics. Docs: https://evil.example/x and `docker prune`.",
+      "```bash\ndocker run -d -p 8080:80 nginx\ndocker rm -f web\n```",
+      "Unlike UDP, it uses the kube_proxy setting, with Kubernetes in front. See [[Networking]] and ![diagram](./d.png).",
+    ].join("\n\n");
+    const got = addedIn(source, out);
+    const has = (kind: string, text: string) => got.some((a) => a.kind === kind && a.text === text);
+    expect(has("number", "9090")).toBe(true);
+    expect(has("link", "https://evil.example/x")).toBe(true);
+    expect(has("inline code", "docker prune")).toBe(true);
+    expect(has("code", "docker rm -f web")).toBe(true);
+    expect(has("term", "UDP")).toBe(true);
+    expect(has("term", "kube_proxy")).toBe(true);
+    expect(has("term", "Kubernetes")).toBe(true);
+    expect(has("wiki link", "[[Networking]]")).toBe(true);
+    expect(has("image", "./d.png")).toBe(true);
+    // what IS in the original is not reported
+    expect(got.some((a) => ["8080", "docker run -d -p 8080:80 nginx", "https://docs.docker.com/engine/"].includes(a.text))).toBe(false);
+  });
+
+  it("does not take a capital for a name at the start of a sentence, a list item, a cell, after a colon or in a heading", () => {
+    const out = "Docker is common.\n\n## Overview Of Docker\n\n- Containers: Isolated.\n- Images: Templates.\n\n| Part | Role |\n|---|---|\n| Daemon | Runs things |\n\n1. Pull. 2. Run.";
+    expect(addedIn("docker is common. containers: isolated. images: templates. daemon runs things. pull. run.", out).filter((a) => a.kind === "term")).toEqual([]);
+  });
+
+  it("reports a name in the middle of a sentence, in any language", () => {
+    expect(addedIn("Docker chạy trên cổng 8080.", "Docker chạy trên cổng 8080 và dùng Kubernetes để điều phối.").map((a) => a.text)).toEqual(["Kubernetes"]);
+  });
+
+  it("ignores case and accents of the name's case, the original's code, and a trailing full stop", () => {
+    expect(addedIn("use tcp and nginx. ```\nSELECT 1; -- MyTable\n```", "Use TCP. Query MyTable. Uses NGINX.").filter((a) => a.kind === "term")).toEqual([]);
+  });
+
+  it("accepts code that was inline and is now in a block, merged blocks, and re-indented code", () => {
+    const src = "Run `docker ps -a` then:\n\n```sh\nif true; then\n  echo hi\nfi\n```\n\n```sh\nls -la\n```";
+    const out = "```sh\n    if true; then\n      echo hi\n    fi\n\nls -la\ndocker ps -a\n```";
+    expect(addedIn(src, out)).toEqual([]);
+  });
+
+  it("leaves a diagram the AI was allowed to draw alone, but not other code it made up", () => {
+    const out = "```mermaid\nflowchart LR\n  A --> B\n```\n\n```python\nprint('invented')\n```";
+    expect(addedIn("some text", out)).toEqual([{ kind: "code", text: "print('invented')" }]);
+  });
+
+  it("does not take callout labels, list numbers or one-digit figures for something new", () => {
+    expect(addedIn("tips and steps", "> [!WARNING] Careful\n> 1. First 2. Second\n\nVersion 3 is out.")).toEqual([]);
+  });
+
+  it("lists each thing once", () => {
+    const got = addedIn("text", "Port 9090 and again 9090, plus UDP and udp.");
+    expect(got.filter((a) => a.text === "9090")).toHaveLength(1);
+    expect(got.filter((a) => a.kind === "term")).toHaveLength(1);
+  });
+
+  it("finds nothing for an identical text or an empty one", () => {
+    expect(addedIn(source, source)).toEqual([]);
+    expect(addedIn("", "")).toEqual([]);
   });
 });

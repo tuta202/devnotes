@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MarkdownPreview } from "@/components/markdown-preview";
+import { OutlineCompare } from "@/components/outline-compare";
 import { Button } from "@/components/ui/button";
 import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/input";
-import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, shrunkTo, type Missing, type NoteKind, type RestructureResult, type Usage } from "@/lib/restructure";
+import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, SINGLE_CALL_MAX_CHARS, shrunkTo, splitForRestructure, type Added, type Missing, type NoteKind, type RestructureResult, type Usage } from "@/lib/restructure";
 
 export const IconSparkle = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
@@ -15,7 +16,7 @@ export const IconSparkle = ({ className }: { className?: string }) => (
   </svg>
 );
 
-type Answer = { result: RestructureResult; missing: Missing[]; words: { before: number; after: number }; usage: Usage };
+type Answer = { result: RestructureResult; missing: Missing[]; added?: Added[]; words: { before: number; after: number }; usage: Usage; parts?: number };
 
 const PRESETS = [
   { label: "Short and to the point", text: "Keep it short and to the point." },
@@ -56,6 +57,8 @@ export function RestructureDialog({
   }, [open]);
 
   const tooLong = content.length > MAX_INPUT_CHARS;
+  // A note over the size of one call is restructured in parts, side by side: say so before the click (the same cut the server makes).
+  const partCount = useMemo(() => (content.length > SINGLE_CALL_MAX_CHARS && !tooLong ? splitForRestructure(content).length : 1), [content, tooLong]);
 
   async function run() {
     abort.current?.abort();
@@ -138,6 +141,12 @@ export function RestructureDialog({
           </p>
         )}
 
+        {partCount > 1 && !tooLong && (
+          <p role="status" className="rounded-lg bg-surface-2 px-3 py-2 text-meta text-fg-muted">
+            This is a long note ({content.length.toLocaleString("en-US")} characters). It is cut at its headings into {partCount} parts that are restructured at the same time and joined in order. It still counts as one AI use. Sections are not moved from one part to another, and each part gets its own heading levels.
+          </p>
+        )}
+
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" onClick={() => void run()} disabled={phase === "loading" || tooLong || content.trim() === ""}>
             <IconSparkle className="size-4" /> {phase === "loading" ? "Working…" : phase === "done" || phase === "error" ? "Restructure again" : "Restructure"}
@@ -148,7 +157,7 @@ export function RestructureDialog({
                 Cancel
               </Button>
               <span role="status" className="text-meta text-fg-muted">
-                This can take up to a minute for a long note.
+                {partCount > 1 ? `Working on ${partCount} parts at once. This can take a couple of minutes.` : "This can take up to a minute for a long note."}
               </span>
             </>
           )}
@@ -175,6 +184,8 @@ export function RestructureDialog({
               </section>
             </div>
 
+            <OutlineCompare before={content} after={r.content_md} />
+
             {shrunkTo(answer.words.before, answer.words.after) !== null && (
               <p role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
                 The result is {Math.round((shrunkTo(answer.words.before, answer.words.after) ?? 0) * 100)}% as long as your original ({answer.words.after.toLocaleString("en-US")} of {answer.words.before.toLocaleString("en-US")} words). That is expected if you asked for a short version; otherwise some ideas may have been dropped, so read the original beside it before you use this one.
@@ -192,6 +203,20 @@ export function RestructureDialog({
                   ))}
                 </ul>
                 {answer.missing.length > 12 && <p>…and {answer.missing.length - 12} more.</p>}
+              </div>
+            )}
+
+            {answer.added && answer.added.length > 0 && (
+              <div role="status" className="space-y-1.5 rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
+                <p className="font-medium">May be new: these are in the result but not in your original (code, links, figures, names). Check that the AI did not add them. A fact added in plain words is not caught, so read the result too.</p>
+                <ul className="list-disc space-y-0.5 pl-5">
+                  {answer.added.slice(0, 12).map((a, i) => (
+                    <li key={i} className="break-words">
+                      {a.kind}: <code className="rounded bg-surface px-1 py-0.5 text-label">{a.text.length > 140 ? `${a.text.slice(0, 140)}…` : a.text}</code>
+                    </li>
+                  ))}
+                </ul>
+                {answer.added.length > 12 && <p>…and {answer.added.length - 12} more.</p>}
               </div>
             )}
 
@@ -217,7 +242,7 @@ export function RestructureDialog({
                 Keep my original
               </Button>
               <span className="ml-auto text-label text-fg-muted">
-                {answer.usage.total.toLocaleString("en-US")} tokens used ({answer.usage.prompt.toLocaleString("en-US")} in, {answer.usage.completion.toLocaleString("en-US")} out)
+                {answer.parts && answer.parts > 1 ? `${answer.parts} parts · ` : ""}{answer.usage.total.toLocaleString("en-US")} tokens used ({answer.usage.prompt.toLocaleString("en-US")} in, {answer.usage.completion.toLocaleString("en-US")} out)
               </span>
             </div>
           </div>

@@ -129,7 +129,7 @@ sequenceDiagram
 
 | Giới hạn | Giá trị |
 |---|---|
-| Restructure: chữ vào | ≤ 30.000 ký tự (dài hơn bị từ chối); yêu cầu thêm ≤ 300 ký tự |
+| Restructure: chữ vào | ≤ 60.000 ký tự (dài hơn bị từ chối); từ 30.000 trở lên được **cắt thành phần** và gọi AI song song (xem [restructure-and-suggest.md](restructure-and-suggest.md) mục 1.3); yêu cầu thêm ≤ 300 ký tự |
 | Suggest: chữ gửi đi | 12.000 ký tự đầu |
 | Quiz: bài | từ khoảng 120 tới 60.000 ký tự (bài trên 8.000 ký tự được viết câu hỏi theo nhóm, xem "Bài dài") |
 | Quiz: bộ câu hỏi / mỗi lần hỏi | 6-40 câu / 1-20 câu do bạn chọn (hoặc tick từng câu) |
@@ -162,7 +162,7 @@ Lỗi hiện trong hộp thoại là **một câu cố định**. Chi tiết th�
 | The result did not fit in one answer | `too_long_output` (502) | Bài quá dài so với giới hạn đầu ra | Tách bài làm hai |
 | The AI returned an answer that could not be used | `bad_output` (502) | Model trả sai hình dạng JSON | Bấm lại; nếu lặp lại, xem log |
 | The AI declined to process this text | `refused` (502) | Model từ chối nội dung | Đổi nội dung |
-| This note is N characters; the limit is 30,000 (hoặc "the limit for a quiz is 60,000") | `too_long` (413) | Quá giới hạn | Tách bài |
+| This note is N characters; the limit is 60,000 (hoặc "the limit for a quiz is 60,000"; hoặc "A part of this note … cannot be split" khi một khối không có heading/dòng trống nào dài quá 30.000) | `too_long` (413) | Quá giới hạn | Tách bài |
 | This post is too short to ask questions about | `too_short` (422) | Bài dưới ~120 ký tự | Viết thêm |
 | These questions are no longer saved | `stale_questions` (409) | Bộ câu hỏi vừa bị thay | Bắt đầu quiz mới |
 | Every question was written from text that has changed since | `all_outdated` (409) | Mọi câu đều lỗi thời, mà bạn không tick câu nào | Viết lại bộ, hoặc tick các câu muốn dùng |
