@@ -33,6 +33,8 @@ Cron chạy 01:00 UTC mỗi ngày (`vercel.json`) = khoảng 08:00 giờ Việt 
 3. Model, mức suy luận, giới hạn, thời gian chờ và bảng lỗi: [ai/README.md](ai/README.md) mục 4 và 6.
 4. **Restructure cho note dài (30.000 – 60.000 ký tự):** được cắt thành phần và gọi AI **tối đa 3 lần cùng lúc**, nên một lượt dùng của người dùng có thể tốn gấp 3-4 lần token của note ngắn (hạn mức tính theo *lượt*, không theo token; xem token đã dùng ở hộp thoại và ở trang People). Route đặt `maxDuration = 120` giây (gọi model bị cắt sau 110 giây). **Chưa đo với OpenAI thật**: nếu bạn thấy "The AI took too long" với note lớn, kiểm tra giới hạn thời gian của function theo **gói Vercel** của bạn (gói Hobby có thể thấp hơn 120 giây), rồi cân nhắc `OPENAI_REASONING_EFFORT=low`, hoặc đổi `PART_CONCURRENCY` / `PART_TARGET_CHARS` trong `src/lib/restructure.ts`.
 
+5. **Chi phí OpenAI và cache prompt:** mặc định mỗi lần gọi yêu cầu OpenAI **không ghi** prompt vào cache của nó (`OPENAI_PROMPT_CACHE`, mặc định đã đúng; chỉ đặt `auto` nếu cố ý muốn bật lại). Lý do: GPT-5.6+ tính phí ghi 1,25× mà app không bao giờ đọc lại, tức khoảng 5 đến 7% chi phí bỏ đi. Sau khi deploy, xem trang Usage của OpenAI vài ngày: số token "cache write" phải về 0. Muốn xem chi tiết từng lần gọi, đặt `OPENAI_LOG_USAGE=1` (log server, không có nội dung ghi chú). Không có migration cho thay đổi này. Chi tiết: [ai/prompt-caching.md](ai/prompt-caching.md).
+
 ## 3b. Mời và quản lý người dùng (trang People)
 
 Chỉ **chủ site** thấy mục **People** (biểu tượng nhóm người ở thanh bên). Cần `SUPABASE_SERVICE_ROLE_KEY` trên Vercel (bí mật, Production) rồi redeploy.

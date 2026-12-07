@@ -408,7 +408,7 @@ export function summarize(grades: Grade[]): { points: number; total: number; per
 
 /* ───────────── the two calls ───────────── */
 
-export type Call = { apiKey: string; model: string; baseUrl?: string; reasoningEffort?: string; signal?: AbortSignal; fetchImpl?: typeof fetch };
+export type Call = { apiKey: string; model: string; baseUrl?: string; reasoningEffort?: string; promptCache?: "explicit" | "auto"; signal?: AbortSignal; fetchImpl?: typeof fetch };
 
 export async function callQuestions(o: Call & { messages: Message[]; count: number }): Promise<{ questions: QuizQuestion[]; usage: Usage }> {
   const { data, usage } = await callStructured({ ...o, schemaName: "quiz_questions", jsonSchema: QUESTIONS_JSON_SCHEMA, schema: questionsSchema, maxCompletionTokens: 10_000 });

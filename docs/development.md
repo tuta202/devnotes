@@ -9,6 +9,7 @@ npm test                 # Vitest
 npm run lint && npx tsc --noEmit
 npm run build            # tạo lại .next/types; xem bẫy bên dưới
 npm run check:ui-sync    # bộ UI dùng chung phải khớp ../cloud-cert-prep
+npm run ai:cache-probe   # (tuỳ chọn, cần OPENAI_API_KEY) đo cache prompt của OpenAI, khoảng 17 lần gọi, chưa tới 1 cent; xem ai/prompt-caching.md
 npm run check:security   # hai người dùng thử tấn công nhau (cần Supabase local, đã áp mọi migration)
 ```
 

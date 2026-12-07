@@ -8,6 +8,7 @@ nào, code chạy ra sao, dữ liệu nằm ở đâu) nằm ở hai trang riên
 |---|---|
 | [restructure-and-suggest.md](restructure-and-suggest.md) | Restructure with AI và Suggest details: làm việc trên chữ của một bài |
 | [quiz.md](quiz.md) | Quiz me: bộ câu hỏi, đoạn nguồn, chọn câu, chấm, cảnh báo khi bài đổi (nghiệp vụ kèm ví dụ, rồi kỹ thuật) |
+| [prompt-caching.md](prompt-caching.md) | Cache prompt của OpenAI (GPT-5.6+): các thí nghiệm đã đo, đối chiếu với tài liệu, vì sao app không dựa vào cache |
 
 Tài liệu liên quan: [../architecture.md](../architecture.md) (trình soạn thảo), [../data-model.md](../data-model.md) (bảng quiz), [../security.md](../security.md) mục 2.6,
 [../getting-started.md](../getting-started.md) (biến môi trường), [../operations.md](../operations.md) (áp migration và deploy tính năng AI).
@@ -122,9 +123,13 @@ sequenceDiagram
 | `OPENAI_MODEL` | `gpt-6-luna` | Model chính (Restructure, Quiz). Tên mặc định **chưa kiểm chứng** trên tài khoản thật: nếu không tồn tại, hộp thoại báo lỗi `bad_model` (xem bảng lỗi) và log server có chi tiết |
 | `OPENAI_LIGHT_MODEL` | = `OPENAI_MODEL` | Model nhẹ hơn cho việc nhỏ (Suggest details) |
 | `OPENAI_REASONING_EFFORT` | `low` | `minimal` / `low` / `medium` / `high` hoặc `off` (không gửi). Thấp hơn = nhanh và rẻ hơn. Model không nhận tham số (trả 400 nhắc tới `reasoning`) được gọi lại không kèm nó |
+| `OPENAI_PROMPT_CACHE` | (không đặt) | Mặc định mỗi lần gọi gửi `prompt_cache_options: {mode: "explicit"}` để OpenAI **không ghi** prompt vào cache (GPT-5.6+ tính phí ghi 1,25× mà app không bao giờ đọc lại). `auto` = trả về mặc định của OpenAI. Model không nhận tham số (400 nhắc tới `prompt_cache`) được gọi lại không kèm nó. Chi tiết và số đo: [prompt-caching.md](prompt-caching.md) |
+| `OPENAI_LOG_USAGE` | (không đặt) | `1` = server ghi mỗi lần gọi model một dòng chi tiết token (gồm số token đọc/ghi cache), không ghi nội dung ghi chú |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Endpoint tương thích OpenAI khác (proxy, hoặc máy chủ giả khi thử) |
 
 Đặt **hạn mức chi tiêu hằng tháng** ở platform.openai.com. Mỗi hộp thoại hiện **số token đã dùng** để bạn thấy chi phí.
+
+**Chi phí và cache prompt (GPT-5.6+).** Với GPT-5.6 trở lên, OpenAI tự ghi mọi prompt dài vào cache và tính **1,25×** giá input cho lần ghi; chỉ khi chính phần đầu đó được gửi lại thì mới đọc được với giá 0,1×. App này không bao giờ gửi lại cùng một phần đầu (mỗi lần là một ghi chú, một phần hoặc một schema khác, và đổi schema là mất cache), nên phí ghi là tiền bỏ đi, khoảng 5 đến 7% tổng chi phí. Vì vậy `callStructured` gửi `prompt_cache_options: {mode: "explicit"}` để **không ghi cache** (biến `OPENAI_PROMPT_CACHE=auto` bật lại). Phần lớn chi phí còn lại là **token đầu ra** (khoảng 70% ở bài đo viết bộ câu hỏi, tới 80% với bài dài), nên đòn bẩy lớn hơn nằm ở độ dài câu trả lời, không phải ở cache. Số đo, bảng đối chiếu với tài liệu OpenAI và cách chạy lại: [prompt-caching.md](prompt-caching.md).
 
 **Giới hạn đang áp dụng**
 
@@ -178,6 +183,7 @@ Lỗi hiện trong hộp thoại là **một câu cố định**. Chi tiết th�
 - **Unit test (không cần mạng):** `tests/restructure.test.ts` (prompt, `missingFrom`, `shrunkTo`, `cleanResult`, ánh xạ lỗi, thử lại không kèm reasoning) và `tests/suggest-quiz.test.ts` (Suggest; viết câu hỏi; chia bài thành nhóm và chia số câu; đánh số khối, đoạn nguồn, `bestBlocks`; chọn câu và bỏ câu lỗi thời; chấm, thử lại câu bị bỏ sót, điểm và gợi ý; `outdatedFlags`; `notesForGrading`; thẻ dữ liệu không bị đóng sớm). Lệnh gọi API được thay bằng `fetch` giả. Chạy `npm test`.
 - **Chưa thử trên giao diện và model thật:** panel Quiz kiểu mới (mở là thấy bộ câu hỏi, tick câu, chọn số câu và random, khung xác nhận viết lại), việc lưu và dùng **đoạn nguồn**, và cảnh báo **câu lỗi thời** mới chỉ được kiểm bằng unit test và kiểm tra kiểu. Cần thử bằng tay: viết bộ cho một bài thật, kiểm đoạn nguồn model chọn có hợp lý không, sửa bài rồi xem nhãn *Out of date*, làm một quiz và chấm bằng AI.
 - **Đã thử tay trước khi quiz đổi thiết kế:** một máy chủ OpenAI giả (nhận `response_format.json_schema.name` rồi trả JSON mẫu) kết hợp trình duyệt cho luồng Restructure → Use this version → Suggest tự mở → Undo AI → Save và kiểm bản cũ nằm trong History; các trường hợp lỗi (415, 400, 413, 409, chưa có khoá). Hàm và chính sách DB của quiz được thử trực tiếp bằng SQL (đã rollback) ở phiên bản đầu; hai migration sau (`quiz_limits`, `quiz_source`) chưa có bước thử riêng ngoài việc áp lên DB.
+- **Đã thử với model thật (`gpt-6-luna`, cache prompt):** đường viết câu hỏi thật của app (2 nhóm, 25 câu hỏi) trước và sau khi tắt ghi cache (ghi 5.686 → 0 token, cùng số câu hỏi), 9 thí nghiệm về cách cache hoạt động (`npm run ai:cache-probe`, chạy hai lần cho cùng kết quả), và việc gọi lại không kèm `prompt_cache_options` khi model từ chối (`gpt-5.4-nano`). Chưa thử trên model thật: Restructure, Suggest và chấm bài qua giao diện (chúng dùng chung `callStructured` nên nhận cùng thay đổi, đã kiểm bằng unit test), chất lượng câu hỏi, và hoá đơn thật.
 - **Chưa kiểm chứng:** hành vi của **model thật** (chất lượng sắp xếp, câu hỏi, số khối model chọn làm nguồn, cách chấm) và tên model mặc định. Cần thử vài note thật và chỉnh prompt nếu cần.
 
 - **Đã thử với máy chủ OpenAI giả + trình duyệt (Restructure, thêm gần đây):** note ngắn và note ~45.000 ký tự (3 phần song song, "3 parts · N tokens used"), so sánh dàn ý, khung "May be new", nút "Show all N", và nút **Fix heading levels** (Apply, Undo, gõ thêm thì nút Undo biến mất). Phần chia phần có test đơn vị (cắt không bao giờ trong khối code, heading không bị tách khỏi đoạn bên dưới, song song, thử lại một lần, cộng token khi lỗi, dừng khi trình duyệt rời đi). **Chưa thử với model thật:** thời gian một lần gọi ~20.000 ký tự trong giới hạn 120 giây, chất lượng cấp heading do model đặt, và mức báo nhầm của "May be new".

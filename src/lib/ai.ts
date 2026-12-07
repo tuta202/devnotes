@@ -7,7 +7,20 @@ import type { z } from "zod";
  */
 
 export type Message = { role: "system" | "user"; content: string };
-export type Usage = { prompt: number; completion: number; total: number };
+/** `cached` / `written`: prompt tokens read from / written to the provider's prompt cache. Present only when the API reports them (see cacheOf). */
+export type Usage = { prompt: number; completion: number; total: number; cached?: number; written?: number };
+
+/**
+ * What the API says about the prompt cache for one call. Chat Completions reports `usage.prompt_tokens_details.cached_tokens`; the
+ * newer models also report cache writes (the Responses API names it `cache_write_tokens`; whether Chat Completions does is exactly
+ * what OPENAI_LOG_USAGE is for). Fields the API does not send stay undefined, so a provider without caching changes nothing.
+ */
+export function cacheOf(details: unknown): { cached?: number; written?: number } {
+  if (typeof details !== "object" || details === null) return {};
+  const d = details as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  return { cached: num(d.cached_tokens), written: num(d.cache_write_tokens) };
+}
 
 export type AiErrorCode = "not_configured" | "upstream" | "timeout" | "cancelled" | "refused" | "too_long_output" | "bad_output" | "rate_limited" | "auth" | "bad_model";
 
@@ -47,6 +60,12 @@ export type StructuredCall<T> = {
   baseUrl?: string;
   /** "minimal" | "low" | "medium" | "high"; sent only when set. A model that refuses the field gets the call again without it. */
   reasoningEffort?: string;
+  /**
+   * "explicit" (also when not set): ask OpenAI not to write this prompt to its prompt cache. On GPT-5.6+ every cache write is billed at 1.25x the
+   * input price, and this app never sends the same prompt twice (a different note, part or schema each time), so a write is never read back.
+   * "auto": leave the provider's own default (writes on). A model or endpoint that refuses the field gets the call again without it.
+   */
+  promptCache?: "explicit" | "auto";
   messages: Message[];
   /** Name of the answer's shape, and the same shape as a strict JSON Schema (every field required, nothing extra). */
   schemaName: string;
@@ -68,6 +87,8 @@ export async function callStructured<T>(o: StructuredCall<T>): Promise<{ data: T
     response_format: { type: "json_schema", json_schema: { name: o.schemaName, strict: true, schema: o.jsonSchema } },
   };
   if (o.reasoningEffort) body.reasoning_effort = o.reasoningEffort;
+  // "explicit" mode with no breakpoint placed = nothing is written to the cache (and nothing is read from it).
+  if (o.promptCache !== "auto") body.prompt_cache_options = { mode: "explicit" };
 
   const send = async () => {
     try {
@@ -85,13 +106,14 @@ export async function callStructured<T>(o: StructuredCall<T>): Promise<{ data: T
   };
 
   let res = await send();
-  // A model without reasoning refuses the field with a 400 that names it: ask again without it rather than fail every time.
-  if (res.status === 400 && body.reasoning_effort !== undefined) {
+  // A model or endpoint that does not know an optional field (the reasoning setting, the cache option) refuses it with a 400 that names it:
+  // ask again without that field, one at a time, rather than fail every time. Any other 400 is a real error.
+  for (let attempt = 0; attempt < 2 && res.status === 400; attempt++) {
     const detail = await res.clone().text().catch(() => "");
-    if (/reasoning/i.test(detail)) {
-      delete body.reasoning_effort;
-      res = await send();
-    }
+    if (body.prompt_cache_options !== undefined && /prompt_cache/i.test(detail)) delete body.prompt_cache_options;
+    else if (body.reasoning_effort !== undefined && /reasoning/i.test(detail)) delete body.reasoning_effort;
+    else break;
+    res = await send();
   }
 
   if (!res.ok) {
@@ -105,14 +127,17 @@ export async function callStructured<T>(o: StructuredCall<T>): Promise<{ data: T
     throw new AiError("upstream", `status ${res.status}`);
   }
 
-  let json: { choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } };
+  let json: { choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; prompt_tokens_details?: unknown; completion_tokens_details?: unknown } };
   try {
     json = await res.json();
   } catch {
     throw new AiError("bad_output", "not json");
   }
   const u = json.usage;
-  const usage: Usage = { prompt: u?.prompt_tokens ?? 0, completion: u?.completion_tokens ?? 0, total: u?.total_tokens ?? 0 };
+  const cache = cacheOf(u?.prompt_tokens_details);
+  const usage: Usage = { prompt: u?.prompt_tokens ?? 0, completion: u?.completion_tokens ?? 0, total: u?.total_tokens ?? 0, ...(cache.cached !== undefined && { cached: cache.cached }), ...(cache.written !== undefined && { written: cache.written }) };
+  // Opt-in (server log only, never the text): the raw token details, to see whether the model caches and bills cache writes.
+  if (process.env.OPENAI_LOG_USAGE === "1") console.info(`ai usage (${o.schemaName}, ${o.model}):`, JSON.stringify({ prompt: usage.prompt, completion: usage.completion, prompt_details: u?.prompt_tokens_details ?? null, completion_details: u?.completion_tokens_details ?? null }));
   const choice = json.choices?.[0];
   if (choice?.message?.refusal) throw new AiError("refused", "refused", usage);
   if (choice?.finish_reason === "length") throw new AiError("too_long_output", "length", usage);

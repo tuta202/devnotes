@@ -310,6 +310,7 @@ export type CallOptions = {
   model: string;
   baseUrl?: string;
   reasoningEffort?: string;
+  promptCache?: "explicit" | "auto";
   messages: Message[];
   /** Ceiling for the answer, see restructureMaxTokens. */
   maxCompletionTokens?: number;

@@ -14,12 +14,13 @@ import { getNoteById } from "@/lib/notes";
 export const aiReply = (status: number, body: object) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 export const aiFail = (status: number, code: string, error: string) => aiReply(status, { ok: false, code, error });
 
-export type AiSettings = { apiKey: string; model: string; baseUrl?: string; reasoningEffort?: string };
+export type AiSettings = { apiKey: string; model: string; baseUrl?: string; reasoningEffort?: string; promptCache: "explicit" | "auto" };
 
 /**
  * OPENAI_MODEL (default gpt-6-luna). `light` is for small jobs (suggestions): OPENAI_LIGHT_MODEL if set, else the same model.
  * OPENAI_REASONING_EFFORT: "low" unless set; "off" sends nothing. Restructuring and quizzing need order, not long
  * deliberation, and every reasoning token costs time and money. A model that does not accept it is asked again without.
+ * OPENAI_PROMPT_CACHE: unset = "explicit" (the call does not write the prompt to OpenAI's cache, which is billed and never read back here); "auto" = the provider's default.
  */
 export function aiSettings(apiKey: string, { light = false }: { light?: boolean } = {}): AiSettings {
   const effort = (process.env.OPENAI_REASONING_EFFORT || "low").trim().toLowerCase();
@@ -29,6 +30,8 @@ export function aiSettings(apiKey: string, { light = false }: { light?: boolean 
     model: (light && process.env.OPENAI_LIGHT_MODEL) || main,
     baseUrl: process.env.OPENAI_BASE_URL || undefined,
     reasoningEffort: effort === "off" ? undefined : effort,
+    // OPENAI_PROMPT_CACHE=auto brings back the provider's own caching (GPT-5.6+ bills each cache write at 1.25x; this app never reads one back).
+    promptCache: (process.env.OPENAI_PROMPT_CACHE || "").trim().toLowerCase() === "auto" ? "auto" : "explicit",
   };
 }
 

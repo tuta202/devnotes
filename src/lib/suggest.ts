@@ -56,7 +56,7 @@ export function cleanSuggestion(r: Suggestion, existingSeries: string[]): Sugges
   return { title: squash(r.title).slice(0, 200), tags: parseTags(r.tags).slice(0, MAX_TAGS), series };
 }
 
-export type SuggestCall = { apiKey: string; model: string; baseUrl?: string; reasoningEffort?: string; messages: Message[]; existingSeries: string[]; signal?: AbortSignal; fetchImpl?: typeof fetch };
+export type SuggestCall = { apiKey: string; model: string; baseUrl?: string; reasoningEffort?: string; promptCache?: "explicit" | "auto"; messages: Message[]; existingSeries: string[]; signal?: AbortSignal; fetchImpl?: typeof fetch };
 
 export async function callSuggest({ existingSeries, ...o }: SuggestCall): Promise<{ result: Suggestion; usage: Usage }> {
   const { data, usage } = await callStructured({ ...o, schemaName: "post_details", jsonSchema: SUGGEST_JSON_SCHEMA, schema: suggestionSchema, maxCompletionTokens: 4_000 });

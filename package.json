@@ -11,7 +11,8 @@
     "import:notes": "tsx --env-file=.env.local scripts/import-notes.mts",
     "check:ui-sync": "node scripts/check-ui-sync.mjs",
     "backup": "tsx --env-file=.env.local scripts/backup.mts",
-    "check:security": "node scripts/security-check.mjs"
+    "check:security": "node scripts/security-check.mjs",
+    "ai:cache-probe": "node --env-file=.env.local scripts/ai-cache-probe.mjs"
   },
   "dependencies": {
     "@shikijs/rehype": "^3.0.0",

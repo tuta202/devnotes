@@ -28,7 +28,7 @@ Cổng local là 54421 (API) và 54422 (DB) nên chạy được cùng lúc vớ
 | `CRON_SECRET` | Vercel (Production) | Bí mật ≥ 16 ký tự; Vercel Cron gửi nó; DB lưu **băm SHA-256** của nó |
 | `RESEND_API_KEY`, `REVIEW_EMAIL_FROM`, `REVIEW_EMAIL_TO` | Vercel (Production) | Email nhắc ôn (tuỳ chọn). `REVIEW_EMAIL_FROM` cần tên miền đã xác minh khi gửi cho người khác; `REVIEW_EMAIL_TO` chỉ cho chủ site |
 | `OPENAI_API_KEY` | Vercel (Production) + `.env.local` | Khoá cho các tính năng AI (tuỳ chọn; thiếu thì nút AI bị khoá). **Đặt hạn mức chi tiêu hằng tháng** ở platform.openai.com |
-| `OPENAI_MODEL`, `OPENAI_LIGHT_MODEL`, `OPENAI_REASONING_EFFORT`, `OPENAI_BASE_URL` | Như trên | Tuỳ chọn: model, model nhẹ cho việc nhỏ, mức suy luận, địa chỉ API. Ý nghĩa và giá trị mặc định ở [ai/README.md](ai/README.md) mục 4 |
+| `OPENAI_MODEL`, `OPENAI_LIGHT_MODEL`, `OPENAI_REASONING_EFFORT`, `OPENAI_PROMPT_CACHE`, `OPENAI_LOG_USAGE`, `OPENAI_BASE_URL` | Như trên | Tuỳ chọn: model, model nhẹ cho việc nhỏ, mức suy luận, địa chỉ API. Ý nghĩa và giá trị mặc định ở [ai/README.md](ai/README.md) mục 4 |
 | `SUPABASE_SERVICE_ROLE_KEY` | `.env.local` và **Vercel (bí mật, Production)** nếu bạn muốn mời người từ trang People | Tạo/đổi/xoá tài khoản. Nó **bỏ qua mọi quy tắc bảo mật**: chỉ ở server, không bao giờ `NEXT_PUBLIC_`. Mỗi action dùng nó đều kiểm chủ site trước. Thiếu thì trang People báo thiếu key. |
 | `OWNER_EMAIL`, `OWNER_PASSWORD` | **Chỉ `.env.local` ở máy cá nhân** | `create-owner` (tạo chủ site đầu tiên). |
 

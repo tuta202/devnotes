@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { AiError, callStructured, tokensSpentBy } from "@/lib/ai";
+import { AiError, cacheOf, callStructured, tokensSpentBy } from "@/lib/ai";
 import { SUGGEST_MAX_CHARS, buildSuggestMessages, callSuggest, cleanSuggestion } from "@/lib/suggest";
 import { outdatedFlags, BANK_MAX, BANK_MIN, FALLBACK_EXCERPT_CHARS, SOURCE_MAX_CHARS, bestBlocks, labelBlocks, notesForGrading, sourceFor, withSource, type Item, GROUP_MAX_CHARS, GROUP_MIN_CHARS, MAX_GROUPS, allocateQuestions, bankSize, splitIntoGroups, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, callQuestionGroups, cleanQuestions, isStale, pickQuestions, summarize, worthReplacing, pickRandom, selectQuestions, QUIZ_MAX_ITEMS, MIN_QUESTIONS_TO_SUGGEST, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
 
@@ -401,6 +401,55 @@ describe("callQuestionGroups", () => {
     expect(e.usage.total).toBe(12);
     expect(tokensSpentBy(e)).toBe(12);
     expect(tokensSpentBy(new Error("x"))).toBe(0);
+  });
+  it("reads the prompt-cache tokens the API reports, and leaves them out when it does not", async () => {
+    const withCache = async () => Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ a: "x" }) } }], usage: { prompt_tokens: 3000, completion_tokens: 5, total_tokens: 3005, prompt_tokens_details: { cached_tokens: 2048, cache_write_tokens: 512 } } });
+    const r = await callStructured({ apiKey: "k", model: "m", messages: [], schemaName: "x", jsonSchema: {}, schema: z.object({ a: z.string() }), fetchImpl: withCache as unknown as typeof fetch });
+    expect(r.usage).toEqual({ prompt: 3000, completion: 5, total: 3005, cached: 2048, written: 512 });
+    const plain = async () => ok({ a: "x" });
+    const p = await callStructured({ apiKey: "k", model: "m", messages: [], schemaName: "x", jsonSchema: {}, schema: z.object({ a: z.string() }), fetchImpl: plain as unknown as typeof fetch });
+    expect(p.usage).not.toHaveProperty("cached");
+    expect(p.usage).not.toHaveProperty("written");
+    expect(cacheOf(null)).toEqual({});
+    expect(cacheOf({ cached_tokens: "7" })).toEqual({ cached: undefined, written: undefined });
+  });
+  it("asks OpenAI not to write the prompt to its cache, unless told to leave the default", async () => {
+    const seen: Record<string, unknown>[] = [];
+    const f = async (_u: string, init: RequestInit) => (seen.push(JSON.parse(String(init.body))), ok({ a: "x" }));
+    const base = { apiKey: "k", model: "m", messages: [], schemaName: "x", jsonSchema: {}, schema: z.object({ a: z.string() }), fetchImpl: f as unknown as typeof fetch };
+    await callStructured(base);
+    await callStructured({ ...base, promptCache: "explicit" });
+    await callStructured({ ...base, promptCache: "auto" });
+    expect(seen[0].prompt_cache_options).toEqual({ mode: "explicit" });
+    expect(seen[1].prompt_cache_options).toEqual({ mode: "explicit" });
+    expect(seen[2]).not.toHaveProperty("prompt_cache_options");
+  });
+  it("asks again without a field the model refuses (the cache option, the reasoning setting, or both), and does not retry other 400s", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const seen: Record<string, unknown>[] = [];
+    const refuse = (names: RegExp) => async (_u: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      seen.push(body);
+      const bad = Object.keys(body).find((k) => names.test(k));
+      return bad ? reply({ error: { message: `Unknown parameter: '${bad}'.` } }, 400) : ok({ a: "x" });
+    };
+    const call = (fetchImpl: unknown) => callStructured({ apiKey: "k", model: "m", reasoningEffort: "low", messages: [], schemaName: "x", jsonSchema: {}, schema: z.object({ a: z.string() }), fetchImpl: fetchImpl as typeof fetch });
+
+    await expect(call(refuse(/^prompt_cache/))).resolves.toMatchObject({ data: { a: "x" } });
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).not.toHaveProperty("prompt_cache_options");
+    expect(seen[1].reasoning_effort).toBe("low");
+
+    seen.length = 0;
+    await expect(call(refuse(/^(prompt_cache|reasoning)/))).resolves.toMatchObject({ data: { a: "x" } });
+    expect(seen).toHaveLength(3);
+    expect(seen[2]).not.toHaveProperty("prompt_cache_options");
+    expect(seen[2]).not.toHaveProperty("reasoning_effort");
+
+    seen.length = 0;
+    const other = async (_u: string, init: RequestInit) => (seen.push(JSON.parse(String(init.body))), reply({ error: { message: "bad schema" } }, 400));
+    await expect(call(other)).rejects.toMatchObject({ code: "upstream" });
+    expect(seen).toHaveLength(1);
   });
 });
 
