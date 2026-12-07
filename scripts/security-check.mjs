@@ -498,6 +498,35 @@ try {
   r = await call("POST", "/rest/v1/rpc/search_my_notes", { body: { p_query: "secret" } });
   check("a visitor who is not signed in cannot search", denied(r), r);
 
+  console.log("== Bookmarks ==");
+  const bookmarkedOf = (id) => sql(`select coalesce(bookmarked_at::text, '-') from public.notes where id = '${id}'`);
+  const searchHashOf = (id) => sql(`select md5(search::text) from public.notes where id = '${id}'`);
+  const x0 = { updated: updatedOf(x.id), search: searchHashOf(x.id) };
+  r = await a("PATCH", `/rest/v1/notes?id=eq.${x.id}`, { body: { bookmarked_at: new Date().toISOString() }, headers: REP });
+  check("A bookmarks their own note", r.status < 300 && r.json?.length === 1 && bookmarkedOf(x.id) !== "-", r);
+  check("…bookmarking is not an edit: the \"updated\" date and the search column stay as they were", updatedOf(x.id) === x0.updated && searchHashOf(x.id) === x0.search, { before: x0, after: { updated: updatedOf(x.id), search: searchHashOf(x.id) } });
+  r = await b("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { bookmarked_at: new Date().toISOString() }, headers: REP });
+  check("B cannot bookmark A's note", emptyOrDenied(r) && bookmarkedOf(u.id) === "-", r);
+  r = await call("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { bookmarked_at: new Date().toISOString() }, headers: REP });
+  check("a visitor who is not signed in cannot bookmark anything", emptyOrDenied(r) && bookmarkedOf(u.id) === "-", r);
+  r = await b("GET", `/rest/v1/notes?select=bookmarked_at&id=eq.${x.id}`);
+  check("B cannot read whether A bookmarked a note", emptyOrDenied(r), r);
+  r = await search(a, "", { p_bookmarked: true });
+  check("A's search narrowed to bookmarks finds the bookmarked note, with its mark, and not the others", hasId(r, x.id) && !hasId(r, accented?.id) && r.json.find((row) => row.id === x.id)?.bookmarked_at != null, r);
+  r = await search(a, "", { p_bookmarked: null, p_limit: 100 });
+  check("…without the narrowing it finds the others too", hasId(r, x.id) && hasId(r, accented?.id), r);
+  r = await call("POST", "/rest/v1/rpc/search_my_notes", { token: B.token, body: { p_query: "secret", p_bookmarked: true } });
+  check("B's search narrowed to bookmarks never finds A's bookmarked note", Array.isArray(r.json) && r.json.length === 0, r);
+  // (the link of `u` was changed by the share checks above, so share it again and read the token it has now)
+  const bookmarkShared = await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { status: "unlisted", bookmarked_at: new Date().toISOString() }, headers: REP });
+  r = await call("POST", "/rest/v1/rpc/get_shared_note", { body: { p_token: bookmarkShared.json?.[0]?.share_token } });
+  check("a bookmarked note's shared page gives a visitor nothing about the bookmark", bookmarkShared.status < 300 && r.json?.length === 1 && !("bookmarked_at" in r.json[0]) && Object.keys(r.json[0]).sort().join() === "content_md,excerpt,series_count,series_position,series_title,title,updated_at", r);
+  await a("PATCH", `/rest/v1/notes?id=eq.${x.id}`, { body: { title: "A private, edited" } });
+  check("a real edit of a bookmarked note still changes its \"updated\" date", updatedOf(x.id) !== x0.updated, { before: x0.updated, after: updatedOf(x.id) });
+  r = await a("PATCH", `/rest/v1/notes?id=eq.${x.id}`, { body: { bookmarked_at: null }, headers: REP });
+  check("A takes the bookmark off", r.status < 300 && bookmarkedOf(x.id) === "-", r);
+  await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { bookmarked_at: null } });
+
   for (const fn of ["search_notes", "list_tags", "list_series"]) {
     // These served the public pages; they stay until the clean-up migration, and must answer nothing in the meantime.
     r = await call("POST", `/rest/v1/rpc/${fn}`, { body: fn === "search_notes" ? { p_query: "secret", p_limit: 10 } : {} });

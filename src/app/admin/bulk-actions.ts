@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/admin-guard";
+import { bookmarkValue } from "@/lib/bookmarks";
 import { BULK_CHUNK, MAX_BULK, chunk, mergeTags, parseNoteIds } from "@/lib/bulk";
 import { NOTE_STATUSES, type NoteStatus } from "@/lib/note-schema";
 import { MAX_SEARCH_LENGTH, listMatchingNoteIds } from "@/lib/notes";
@@ -14,14 +15,14 @@ export type BulkResult = { ok: true; count: number; skipped: number } | { ok: fa
 const refreshPages = () => revalidatePath("/", "layout");
 
 /** The ids of every post the list's current filters match (at most MAX_BULK), for "select all N". */
-export async function findMatchingNoteIds(input: { status?: string; tag?: string; q?: string }): Promise<{ ok: true; ids: string[]; total: number } | { ok: false; error: string }> {
+export async function findMatchingNoteIds(input: { status?: string; tag?: string; q?: string; bookmarked?: boolean }): Promise<{ ok: true; ids: string[]; total: number } | { ok: false; error: string }> {
   const guard = await requireUser();
   if (!guard.ok) return guard;
   const status = NOTE_STATUSES.find((s) => s === input.status) as NoteStatus | undefined;
   const tag = typeof input.tag === "string" ? input.tag.trim().slice(0, MAX_TAG_LENGTH) || undefined : undefined;
   const q = typeof input.q === "string" ? input.q.trim().slice(0, MAX_SEARCH_LENGTH) : "";
   try {
-    const { ids, total } = await listMatchingNoteIds({ status, tag, q }, MAX_BULK);
+    const { ids, total } = await listMatchingNoteIds({ status, tag, q, bookmarked: input.bookmarked === true }, MAX_BULK);
     return { ok: true, ids, total };
   } catch {
     return { ok: false, error: "Could not select the posts. Try again later." };
@@ -65,6 +66,32 @@ export async function makeNotesPrivate(rawIds: string[]): Promise<BulkResult> {
     count += data?.length ?? 0;
   }
   refreshPages();
+  return { ok: true, count, skipped: ids.length - count };
+}
+
+/**
+ * Bookmarks the chosen posts, or takes their bookmarks off. A post that is already as wanted is left alone (it keeps the time of its
+ * first bookmark) and counts as skipped. Like a single bookmark this is not an edit, so no post's "updated" date changes.
+ */
+export async function bookmarkNotes(rawIds: string[], on: boolean): Promise<BulkResult> {
+  const guard = await requireUser();
+  if (!guard.ok) return guard;
+  const ids = parseNoteIds(rawIds);
+  if (!ids) return { ok: false, error: `Choose between 1 and ${MAX_BULK} posts.` };
+  if (typeof on !== "boolean") return { ok: false, error: "Invalid change." };
+  let count = 0;
+  for (const part of chunk(ids, BULK_CHUNK)) {
+    let query = guard.supabase.from("notes").update({ bookmarked_at: bookmarkValue(on) }).eq("owner_id", guard.userId).in("id", part);
+    query = on ? query.is("bookmarked_at", null) : query.not("bookmarked_at", "is", null);
+    const { data, error } = await query.select("id");
+    if (error) {
+      console.error("bookmarkNotes failed", error);
+      if (count > 0) revalidatePath("/admin", "layout");
+      return { ok: false, error: count > 0 ? `Changed ${count}, then it stopped. Try again for the rest.` : "Could not change the bookmarks. Try again later." };
+    }
+    count += data?.length ?? 0;
+  }
+  revalidatePath("/admin", "layout");
   return { ok: true, count, skipped: ids.length - count };
 }
 

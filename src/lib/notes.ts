@@ -37,6 +37,8 @@ export type AdminNoteRow = {
   series_slug: string | null;
   series_title: string | null;
   series_order: number | null;
+  /** When the person bookmarked the post; null = not bookmarked. */
+  bookmarked_at: string | null;
   /** Only in search results: the passage of the text that matched (see parseSnippet), null when only the name matched. */
   snippet?: string | null;
 };
@@ -82,15 +84,16 @@ export const MAX_SEARCH_LENGTH = 100;
 
 /**
  * One page of the signed-in person's notes, with how many match in all. Without `q`: newest edit first. With `q`: the notes whose title,
- * slug or text match it (accents do not matter), best match first, each with the passage that matched. `status` and `tag` narrow either.
+ * slug or text match it (accents do not matter), best match first, each with the passage that matched. `status`, `tag` and `bookmarked`
+ * narrow either. Bookmarked posts without a search come most recently bookmarked first (it is a saved list); with a search, best match first.
  */
-export async function listAllNotes({ status, tag, q, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; tag?: string; q?: string; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
+export async function listAllNotes({ status, tag, q, bookmarked, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; tag?: string; q?: string; bookmarked?: boolean; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
   const from = (page - 1) * pageSize;
   const term = q?.trim().slice(0, MAX_SEARCH_LENGTH);
   if (term) {
-    const { data, error } = await supabase.rpc("search_my_notes", { p_query: term, p_status: status ?? null, p_tag: tag ?? null, p_limit: pageSize, p_offset: from });
+    const { data, error } = await supabase.rpc("search_my_notes", { p_query: term, p_status: status ?? null, p_tag: tag ?? null, p_limit: pageSize, p_offset: from, p_bookmarked: bookmarked ? true : null });
     if (error) fail("Could not search the notes", error.message);
     const found = (data ?? []) as (AdminNoteRow & { total: number })[];
     // every row also carries the total (the same number): it is read once, from the first
@@ -98,12 +101,14 @@ export async function listAllNotes({ status, tag, q, page = 1, pageSize = ADMIN_
   }
   let query = supabase
     .from("notes")
-    .select("id,slug,title,status,share_token,tags,updated_at,series_slug,series_title,series_order", { count: "exact" })
+    .select("id,slug,title,status,share_token,tags,updated_at,series_slug,series_title,series_order,bookmarked_at", { count: "exact" })
     .eq("owner_id", owner)
-    .order("updated_at", { ascending: false })
     .range(from, from + pageSize - 1);
+  // the same bookmark time can be on many rows (a bulk action), so the edit date and the id keep the order steady from page to page
+  query = bookmarked ? query.order("bookmarked_at", { ascending: false }).order("updated_at", { ascending: false }).order("id") : query.order("updated_at", { ascending: false });
   if (status) query = query.eq("status", status);
   if (tag) query = query.contains("tags", [tag]);
+  if (bookmarked) query = query.not("bookmarked_at", "is", null);
   const { data, error, count } = await query;
   if (pastTheEnd(error)) return { rows: [], total: 0 };
   if (error) fail("Could not load notes", error.message);
@@ -114,13 +119,13 @@ export async function listAllNotes({ status, tag, q, page = 1, pageSize = ADMIN_
  * The ids of every note the same filters match (at most `limit`), with how many match in all: what "select all" in the list needs when
  * the matches run over several pages.
  */
-export async function listMatchingNoteIds({ status, tag, q }: { status?: NoteStatus; tag?: string; q?: string }, limit: number): Promise<{ ids: string[]; total: number }> {
+export async function listMatchingNoteIds({ status, tag, q, bookmarked }: { status?: NoteStatus; tag?: string; q?: string; bookmarked?: boolean }, limit: number): Promise<{ ids: string[]; total: number }> {
   // The search function hands out at most 100 rows at a time, so ask for pages of 100.
   const pageSize = 100;
   const ids: string[] = [];
   let total = 0;
   for (let page = 1; ids.length < limit; page++) {
-    const got = await listAllNotes({ status, tag, q, page, pageSize });
+    const got = await listAllNotes({ status, tag, q, bookmarked, page, pageSize });
     if (page === 1) total = got.total;
     ids.push(...got.rows.map((r) => r.id));
     if (got.rows.length < pageSize) break;
@@ -142,10 +147,19 @@ export async function countNotesByStatus(): Promise<Record<NoteStatus | "all", n
   return { all: all.count ?? 0, ...(Object.fromEntries(NOTE_STATUSES.map((s, i) => [s, rest[i].count ?? 0])) as Record<NoteStatus, number>) };
 }
 
+/** How many of the signed-in person's posts are bookmarked (the number on the "Bookmarked" chip). A count only: no rows are read. */
+export async function countBookmarkedNotes(): Promise<number> {
+  const supabase = await createClient();
+  const owner = await ownerOrFail(supabase);
+  const { count, error } = await supabase.from("notes").select("id", { count: "exact", head: true }).eq("owner_id", owner).not("bookmarked_at", "is", null);
+  if (error) fail("Could not count bookmarks", error.message);
+  return count ?? 0;
+}
+
 export async function getNoteById(id: string): Promise<AdminNote | null> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
-  const { data, error } = await supabase.from("notes").select("id,slug,title,status,share_token,tags,updated_at,content_md,excerpt,series_slug,series_title,series_order").eq("owner_id", owner).eq("id", id).maybeSingle();
+  const { data, error } = await supabase.from("notes").select("id,slug,title,status,share_token,tags,updated_at,content_md,excerpt,series_slug,series_title,series_order,bookmarked_at").eq("owner_id", owner).eq("id", id).maybeSingle();
   if (error) fail("Could not load the note", error.message);
   return data as AdminNote | null;
 }

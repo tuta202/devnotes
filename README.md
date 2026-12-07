@@ -15,6 +15,7 @@ Its sibling project is [`cloud-cert-prep`](https://github.com/tuta202/cloud-cert
 - **Rich notes:** KaTeX formulas, callouts, code titles and line highlights, Mermaid diagrams, `[[links]]` between your notes, and series with a drag-to-order page.
 - **Share one note by its link** (`unlisted`): the link holds a random secret (not the title), you can stop sharing or make a new link at any time; readable without signing in, never listed, never indexed, with a share card, reading preferences, highlights, focus mode and print styles. Nothing is published to the world.
 - **Work on many posts at once:** tick posts (or "select all N matching", across pages) and add or remove tags, turn reminders on or off, add them to a series or take them out, export them as a `.zip`, stop sharing them or delete them. A series page can also be renamed.
+- **Bookmarks:** mark the posts you want to find again with one click (on the list or while reading), see them with the **Bookmarked** filter (newest bookmark first, combinable with search, tags and status) and bookmark or un-bookmark many at once. Private to you, the same on every device.
 - **Search and tags:** the search box finds words in titles *and* text (accents do not matter, with the matching passage shown); tags filter the list, alone or together with the search.
 - **Two states per note:** `private` (only you) and `unlisted` (anyone with the link).
 - **Review reminders:** notes come back after 1, 3, 7, 14, 30, 60 and then every 120 days, with an optional daily e-mail.

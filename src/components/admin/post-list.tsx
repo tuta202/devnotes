@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { moveNotesToSeries, removeNotesFromSeries } from "@/app/admin/(shell)/series/actions";
 import { SeriesDialog } from "@/components/admin/series-dialog";
-import { changeNoteTags, deleteNotes, findMatchingNoteIds, makeNotesPrivate, setNotesReview, type BulkResult } from "@/app/admin/bulk-actions";
+import { bookmarkNotes, changeNoteTags, deleteNotes, findMatchingNoteIds, makeNotesPrivate, setNotesReview, type BulkResult } from "@/app/admin/bulk-actions";
+import { BookmarkButton } from "@/components/bookmark-button";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { IconChevronDown, IconClock, IconGrid, IconDownload, IconEdit, IconExternal, IconEye, IconTag, IconTrash } from "@/components/ui/icons";
+import { IconBookmark, IconChevronDown, IconClock, IconGrid, IconDownload, IconEdit, IconExternal, IconEye, IconTag, IconTrash } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { useMenu } from "@/components/use-menu";
@@ -27,7 +28,7 @@ type Props = {
   notes: AdminNoteRow[];
   /** How many posts the list's filters match in all (they may run over several pages). */
   total: number;
-  filters: { status?: string; tag?: string; q: string };
+  filters: { status?: string; tag?: string; q: string; bookmarked?: boolean };
   /** The list's address for each tag shown on a row (the other filters stay in it). */
   tagHrefs: Record<string, string>;
   /** Names of the series that exist, offered when posts are added to one. */
@@ -51,6 +52,8 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
   const [tagText, setTagText] = useState("");
   const [remindOpen, setRemindOpen] = useState(false);
   const remindRoot = useRef<HTMLDivElement>(null);
+  const [bookmarkOpen, setBookmarkOpen] = useState(false);
+  const bookmarkRoot = useRef<HTMLDivElement>(null);
   const [pending, startTransition] = useTransition();
   const [reaching, setReaching] = useState(false);
   const last = useRef<number | null>(null);
@@ -73,13 +76,14 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
   useEffect(() => {
     if (count === 0) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !confirmDelete && !remindOpen && !(e.target instanceof HTMLElement && e.target.closest("input,textarea,select,dialog"))) setSelected(new Set());
+      if (e.key === "Escape" && !confirmDelete && !remindOpen && !bookmarkOpen && !(e.target instanceof HTMLElement && e.target.closest("input,textarea,select,dialog"))) setSelected(new Set());
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [count, confirmDelete, remindOpen]);
+  }, [count, confirmDelete, remindOpen, bookmarkOpen]);
 
   useMenu(remindOpen, () => setRemindOpen(false), remindRoot);
+  useMenu(bookmarkOpen, () => setBookmarkOpen(false), bookmarkRoot);
 
   function toggle(index: number, on: boolean, shift: boolean) {
     // the range is worked out now: the state update below runs later, when `last` already points at this row
@@ -153,6 +157,15 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
     });
   }
 
+  function bookmark(on: boolean) {
+    setBookmarkOpen(false);
+    startTransition(async () => {
+      const res = await bookmarkNotes(chosen, on);
+      if (!res.ok) return toast(res.error, "danger");
+      done(on ? `Bookmarked ${plural(res.count)}.${skippedNote(res, (n) => (n === 1 ? "was already bookmarked" : "were already bookmarked"))}` : `Removed the bookmark from ${plural(res.count)}.${skippedNote(res, (n) => (n === 1 ? "was not bookmarked" : "were not bookmarked"))}`);
+    });
+  }
+
   function changeTags(mode: "add" | "remove") {
     startTransition(async () => {
       const res = await changeNoteTags(chosen, tagText, mode);
@@ -198,6 +211,21 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
             <Button type="button" variant="secondary" size="sm" onClick={() => setSeriesOpen(true)} disabled={pending}>
               <IconGrid className="size-4" /> Series
             </Button>
+            <div ref={bookmarkRoot} className="relative">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setBookmarkOpen((o) => !o)} disabled={pending} aria-haspopup="menu" aria-expanded={bookmarkOpen}>
+                <IconBookmark className="size-4" /> Bookmarks <IconChevronDown className="size-4" />
+              </Button>
+              {bookmarkOpen && (
+                <div role="menu" aria-label="Bookmarks" className="absolute right-0 top-full z-20 mt-2 w-56 rounded-xl border border-border bg-surface p-1 shadow-lg">
+                  <button type="button" role="menuitem" onClick={() => bookmark(true)} className="flex h-10 w-full items-center justify-start whitespace-nowrap rounded-lg px-2.5 text-left text-meta font-medium text-fg-muted hover:bg-surface-2 hover:text-fg">
+                    Bookmark them
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => bookmark(false)} className="flex h-10 w-full items-center justify-start whitespace-nowrap rounded-lg px-2.5 text-left text-meta font-medium text-fg-muted hover:bg-surface-2 hover:text-fg">
+                    Remove bookmarks
+                  </button>
+                </div>
+              )}
+            </div>
             <div ref={remindRoot} className="relative">
               <Button type="button" variant="secondary" size="sm" onClick={() => setRemindOpen((o) => !o)} disabled={pending} aria-haspopup="menu" aria-expanded={remindOpen}>
                 <IconClock className="size-4" /> Reminders <IconChevronDown className="size-4" />
@@ -282,6 +310,7 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                 )}
               </div>
               <div className="flex shrink-0 gap-2">
+                <BookmarkButton noteId={n.id} title={n.title} bookmarked={n.bookmarked_at !== null} />
                 <Link href={`/admin/${n.id}/read`} className={buttonClass({ variant: "secondary", size: "sm" })}>
                   <IconEye className="size-4" /> Read
                 </Link>

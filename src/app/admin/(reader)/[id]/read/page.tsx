@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BookmarkButton } from "@/components/bookmark-button";
 import { ShareMenu } from "@/components/share-menu";
 import { NoteReader } from "@/components/note-reader";
 import { SeriesKicker } from "@/components/series-kicker";
@@ -53,6 +54,7 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
       badge={shared ? <Badge tone="warning">Anyone with the link</Badge> : <Badge>Private</Badge>}
       actions={
         <>
+          <BookmarkButton noteId={note.id} title={note.title} bookmarked={note.bookmarked_at !== null} label />
           <Link href={`/admin/${note.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
             <IconEdit className="size-4" /> Edit
           </Link>

@@ -5,6 +5,13 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added (bookmarks)
+- **Bookmark the posts you want to find again.** A bookmark button on every row of the list and on your own reading page (next to Edit). The mark flips at once and is saved in the background; if the save fails it goes back and says why. This replaces the reading list that used to live in the reader's browser and went away with the public pages: a bookmark belongs to the person, so it is the same on every device.
+- **A "Bookmarked N" chip narrows the list to bookmarked posts, newest bookmark first** (`/admin?bookmarked=1`). It combines with the search, the tag and the status filters and stays in the address when you change page. Like the status chips it only appears once there is something to filter by (at least one bookmark), and while it is on so that it can be switched off.
+- **Bookmark many posts at once:** a **Bookmarks** menu in the bar that appears when posts are ticked (Bookmark them / Remove bookmarks). A post that is already as wanted is left alone, keeps the time of its first bookmark, and is reported as skipped. "Select all N matching" respects the bookmark filter.
+- **Bookmarking is not an edit.** It does not change a post's "Edited" date, its history or its search column (the write trigger treats it like moving a post inside its series or sharing it), and a shared page never shows or hints at it.
+- New migration `20261222000100_bookmarks` (additive: apply BEFORE deploying): `notes.bookmarked_at` with a small partial index, the trigger rule above, and `search_my_notes` with a `p_bookmarked` filter and a `bookmarked_at` column (the five-argument call of the code that is running keeps working). No new function: row level security (the owner updates their own notes) already decides who may bookmark what. `check:security` covers it (B cannot bookmark or read A's bookmarks, search narrowed to bookmarks never crosses people, the shared page gives nothing away, bookmarking leaves `updated_at` and `search` alone) and was also run backwards (without the trigger rule the check fails).
+
 ### Changed (UI audit: touch, keyboard, contrast)
 Checked every page at phone, tablet and desktop width, light and dark, with a script (overflow, names of controls, label of every field, size of every tap target, text contrast) and by hand. No horizontal overflow, unlabeled field or low contrast in dark mode was found; what was found is fixed:
 - **Skip link.** The first Tab on any page shows "Skip to content" and jumps over the side bar and top bar to the page itself.
