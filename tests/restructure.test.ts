@@ -512,3 +512,14 @@ describe("outline numbers are not figures", () => {
     expect(missingFrom("## 2.1 Port 8080\n\ntext", "## Port\n\ntext").filter((m) => m.kind === "number").map((m) => m.text)).toEqual(["8080"]);
   });
 });
+
+describe("splitForRestructure: a heading stays with its text", () => {
+  it("does not leave a heading alone in a part when the text under it is long", () => {
+    const long = "Sentence. ".repeat(2_750).trim(); // 27,500 characters in one paragraph
+    const n = `## First\n\n${long}\n\n## Second\n\n${long}`;
+    const parts = splitForRestructure(n);
+    for (const p of parts) expect(p.replace(/^#{1,6} .*$/gm, "").trim().length).toBeGreaterThan(0); // every part has text, not only a heading
+    expect(parts.join("\n\n")).toBe(n);
+    expect(parts).toHaveLength(2);
+  });
+});

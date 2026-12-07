@@ -364,7 +364,8 @@ function blocksOf(text: string): { text: string; heading: boolean }[] {
  * The note cut into the pieces that are restructured one call each. Up to SINGLE_CALL_MAX_CHARS it is ONE piece, the note itself. A longer
  * one is cut into pieces of about PART_TARGET_CHARS: a piece is closed when it has reached that size and a heading (any level) comes next, or
  * when the next block would take it past PART_SOFT_MAX_CHARS. Never inside a code block, and every block stays whole, so joining the pieces
- * again with blank lines gives back the note. A last piece shorter than MIN_LAST_PART_CHARS is joined to the one before it.
+ * again with blank lines gives back the note. A heading is never left alone at the end of a piece: it goes on with the text under it.
+ * A last piece shorter than MIN_LAST_PART_CHARS is joined to the one before it.
  * A single block longer than MAX_PART_CHARS stays one piece that is too big: see `oversizedPart`.
  */
 export function splitForRestructure(note: string): string[] {
@@ -373,12 +374,16 @@ export function splitForRestructure(note: string): string[] {
   const target = text.length / Math.ceil(text.length / PART_TARGET_CHARS);
   const parts: string[] = [];
   let cur = "";
+  // Whether the part so far has anything but headings: a heading is never closed off alone, away from the text under it.
+  let hasText = false;
   for (const b of blocksOf(text)) {
-    if (cur && ((cur.length >= target && b.heading) || cur.length + 2 + b.text.length > PART_SOFT_MAX_CHARS)) {
+    if (cur && hasText && ((cur.length >= target && b.heading) || cur.length + 2 + b.text.length > PART_SOFT_MAX_CHARS)) {
       parts.push(cur);
       cur = "";
+      hasText = false;
     }
     cur = cur ? `${cur}\n\n${b.text}` : b.text;
+    if (!(b.heading && !b.text.includes("\n"))) hasText = true;
   }
   if (cur) {
     const last = parts.length - 1;
