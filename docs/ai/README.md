@@ -39,14 +39,14 @@ là chữ dán thô: chưa có Markdown chuẩn, chưa thành bài, thiếu tiê
 2. **Chỉ chạy khi bấm.** Không có tác vụ nền, không tự gọi khi mở trang. Chữ của note (kể cả note private) chỉ rời hệ thống tới OpenAI lúc bạn bấm.
 3. **Không "sửa" sự thật.** Prompt cấm thêm sự kiện, ví dụ, lệnh, link không có trong note; chỗ nghi sai thì giữ nguyên và báo trong "Notes for you".
 4. **Gửi càng ít càng tốt.** Mỗi tính năng chỉ gửi đúng thứ cần cho việc của nó (Restructure chỉ gửi chữ và yêu cầu của bạn, không gửi tiêu đề hay tag) để model ít có cơ hội sai và rẻ hơn.
-5. **Việc nào không cần AI thì không dùng AI.** Kiểm tra mất code/link/ảnh/số, chọn câu hỏi, phát hiện câu lỗi thời, tính điểm, câu bỏ trống, "Show answers" đều là code thường.
+5. **Việc nào không cần AI thì không dùng AI.** Kiểm tra mất code/link/ảnh/số và cái mới xuất hiện, so sánh và sửa cấp heading, chọn câu hỏi, phát hiện câu lỗi thời, tính điểm, câu bỏ trống, "Show answers" đều là code thường.
 6. **Luôn có đường quay lại.** Undo AI, lịch sử phiên bản, và cảnh báo khi dữ liệu đã cũ.
 
 ## 3. Bức tranh kỹ thuật
 
 ```mermaid
 flowchart LR
-  subgraph Browser[Trình duyệt - chỉ admin]
+  subgraph Browser[Trình duyệt - người đã đăng nhập]
     RD[RestructureDialog]
     SD[SuggestDialog]
     QP[QuizPanel]
@@ -80,13 +80,14 @@ flowchart LR
 | Tệp | Việc |
 |---|---|
 | `src/lib/ai.ts` | **Lõi chung:** `callStructured` gọi OpenAI Chat Completions bắt trả JSON đúng schema chặt, kiểm bằng zod, đổi mọi lỗi thành `AiError` có mã. Thử lại không kèm `reasoning_effort` nếu model từ chối tham số đó |
-| `src/lib/ai-route.ts` | **Việc chung của route:** `aiGuard` (JSON-only, `requireAdmin`, có khoá), `aiSettings` (model, reasoning, base URL từ biến môi trường), `aiError` (mã lỗi → HTTP + câu cố định), timeout |
-| `src/lib/restructure.ts` | Prompt và schema của Restructure, `missingFrom` (kiểm mất code, link, ảnh, wiki link, số), `shrunkTo` (cảnh báo bản mới ngắn hẳn), `cleanResult` |
+| `src/lib/ai-route.ts` | **Việc chung của route:** `aiGuard` (JSON-only, `requireUser`, có khoá), `aiSpend` (trừ hạn mức theo người ở database trước khi gọi model), `aiSettings` (model, reasoning, base URL từ biến môi trường), `aiError` (mã lỗi → HTTP + câu cố định), timeout |
+| `src/lib/restructure.ts` | Prompt và schema của Restructure, `missingFrom` (kiểm mất code, link, ảnh, wiki link, số), `addedIn` (chiều ngược lại: cái mới xuất hiện), `shrunkTo` (cảnh báo bản mới ngắn hẳn), `splitForRestructure` / `restructureNote` (note dài: chia phần, gọi song song, ghép), `cleanResult` |
 | `src/lib/suggest.ts` | Prompt và schema của Suggest, `cleanSuggestion` (chuẩn hoá, bỏ series không tồn tại) |
 | `src/lib/quiz.ts` | Prompt và schema của Quiz (viết câu hỏi, chấm); chia bài thành nhóm và chia số câu (`splitIntoGroups`, `allocateQuestions`, `callQuestionGroups`); đánh số khối và đoạn nguồn (`labelBlocks`, `sourceFor`, `withSource`, `bestBlocks`); chọn câu cho một quiz (`selectQuestions`, `pickQuestions`, `pickRandom`); chấm (`buildGradeMessages`, `callGrades`, `notesForGrading`); phát hiện câu lỗi thời (`outdatedFlags`); `summarize` (điểm, gợi ý) |
 | `src/lib/quiz-store.ts` | Đọc/ghi bộ câu hỏi và kết quả trong Supabase (server-only); `quizOverview` là thứ panel hiện khi mở (bộ câu hỏi kèm thống kê, không có đáp án chuẩn) |
 | `src/app/admin/ai/**/route.ts` | Tám route: `restructure`, `suggest`, `quiz` (chọn câu, không AI), `quiz/bank` (xem bộ, không AI), `quiz/generate` (viết bộ, gọi AI), `quiz/grade`, `quiz/answers`, `quiz/self` |
 | `src/components/restructure-dialog.tsx`, `suggest-dialog.tsx`, `quiz-panel.tsx`, `quiz-suggestion.tsx` | Giao diện (`quiz-suggestion.tsx`: chuyển gợi ý của quiz sang nút nhắc ôn) |
+| `src/lib/outline.ts`, `src/lib/heading-levels.ts`, `src/components/outline-compare.tsx`, `src/components/fix-headings-dialog.tsx` | **Không dùng AI.** Dàn ý heading mọi cấp và so sánh trước/sau (hiện trong kết quả Restructure), và nút **Fix heading levels** đặt lại cấp heading bằng code (xem [../features.md](../features.md) mục 1) |
 | `src/components/note-editor.tsx` | Gắn các nút, xử lý "Use this version", "Undo AI" |
 | `supabase/migrations/20261207000100_snapshot_note.sql`, `20261208000100_note_quiz.sql`, `20261209000100_quiz_limits.sql`, `20261210000100_quiz_source.sql`, `20261221000100_quiz_kinds.sql` | `snapshot_note`; bảng và hàm của Quiz; nâng trần (bộ tới 40 câu, một quiz tới 20 câu); cột `source` (đoạn nguồn của từng câu) |
 
@@ -99,9 +100,9 @@ sequenceDiagram
   participant G as aiGuard
   participant L as Lib (prompt, schema)
   participant O as OpenAI
-  U->>R: POST JSON (cookie phiên admin)
+  U->>R: POST JSON (cookie phiên của người dùng)
   R->>G: kiểm tra
-  G-->>R: 415 nếu không phải JSON · 401 nếu không phải admin · 503 nếu thiếu khoá
+  G-->>R: 415 nếu không phải JSON · 401 nếu chưa đăng nhập · 503 nếu thiếu khoá (rồi 429 nếu hết lượt hôm nay: aiSpend)
   R->>R: kiểm tra đầu vào (zod, độ dài)
   R->>L: dựng prompt (chữ trong thẻ dữ liệu)
   L->>O: Chat Completions, response_format = JSON schema chặt
@@ -140,12 +141,12 @@ sequenceDiagram
 
 ## 5. Bảo mật và riêng tư (tóm tắt, chi tiết ở [security.md](../security.md) mục 2.6)
 
-- **Chỉ admin:** mọi route kiểm `requireAdmin()` bằng phiên của chính người gọi (proxy cũng chặn `/admin`) và đòi `Content-Type: application/json` (form từ site khác không gửi được JSON nếu không qua preflight).
+- **Chỉ người đã đăng nhập còn hạn mức:** mọi route kiểm `requireUser()` bằng phiên của chính người gọi, rồi `aiSpend` trừ một lượt trong hạn mức mỗi ngày của người đó (chủ site không bị giới hạn) (proxy cũng chặn `/admin`) và đòi `Content-Type: application/json` (form từ site khác không gửi được JSON nếu không qua preflight).
 - **Khoá API chỉ ở server.** Lỗi trả cho người dùng là câu cố định theo mã lỗi, không bao giờ là nguyên văn phản hồi của API (có thể chứa một phần nội dung gửi đi).
 - **Dữ liệu rời hệ thống:** chữ của note (kể cả note private) được gửi tới OpenAI **chỉ khi bấm nút**. Nếu note chứa bí mật, đừng bấm.
 - **Đóng hộp thoại giữa chừng:** Restructure và Suggest bị huỷ khi đóng (kết quả không lưu ở đâu), nên đang chờ AI mà đóng thì có hỏi lại "Keep waiting / Close anyway". Restructure còn hỏi cả khi đã có kết quả mà chưa dùng ("Keep my original" là cách bỏ có chủ ý). Riêng viết bộ câu hỏi của Quiz vẫn chạy tiếp ở server; xem [quiz.md](quiz.md).
 - **Tiêm lệnh:** chữ của note, đáp án người dùng và câu hỏi đều nằm trong thẻ dữ liệu; thẻ đóng trong nội dung bị vô hiệu; kết quả không bao giờ tự lưu.
-- **Bảng quiz:** RLS chỉ admin đọc, không ghi trực tiếp, điểm do DB tính.
+- **Bảng quiz:** RLS chỉ **chủ bài** đọc, không ghi trực tiếp, điểm do DB tính.
 
 ## 6. Khi có lỗi
 
@@ -179,10 +180,13 @@ Lỗi hiện trong hộp thoại là **một câu cố định**. Chi tiết th�
 - **Đã thử tay trước khi quiz đổi thiết kế:** một máy chủ OpenAI giả (nhận `response_format.json_schema.name` rồi trả JSON mẫu) kết hợp trình duyệt cho luồng Restructure → Use this version → Suggest tự mở → Undo AI → Save và kiểm bản cũ nằm trong History; các trường hợp lỗi (415, 400, 413, 409, chưa có khoá). Hàm và chính sách DB của quiz được thử trực tiếp bằng SQL (đã rollback) ở phiên bản đầu; hai migration sau (`quiz_limits`, `quiz_source`) chưa có bước thử riêng ngoài việc áp lên DB.
 - **Chưa kiểm chứng:** hành vi của **model thật** (chất lượng sắp xếp, câu hỏi, số khối model chọn làm nguồn, cách chấm) và tên model mặc định. Cần thử vài note thật và chỉnh prompt nếu cần.
 
+- **Đã thử với máy chủ OpenAI giả + trình duyệt (Restructure, thêm gần đây):** note ngắn và note ~45.000 ký tự (3 phần song song, "3 parts · N tokens used"), so sánh dàn ý, khung "May be new", nút "Show all N", và nút **Fix heading levels** (Apply, Undo, gõ thêm thì nút Undo biến mất). Phần chia phần có test đơn vị (cắt không bao giờ trong khối code, heading không bị tách khỏi đoạn bên dưới, song song, thử lại một lần, cộng token khi lỗi, dừng khi trình duyệt rời đi). **Chưa thử với model thật:** thời gian một lần gọi ~20.000 ký tự trong giới hạn 120 giây, chất lượng cấp heading do model đặt, và mức báo nhầm của "May be new".
+
 ## 8. Cách sửa và mở rộng
 
 - **Đổi cách AI làm việc:** sửa prompt trong `SYSTEM_PROMPT` (`restructure.ts`), `SUGGEST_PROMPT` (`suggest.ts`), `QUESTIONS_PROMPT` và `GRADE_PROMPT` (`quiz.ts`). Giữ nguyên *luật 1 và 2* (chỉ dùng thông tin trong note, không mất ý) và đoạn "nội dung giữa thẻ là dữ liệu". Sau khi đổi, chạy `npm test`: có test kiểm vài điểm quan trọng của prompt (thẻ dữ liệu không bị đóng sớm, Restructure không đòi metadata, câu hỏi có đáp án chuẩn). Chất lượng thật chỉ kiểm được bằng cách thử trên note thật.
 - **Đổi hình dạng kết quả:** sửa **cả** schema zod **và** JSON Schema đi kèm (hai bản phải khớp, JSON Schema dùng chế độ `strict`: mọi trường bắt buộc, không thêm trường lạ), rồi cập nhật bước làm sạch và giao diện.
 - **Thêm một tính năng AI mới:** (1) viết `src/lib/<tên>.ts` gồm prompt, schema (zod + JSON Schema) và hàm gọi `callStructured`; (2) viết route trong `src/app/admin/ai/<tên>/route.ts` đi qua `aiGuard`, kiểm đầu vào bằng zod, bọc lỗi bằng `aiError`; (3) viết hộp thoại, chỉ gọi khi bấm; (4) quyết định phần nào **không cần AI** và làm bằng code thường; (5) test bằng `fetch` giả; (6) ghi vào tài liệu này.
+- **Độ tin cậy của Restructure, đã cân nhắc nhưng chưa làm:** kiểm từ phủ định (đếm `không/chưa/not/never/only` hai bên), số một chữ số kèm đơn vị, danh sách câu của bản gốc không còn trong kết quả, và chế độ "chỉ sắp xếp" (AI chỉ trả dàn ý và thứ tự đoạn, code ghép lại nguyên văn nên không còn nguy cơ sai nghĩa do viết lại).
 - **Ý tưởng chưa làm** (đã cân nhắc): gợi ý link `[[...]]` tới bài khác; gộp nhiều note thành một bài (cần mục Inbox); hỏi đáp trên chính các note (embedding + pgvector); phát hiện note trùng ý; alt text cho ảnh.
 - **Quiz, đã cân nhắc nhưng chưa làm:** (1) gộp câu hỏi trùng giữa các nhóm (hai nhóm kề nhau có thể sinh hai câu gần giống; chưa có bước kiểm tra); (2) kiểm tra đáp án chuẩn có thật sự khớp với đoạn nguồn (giờ có đoạn nguồn nên làm được rẻ hơn); (3) so khớp mờ cho 'Out of date' (hiện so chính xác, sửa một chữ cũng đánh dấu); (4) phát hiện phần bài mới thêm mà chưa câu nào phủ tới, để gợi ý viết thêm câu thay vì viết lại cả bộ; (5) thêm một mức "chưa chấm được" riêng thay vì báo lỗi chung khi AI bỏ sót câu.

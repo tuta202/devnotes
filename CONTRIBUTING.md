@@ -34,6 +34,7 @@ npx tsc --noEmit
 npm test
 npm run build            # when you changed routes, config or types
 npm run check:ui-sync    # when you changed the shared UI kit (needs ../cloud-cert-prep next to this folder)
+npm run check:security   # when you changed a migration (RLS, grants, functions); needs `supabase start` and every migration applied
 ```
 
 ### Database changes

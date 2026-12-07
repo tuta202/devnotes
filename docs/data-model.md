@@ -1,6 +1,6 @@
 # Mô hình dữ liệu
 
-Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 23 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
+Tất cả nằm trong schema `public` của Supabase Postgres, tạo bởi 26 migration trong `supabase/migrations/` (áp theo thứ tự tên tệp). Mọi hàm có `set search_path = ''` và quyền `execute` được thu hồi rồi cấp lại đúng role cần.
 
 ## 1. Bảng
 

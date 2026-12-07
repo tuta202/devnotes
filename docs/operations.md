@@ -28,9 +28,10 @@ Cron chạy 01:00 UTC mỗi ngày (`vercel.json`) = khoảng 08:00 giờ Việt 
 
 ## 3. Tính năng AI (tuỳ chọn)
 
-1. Áp lên cloud **trước** khi deploy, theo thứ tự: `20261207000100_snapshot_note.sql` (một hàm), `20261208000100_note_quiz.sql` (hai bảng và hai hàm cho Quiz me), `20261209000100_quiz_limits.sql` (nâng trần: bộ tới 40 câu, một quiz tới 20 câu) và `20261210000100_quiz_source.sql` (cột `source`: đoạn nguồn của từng câu hỏi). Tất cả chỉ thêm hoặc nới. Thiếu `quiz_source` thì **mọi** thao tác quiz báo lỗi (mọi route đọc cột này); thiếu `quiz_limits` thì bộ trên 30 câu và quiz trên 8 câu báo "Could not read or save".
+1. Áp lên cloud **trước** khi deploy, theo thứ tự: `20261207000100_snapshot_note.sql` (một hàm), `20261208000100_note_quiz.sql` (hai bảng và hai hàm cho Quiz me), `20261209000100_quiz_limits.sql` (nâng trần: bộ tới 40 câu, một quiz tới 20 câu) và `20261210000100_quiz_source.sql` (cột `source`: đoạn nguồn của từng câu hỏi). Tất cả chỉ thêm hoặc nới. Thiếu `quiz_source` thì **mọi** thao tác quiz báo lỗi (mọi route đọc cột này); thiếu `quiz_limits` thì bộ trên 30 câu và quiz trên 8 câu báo "Could not read or save". Sau đó còn `20261221000100_quiz_kinds.sql` (thêm cột `kind`, `data` và hàm `replace_quiz_kind` cho câu điền chỗ trống và chọn đáp án; cũng chỉ thêm, áp **trước** khi deploy).
 2. Tạo khoá ở platform.openai.com, đặt hạn mức chi tiêu, thêm `OPENAI_API_KEY` (và nếu cần `OPENAI_MODEL`) vào Vercel, rồi redeploy.
 3. Model, mức suy luận, giới hạn, thời gian chờ và bảng lỗi: [ai/README.md](ai/README.md) mục 4 và 6.
+4. **Restructure cho note dài (30.000 – 60.000 ký tự):** được cắt thành phần và gọi AI **tối đa 3 lần cùng lúc**, nên một lượt dùng của người dùng có thể tốn gấp 3-4 lần token của note ngắn (hạn mức tính theo *lượt*, không theo token; xem token đã dùng ở hộp thoại và ở trang People). Route đặt `maxDuration = 120` giây (gọi model bị cắt sau 110 giây). **Chưa đo với OpenAI thật**: nếu bạn thấy "The AI took too long" với note lớn, kiểm tra giới hạn thời gian của function theo **gói Vercel** của bạn (gói Hobby có thể thấp hơn 120 giây), rồi cân nhắc `OPENAI_REASONING_EFFORT=low`, hoặc đổi `PART_CONCURRENCY` / `PART_TARGET_CHARS` trong `src/lib/restructure.ts`.
 
 ## 3b. Mời và quản lý người dùng (trang People)
 
@@ -69,8 +70,10 @@ Kết quả: `notes-md/<slug>.md` (mọi bài, **kể cả private và unlisted*
 
 ## 6. Gợi ý việc tiếp theo
 
-1. Script kiểm tấn công cho devnotes (xem [security.md](security.md) mục 6) và đưa vào quy trình mỗi lần sửa migration.
-2. Trang series: đổi tên series (tên đang nằm trong từng bài) và gỡ một bài khỏi series ngay trên trang quản lý; một liên kết "Arrange the series" từ trình soạn thảo bài.
-3. Bật MFA cho tài khoản admin.
-4. Đo hiệu năng thật (Speed Insights / Lighthouse) và kiểm tra vùng Supabase so với Vercel.
-5. Nếu số bài lên hàng nghìn: làm mới cache có chọn lọc khi lưu bài (thay `revalidatePath("/", "layout")`) và bảng liên kết dựng lúc lưu thay cho `list_wikilink_sources`.
+1. **Thử Restructure với OpenAI thật** trên một note ~50.000 ký tự: thời gian trong giới hạn của function, chất lượng cấp heading, và mức báo nhầm của khung "May be new" trên văn bản thật (nhất là tên riêng tiếng Việt). Phần chia phần và các kiểm tra mới mới chỉ được thử với máy chủ OpenAI giả.
+2. Các kiểm tra còn thiếu cho Restructure (đã cân nhắc, chưa làm): từ phủ định (đếm `không/chưa/not/never/only` hai bên), số một chữ số kèm đơn vị, danh sách câu có thể đã bị rơi, và chế độ "chỉ sắp xếp" (AI chỉ trả thứ tự đoạn, code ghép lại nguyên văn).
+3. Bookmark: nút trong trình soạn thảo, và đưa dấu bookmark vào file export `.md`.
+4. Mục lục của bài chỉ hiện `##` và `###`: mở rộng lên `####` nếu note lồng sâu.
+5. Bật MFA cho tài khoản admin.
+6. Đo hiệu năng thật (Speed Insights / Lighthouse) và kiểm tra vùng Supabase so với Vercel.
+7. Nếu số bài lên hàng nghìn: làm mới cache có chọn lọc khi lưu bài (thay `revalidatePath("/", "layout")`) và bảng liên kết dựng lúc lưu thay cho `list_wikilink_sources`.

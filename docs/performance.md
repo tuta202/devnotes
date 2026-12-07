@@ -21,7 +21,7 @@ Chỉ còn một trang mở được khi chưa đăng nhập: `/p/[token]`, cho 
 - **Làm mới ngay khi lưu, không cần đợi một ngày:** server action gọi `revalidatePath("/", "layout")` khi lưu/xoá bài, nên đổi về `private`, đổi slug hay xoá có hiệu lực ngay. Lưu thứ tự series chỉ làm mới hai trang admin (mục 3).
 - **Client công khai không đọc cookie** (`lib/supabase/public.ts`): nếu trang đọc cookie, Next phải dựng lại mỗi request và mất cache.
 - **`proxy.ts` chỉ chạy ở `/admin` và `/login`** (`matcher`): request tới trang chia sẻ không phải qua bước làm mới phiên.
-- **Một bài, một lần hỏi DB:** `getPublicNote` bọc `React.cache`; `generateMetadata` và trang dùng chung kết quả.
+- **Một bài, một lần hỏi DB:** `getSharedNote` bọc `React.cache`; `generateMetadata` và trang dùng chung kết quả.
 - **Danh sách của bạn phân trang 20 bài** (`select … count: "exact"` kèm `range`), nên một trang không bao giờ tải cả danh sách. Trang quá cuối trả "không có dòng" (PGRST103) thay vì ném lỗi.
 - **Chưa đo:** TTFB, LCP/FCP/CLS thật và dung lượng JS từng trang. Bật Vercel Speed Insights hoặc chạy Lighthouse để lấy số.
 
@@ -96,5 +96,6 @@ Tạo dữ liệu thử lớn (bài ~187.000 ký tự) trong giao dịch rồi `
 |---|---|
 | Cần đo | LCP, FCP, CLS và TTFB thật trên bản deploy (Speed Insights hoặc Lighthouse). |
 | Cần kiểm | Vùng đặt DB Supabase so với vùng Vercel của dự án (cùng khu vực châu Á là tốt nhất). |
+| Cần đo | Thời gian thật của **Restructure** cho note ~50.000 ký tự (cắt thành 3 phần, gọi song song) trên OpenAI thật và gói Vercel thật: route đặt `maxDuration` 120 giây (gọi model bị cắt sau 110 giây, kể cả một lần thử lại). Mới chỉ thử với máy chủ giả (3 phần xong trong ~1,3 giây khi mỗi lệnh giả chờ 1,2 giây, tức là song song thật). |
 | Thấp | `revalidatePath("/", "layout")` khi lưu bài làm mới cả site: ổn với blog một người; nếu số bài lên hàng nghìn thì chuyển sang làm mới có chọn lọc như đã làm cho series. |
 | Thấp | Tìm kiếm trong danh sách admin dùng `ilike` trên tiêu đề / slug (quét tuần tự); đủ nhanh ở vài trăm bài, cân nhắc chỉ mục trigram nếu nhiều hơn. |

@@ -9,7 +9,7 @@ Mô hình: **mỗi người có sổ ghi chú riêng** (người được chủ 
 |---|---|---|
 | Khách (chưa đăng nhập) | Khoá công khai (`anon`) | Chỉ mở được bài `unlisted` **nếu có mã trong liên kết** (qua `get_shared_note`); không đọc được bảng `notes` |
 | Người dùng | Đăng nhập email + mật khẩu | Đọc/ghi **bài của chính mình** cùng lịch sử, lịch ôn, quiz, ảnh trong thư mục của mình |
-| Chủ site | Như người dùng, và có dòng trong `admins` | Thêm: dùng các tính năng AI (cho tới khi có hạn mức theo người), email nhắc ôn gửi tới địa chỉ của chủ site; **không** đọc được bài của người khác |
+| Chủ site | Như người dùng, và có dòng trong `admins` | Thêm: quản lý người dùng ở trang People; dùng AI **không bị giới hạn lượt** (mọi người khác có hạn mức mỗi ngày do chủ site đặt, mặc định 0); email nhắc ôn của chủ site mặc định bật; **không** đọc được bài của người khác |
 | Vercel Cron | `Authorization: Bearer CRON_SECRET` | Gọi `/api/cron/review-digest` |
 
 Tài khoản chủ site tạo **một lần** bằng `scripts/create-owner.mjs`, việc đặt cờ admin là một dòng SQL chạy tay. Tài khoản của người được mời do chủ site tạo trong trang **People** (`/admin/users`): email + mật khẩu tạm; người đó **bắt buộc tự đặt mật khẩu mới** ở lần đăng nhập đầu (cờ `must_change_password` nằm trong `app_metadata`, chỉ service key ghi được; proxy chỉ cho vào `/admin/account` cho tới khi xong). Đăng ký công khai tắt ở cả cloud lẫn local (`enable_signup = false`): người ngoài không tự tạo được tài khoản.
@@ -23,10 +23,11 @@ Tài khoản chủ site tạo **một lần** bằng `scripts/create-owner.mjs`,
 - `admins`, `private_config`: `revoke all` khỏi `anon`/`authenticated` (và RLS bật, `private_config` không có policy).
 - `note_revisions`: chỉ chủ của bài đọc (policy kiểm qua bảng `notes`), **chỉ trigger ghi** (security definer); không có policy INSERT/UPDATE/DELETE cho role API.
 - `note_reviews`, `note_quiz_questions`, `note_quiz_attempts`, `note_highlights`: mọi policy kiểm bài **thuộc người gọi**; `anon` không có quyền nào. `note_highlights` còn **không cho ai ghi trực tiếp**: hai hàm security definer kiểm chủ bài, lọc trường và giới hạn kích thước.
+- `notes.bookmarked_at` (bookmark): chỉ là một cột của bài nên **chịu đúng policy của `notes`** (chỉ chủ bài đọc và sửa), không có hàm security definer riêng. Trigger `notes_before_write` coi nó như đổi series hay chia sẻ: không đổi `updated_at`, không dựng lại `search`. `get_shared_note` **không trả** nó, nên khách có liên kết không thấy gì về bookmark. `check:security` kiểm cả bốn điều này.
 - Bucket `note-images`: công khai để đọc, mỗi người chỉ thêm / thay / xoá trong thư mục `<user id>/` của mình (thư mục ngày cũ chỉ chủ site); bucket tự từ chối mọi thứ trừ PNG/JPG/WebP/GIF và tệp > 5 MB. **SVG bị loại có chủ đích** (mở trực tiếp, SVG có thể chạy script).
 
 ### 2.2 Mọi thao tác ghi kiểm tra lại người gọi
-Mỗi server action gọi `requireUser()` (`lib/admin-guard.ts`; `requireAdmin()` cho việc chỉ chủ site làm, hiện là các route AI): lấy `getClaims()` bằng **phiên của chính người gọi**, rồi dùng client theo phiên đó. Quyền thật do RLS quyết định; các truy vấn liệt kê còn lọc thêm `owner_id` để không lẫn bài public của người khác vào danh sách quản lý. Không có đường nào dùng quyền cao hơn. `/admin` còn có hai lớp nữa: `src/proxy.ts` (chuyển người chưa đăng nhập về `/login`) và layout admin. `/admin/export` tự kiểm tra phiên trong route và chỉ xuất bài của người gọi.
+Mỗi server action gọi `requireUser()` (`lib/admin-guard.ts`; `requireAdmin()` cho việc chỉ chủ site làm: quản lý người ở trang People): lấy `getClaims()` bằng **phiên của chính người gọi**, rồi dùng client theo phiên đó. Quyền thật do RLS quyết định; các truy vấn liệt kê còn lọc thêm `owner_id` để không lẫn bài public của người khác vào danh sách quản lý. Không có đường nào dùng quyền cao hơn. `/admin` còn có hai lớp nữa: `src/proxy.ts` (chuyển người chưa đăng nhập về `/login`) và layout admin. `/admin/export` tự kiểm tra phiên trong route và chỉ xuất bài của người gọi.
 
 ### 2.3 Hàm database
 - Mọi hàm: `set search_path = ''`, `revoke … from public` rồi cấp lại đúng role.
@@ -44,14 +45,14 @@ Trình dựng Markdown **không dùng `rehype-raw`**, nên HTML thô trong nội
 
 Áp cho cả ba tính năng: Restructure with AI, Suggest details và Quiz me. Mô tả đầy đủ ở [ai/README.md](ai/README.md) mục 5 và [ai/quiz.md](ai/quiz.md) mục 2.8; tóm tắt:
 
-- **Chỉ admin gọi được:** mọi route đi qua `aiGuard`: kiểm `requireAdmin()` bằng phiên của chính người gọi (proxy cũng chặn `/admin`), yêu cầu `Content-Type: application/json` (form từ site khác không gửi được JSON nếu không qua preflight), và từ chối khi chưa cấu hình khoá (trừ các route quiz không gọi AI).
+- **Chỉ người đã đăng nhập và còn hạn mức gọi được:** mọi route đi qua `aiGuard`: kiểm `requireUser()` bằng phiên của chính người gọi (rồi `aiSpend`, mục 2.4b) (proxy cũng chặn `/admin`), yêu cầu `Content-Type: application/json` (form từ site khác không gửi được JSON nếu không qua preflight), và từ chối khi chưa cấu hình khoá (trừ các route quiz không gọi AI).
 - **Khoá `OPENAI_API_KEY` chỉ ở server**, không bao giờ xuống trình duyệt. Lỗi trả cho người dùng là câu cố định, không bao giờ là nguyên văn phản hồi của API (có thể chứa một phần nội dung gửi đi); chi tiết chỉ ghi vào log server.
 - **Dữ liệu rời hệ thống:** chữ của bài (kể cả bài `private`) được gửi tới OpenAI **chỉ khi bấm nút**; không có gì chạy nền. Cần cân nhắc nếu bài chứa bí mật.
 - **Chữ dán từ web có thể chứa câu giả làm lệnh** ("bỏ qua mọi yêu cầu trước…"): mọi nội dung đưa cho model nằm trong thẻ dữ liệu và được dặn là dữ liệu, không phải chỉ thị; thẻ đóng xuất hiện trong nội dung bị vô hiệu (kể cả viết có khoảng trắng hoặc đổi hoa thường). Kết quả không bao giờ tự lưu và người dùng đọc nó trước khi áp dụng; hiển thị bằng cùng bộ render Markdown không cho HTML thô.
-- **Chống mất chữ (Restructure):** kiểm tra không dùng AI (khối code, code inline, URL, ảnh, wiki link, con số phải còn nguyên; bản mới ngắn hẳn cũng có cảnh báo), cộng với `snapshot_note` giữ bản cũ trong lịch sử.
+- **Chống mất chữ (Restructure):** kiểm tra không dùng AI (khối code, code inline, URL, ảnh, wiki link, con số phải còn nguyên; bản mới ngắn hẳn cũng có cảnh báo), cộng với `snapshot_note` giữ bản cũ trong lịch sử. **Chiều ngược lại** cũng được kiểm: số, link, ảnh, `[[wiki link]]`, code và thuật ngữ (từ viết tắt, định danh, tên riêng giữa câu) **có trong kết quả mà không có trong bản gốc** được liệt kê là "May be new" (`addedIn`), vì prompt cấm thêm kiến thức nhưng không gì khác phát hiện nếu nó lọt vào. Kiểm này **không** bắt được sự kiện mới viết bằng chữ thường hay câu đã đổi nghĩa (đảo phủ định, bỏ điều kiện, đổi thứ tự bước): người đọc vẫn phải đọc kết quả.
 - **Quiz, các loại câu hỏi:** đáp án đúng, thuật ngữ bị ẩn và lời giải thích của câu điền/chọn nằm trong `note_quiz_questions.data`, chỉ ghi qua `replace_quiz_kind` (kiểm chủ bài và hình dạng, loại khác không bị đụng) và **không bao giờ gửi cho trình duyệt trước khi chấm**; việc chấm các loại này chạy ở server.
-- **Quiz:** chữ của bài luôn đọc lại từ DB bằng phiên admin, không lấy từ request; trình duyệt chỉ gửi **id** câu hỏi (câu hỏi, đáp án chuẩn và đoạn nguồn lấy từ DB, nên không ai sửa được chúng trước khi chấm; đoạn nguồn do server lấy nguyên văn theo số khối model chỉ ra); đáp án đúng chỉ trả về **sau khi** đã nộp câu trả lời; `note_quiz_questions` và `note_quiz_attempts` bật RLS, chỉ admin đọc, không có quyền ghi trực tiếp (chỉ qua `replace_quiz_bank` và `record_quiz_attempt`, hai hàm kiểm `is_admin()` và hình dạng dữ liệu, điểm tính trong DB); câu bỏ trống luôn là "skipped" do server quyết định.
-- **Chi phí:** chỉ admin gọi được, mỗi lần gọi có giới hạn kích thước và thời gian; hạn mức chi tiêu đặt ở phía OpenAI.
+- **Quiz:** chữ của bài luôn đọc lại từ DB bằng phiên của chính người gọi, không lấy từ request; trình duyệt chỉ gửi **id** câu hỏi (câu hỏi, đáp án chuẩn và đoạn nguồn lấy từ DB, nên không ai sửa được chúng trước khi chấm; đoạn nguồn do server lấy nguyên văn theo số khối model chỉ ra); đáp án đúng chỉ trả về **sau khi** đã nộp câu trả lời; `note_quiz_questions` và `note_quiz_attempts` bật RLS, chỉ admin đọc, không có quyền ghi trực tiếp (chỉ qua `replace_quiz_bank` và `record_quiz_attempt`, hai hàm kiểm `is_admin()` và hình dạng dữ liệu, điểm tính trong DB); câu bỏ trống luôn là "skipped" do server quyết định.
+- **Chi phí:** mỗi lần gọi tính vào hạn mức theo người (mục 2.4b) và có giới hạn kích thước và thời gian; hạn mức chi tiêu đặt ở phía OpenAI.
 
 ## 2.4b Hạn mức AI: tiền của chủ site
 
@@ -83,11 +84,11 @@ Vercel cần biết bài nào đến hạn, nhưng lịch ôn là dữ liệu ri
 - Lưu ý còn lại: tiêu đề bài **kể cả bài private** xuất hiện trong email; email chỉ đi tới `REVIEW_EMAIL_TO`.
 
 ## 4. Bản nháp trong trình duyệt
-Bản nháp ở `localStorage` có thể chứa chữ của bài private. Nó chỉ nằm ở trình duyệt của admin, quá 30 ngày bị bỏ, và không bao giờ tự đẩy lên server. Dùng máy chung thì xoá bằng nút Discard.
+Bản nháp ở `localStorage` có thể chứa chữ của bài private. Nó chỉ nằm ở trình duyệt của người dùng, quá 30 ngày bị bỏ, và không bao giờ tự đẩy lên server. Dùng máy chung thì xoá bằng nút Discard.
 
 ## 5. Kiểm chứng
 
-- **Hiện chưa có bộ test tấn công tự động** kiểu `check:security` như cloud-cert-prep. Khi thêm hàm hay policy mới, kiểm tay bằng `psql` (đặt role và `request.jwt.claims`) và khoá `anon` của dự án local.
+- **Có bộ test tấn công tự động** `npm run check:security` (mục "Kiểm thử tấn công" bên dưới), chạy trên máy và trên GitHub Actions khi đổi `supabase/**`. Khi thêm hàm hay policy mới, thêm một phép thử vào đó (và chạy "ngược": làm yếu chỗ bảo vệ rồi xem phép thử có đỏ không) rồi thử thêm bằng `psql` (đặt role và `request.jwt.claims`).
 - **Đã kiểm khi thêm quản lý series** (trên DB local, trong một giao dịch rồi hoàn tác, dữ liệu giả đã xoá): 19 phép thử SQL gồm thứ tự đúng, từ chối người ngoài và tài khoản không phải admin, từ chối id lạ / thiếu / lặp / series đã đổi, trigger không đổi `updated_at` / vector khi chỉ đổi vị trí và vẫn đổi khi sửa chữ, phân quyền `execute`.
 - Test đơn vị (Vitest, chạy bằng `npm test`) bao phủ: validate đầu vào series (`parseOrderInput`), xác thực cron, khớp wikilink, bản nháp, ảnh, nhắc ôn, mục lục, front matter…
 
@@ -95,7 +96,7 @@ Bản nháp ở `localStorage` có thể chứa chữ của bài private. Nó ch
 
 | Mức | Việc |
 |---|---|
-| Nên làm | Viết script kiểm tấn công cho devnotes (đọc bài private/unlisted bằng khoá `anon`, ghi bằng tài khoản không phải admin, gọi RPC admin từ ngoài). Mô hình mẫu là `cloud-cert-prep/scripts/security-check.mjs`. |
+| Đã làm | Script kiểm tấn công (`scripts/security-check.mjs`, mô hình từ cloud-cert-prep): đọc, sửa, xoá bài của người khác, gọi hàm từ ngoài, liên kết chia sẻ, hạn mức AI, quản lý người, bookmark… |
 | Nên làm | Bật MFA cho tài khoản admin (Supabase Auth). |
 | Thấp | Không có giới hạn tốc độ cho `/login`; Supabase Auth có giới hạn riêng. |
 | Thấp | Ai có liên kết đều xem được, kể cả khi người nhận chia sẻ lại: liên kết không gắn với một người. Thu hồi bằng "Make a new link" hoặc "Stop sharing". Mã nằm trong địa chỉ nên có thể còn trong lịch sử trình duyệt, tin nhắn và log của proxy của người nhận. |
@@ -104,4 +105,4 @@ Bản nháp ở `localStorage` có thể chứa chữ của bài private. Nó ch
 
 ## Kiểm thử tấn công giữa hai người dùng
 
-`npm run check:security` (cần Supabase local đang chạy và đã áp mọi migration; nó từ chối chạy nếu `NEXT_PUBLIC_SUPABASE_URL` không phải localhost) tạo hai tài khoản thử, A (chủ site) và B (người được mời), rồi từ phía B thử đọc, sửa, xoá, chuyển giao bài của A; xem lịch sử, lịch ôn, quiz của A; gọi hàm quiz, `snapshot_note`, `reorder_series` lên bài của A; lấy slug đã chia sẻ; xuất bản; tải ảnh vào thư mục của A hoặc xoá ảnh của A; lấy tiêu đề của B qua email nhắc. Mọi thử nghiệm đều phải bị từ chối. Chạy sau **mọi** thay đổi migration (RLS, quyền, hàm). Script đã được thử ngược: mở cố ý một policy rò rỉ thì nó báo FAIL đúng chỗ. CI không chạy nó vì cần Docker và Supabase local.
+`npm run check:security` (cần Supabase local đang chạy và đã áp mọi migration; nó từ chối chạy nếu `NEXT_PUBLIC_SUPABASE_URL` không phải localhost) tạo ba tài khoản thử (A chủ site, B và C là người được mời) rồi, từ phía B và khách chưa đăng nhập, thử đọc, sửa, xoá, chuyển giao bài của A; xem lịch sử, lịch ôn, quiz, dấu tô của A; gọi hàm quiz, `snapshot_note`, `reorder_series` lên bài của A; tìm trong bài của A (kể cả bằng ký tự mẫu `%` `_` `\`); đoán, chọn hay lấy lại mã chia sẻ; tải ảnh vào thư mục của A hoặc xoá ảnh của A; vượt hạn mức AI; quản lý người dùng không phải chủ site; bookmark bài của A; lấy tiêu đề của B qua email nhắc. Mọi thử nghiệm đều phải bị từ chối. Chạy sau **mọi** thay đổi migration (RLS, quyền, hàm). Script đã được thử ngược nhiều lần (mở cố ý một policy rò rỉ, bỏ luật của trigger thì nó báo FAIL đúng chỗ). **Trên máy local, 6 phép thử về ảnh báo đỏ** (lỗi 503 "name resolution failed") vì stack local khởi động không có Storage (`-x storage-api`); trên GitHub Actions thì chúng chạy và xanh. Job `.github/workflows/security.yml` chạy nó khi đổi `supabase/**`, chính script hoặc workflow đó.

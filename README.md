@@ -20,7 +20,7 @@ Its sibling project is [`cloud-cert-prep`](https://github.com/tuta202/cloud-cert
 - **Search and tags:** the search box finds words in titles *and* text (accents do not matter, with the matching passage shown); tags filter the list, alone or together with the search.
 - **Two states per note:** `private` (only you) and `unlisted` (anyone with the link).
 - **Review reminders:** notes come back after 1, 3, 7, 14, 30, 60 and then every 120 days, with an optional daily e-mail.
-- **Optional AI (OpenAI):** *Restructure* a pasted note, *Suggest* title/tags/series, and *Quiz me* on your own notes. Nothing is saved without you pressing a button.
+- **Optional AI (OpenAI):** *Restructure* a pasted note (up to 60,000 characters, with checks for what was lost and what may have been added, and a before/after outline of the headings), *Suggest* title/tags/series, and *Quiz me* on your own notes. Nothing is saved without you pressing a button.
 - **Your notes are yours.** Each note belongs to one person; the database (row level security) keeps everybody else out, the owner of the site included. Accounts are created by the owner, there is no sign-up.
 
 The complete feature list is in [`docs/features.md`](docs/features.md).

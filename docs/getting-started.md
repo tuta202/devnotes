@@ -17,6 +17,8 @@ npm run dev                     # http://localhost:3000, đăng nhập ở /logi
 
 Cổng local là 54421 (API) và 54422 (DB) nên chạy được cùng lúc với `cloud-cert-prep`. `supabase/seed.sql` để trống có chủ ý (một bài giờ phải thuộc về một người, nên không có gì để gieo sẵn): tạo tài khoản bằng `scripts/create-owner.mjs` rồi viết bài đầu tiên. **Khi `git pull` có migration mới, DB local không tự có**: áp tay bằng `psql` hoặc `supabase db reset`. Dấu hiệu quên: một RPC báo "function does not exist". (Khi làm trang series, DB local còn thiếu hai migration gần nhất.)
 
+**Sau mỗi lần `git pull`**, áp các migration mới vào DB local: `npx supabase migration up`. Không áp thì các trang báo lỗi vì thiếu cột hoặc hàm (DB local không tự theo kịp). Dump trước nếu dữ liệu local quan trọng.
+
 ## 2. Biến môi trường
 
 | Biến | Ở đâu | Việc |

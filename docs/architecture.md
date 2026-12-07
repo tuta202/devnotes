@@ -30,7 +30,7 @@ flowchart LR
 
 `src/proxy.ts` có `matcher: ["/admin/:path*", "/login"]`: **trang chia sẻ không đi qua proxy**, đó là điều kiện để nó cache được. Đừng mở rộng matcher ra toàn site.
 
-Trong một lần render: `getPublicNote` bọc `React.cache`, vì `generateMetadata` và trang cùng hỏi một bài; lần hỏi thứ hai lấy từ lần đầu, không gọi DB.
+Trong một lần render: `getSharedNote` bọc `React.cache`, vì `generateMetadata` và trang cùng hỏi một bài; lần hỏi thứ hai lấy từ lần đầu, không gọi DB.
 
 ## 3. Các trang (route)
 
@@ -45,6 +45,9 @@ Trong một lần render: `getPublicNote` bọc `React.cache`, vì `generateMeta
 | `/admin/series`, `/admin/series/[slug]` | **Quản lý series**: danh sách series của bạn (số bài, lần sửa gần nhất) và trang sắp xếp thứ tự (kéo thả hoặc nút lên/xuống, một nút **Save order**), cùng **Rename**, chọn nhiều bài để **Move to series…** hoặc **Remove from series** (server action trong `series/actions.ts`, không cần migration). Xem mục 5. |
 | `/admin/review`, `/admin/review/[id]` | Hàng đợi ôn bài đến hạn (badge ở menu) và trang đọc lại với ba nút chấm điểm. |
 | `/admin/export` | `GET ?id=` tải một bài thành `.md` (kèm front matter); `POST` với `ids` tải các bài đã chọn thành `.zip`. Tự kiểm tra phiên và chỉ xuất bài của người gọi. |
+| `/admin/users`, `/admin/users/new`, `/admin/users/[id]` | **People** (chỉ chủ site): danh sách tài khoản và nhật ký thao tác, mời người (email + mật khẩu tạm), và trên trang từng người: đổi email, đặt lại mật khẩu, xoá, đặt hạn mức AI mỗi ngày. Người không phải chủ site thấy 404. Dùng service-role key (xem mục 1 và [security.md](security.md) mục 2.5). |
+| `/admin/account` | Trang của chính người dùng: đổi mật khẩu (bắt buộc ở lần đăng nhập đầu), bật email nhắc ôn, xem còn mấy lượt AI hôm nay. |
+| `/admin/ai/restructure`, `/suggest`, `/quiz`, `/quiz/bank`, `/quiz/generate`, `/quiz/grade`, `/quiz/answers`, `/quiz/self` | Route AI (JSON, `POST`), mỗi route chỉ chạy khi người dùng bấm nút. Xem [ai/README.md](ai/README.md). |
 | `/api/cron/review-digest` | Cron hằng ngày: gửi email các bài đến hạn ôn (mục 7). |
 
 ## 4. Cấu trúc thư mục
@@ -57,7 +60,7 @@ src/
   app/
     (site)/            chỉ trang chia sẻ /p/[token] (layout chỉ có header nhỏ)
     page.tsx           "/" chuyển tới /admin
-    admin/             danh sách, soạn, series/, review/, export; actions.ts = server action của admin
+    admin/             nhóm `(shell)/` (danh sách, soạn `new`/`[id]`, series/, review/, users/, account/: có khung quản trị) và nhóm `(reader)/` (`[id]/read`: trang đọc, khung của trang chia sẻ); ai/ (route AI); export; `actions.ts`, `bulk-actions.ts`, `bookmark-actions.ts`, `highlight-actions.ts` = server action
     api/cron/…         cron nhắc ôn
     error.tsx, not-found.tsx, robots.ts
   components/
@@ -65,15 +68,22 @@ src/
     series-order-editor.tsx   sắp xếp thứ tự series, chọn bài để chuyển hoặc gỡ (client)
     admin/series-dialog.tsx, admin/rename-series.tsx   hộp thoại chuyển series và đổi tên series
     admin-shell.tsx    khung admin (menu, thanh trên; breadcrumb chỉ ở trang con, vì trang gốc đã có tiêu đề)
-    markdown*.tsx, toc-nav, reading-tools, highlight-tools …
+    markdown*.tsx, toc-nav, note-reader, reading-tools, highlight-tools …
+    admin/post-list.tsx   danh sách bài: chọn nhiều bài, thao tác hàng loạt, nút bookmark mỗi dòng
+    bookmark-button.tsx   nút bookmark (đổi ngay, lưu ngầm, tự hoàn lại khi lỗi)
+    restructure-dialog.tsx, suggest-dialog.tsx, quiz-panel.tsx   hộp thoại và bảng AI
+    outline-compare.tsx, fix-headings-dialog.tsx   so sánh dàn ý heading trước/sau; nút Fix heading levels (không AI)
     ui/                bộ UI dùng chung với cloud-cert-prep (badge, button, dialog, toast, icons, pagination …)
   lib/
-    notes.ts           truy vấn bài: của người dùng (lọc theo chủ) và `getPublicNote` cho trang chia sẻ
+    notes.ts           truy vấn bài: của người dùng (lọc theo chủ) và `getSharedNote` cho trang chia sẻ
     admin-guard.ts     requireUser(): phiên của chính người gọi + id; requireAdmin(): thêm is_admin() (chủ site)
     series-order.ts    logic thuần của trang quản lý series (có test)
     review.ts, reviews.ts, review-email.ts, cron-auth.ts   nhắc ôn
     note-schema.ts     luật dữ liệu bài (zod) khớp với ràng buộc của DB
     note-draft.ts, images.ts, compress-image.ts, upload-image.ts, wikilinks.ts, toc.ts, frontmatter.ts, text.ts …
+    restructure.ts, suggest.ts, quiz.ts, ai.ts, ai-route.ts   lõi các tính năng AI (xem ai/README.md)
+    outline.ts, heading-levels.ts   dàn ý heading mọi cấp; đặt lại cấp heading (thuần, có test)
+    bookmarks.ts, bulk.ts   tham số `?bookmarked=1`; luật làm hàng loạt
     supabase/          client công khai (chỉ get_shared_note) / theo phiên / trình duyệt / proxy
 tests/                 vitest: slug, tag, front matter, ảnh, wikilink, mục lục, bản nháp, nhắc ôn, cron, series …
 ```
@@ -89,14 +99,16 @@ Trang `/admin/series/[slug]` hiện **mọi bài của series** (private và unl
 - **Kéo thả** dùng HTML5 drag-and-drop thuần (không thêm thư viện, không tăng dung lượng JS); **nút lên/xuống** làm việc cho bàn phím và điện thoại, có vùng thông báo (`aria-live`) và trả tiêu điểm về đúng nút sau khi di chuyển.
 - **Bảo vệ người dùng:** cảnh báo khi rời trang có thay đổi chưa lưu; nút Reset; trang "đã cũ" (series đổi từ chỗ khác) bị DB từ chối và giữ nguyên thứ tự bạn đã xếp trên màn hình kèm thông báo dễ hiểu; trang được `key` theo danh sách id đã lưu nên khi server đổi, trình soạn thảo bắt đầu lại từ trạng thái mới.
 - **Phía server:** server action `saveSeriesOrder` (`admin/series/actions.ts`) kiểm tra phiên, kiểm tra đầu vào bằng `parseOrderInput` (cùng luật với DB), gọi RPC `reorder_series` (chỉ xét bài của người gọi), rồi `revalidatePath("/", "layout")` như khi lưu bài: trang chia sẻ nói "Part n of m" về series nên bản cache của nó phải được làm mới khi thứ tự, tên hoặc thành viên của series đổi (mọi action đổi series đều làm vậy).
-- Chưa có: đổi tên series (tên nằm trong từng bài) và gỡ một bài khỏi series ngay trên trang này; hai việc đó làm trong trình soạn thảo của từng bài.
+- Trên cùng trang này còn có **Rename** (đổi tên và slug cho mọi bài của series; tên trùng series khác bị từ chối) và chọn nhiều bài để **Move to series…** hoặc **Remove from series**; hai việc đó phải lưu thứ tự trước (xem [features.md](features.md) mục 2). Chưa có: liên kết "Arrange the series" từ trình soạn thảo của từng bài.
 
 ## 6. Trình soạn thảo (`note-editor.tsx`)
 
 - Markdown với xem trước trực tiếp và thanh công cụ nhỏ (kể cả nút chèn `[[ ]]`); dán nguyên một tệp `.md` vào bài trống, thả tệp lên, hoặc nút "Import .md file": front matter (`title`, `tags`, `slug`) điền các ô; không có thì `# Heading` đầu tiên thành tiêu đề.
 - **Ảnh:** dán ảnh chụp màn hình, thả tệp hoặc nút "Image". Ảnh được **nén ngay trong trình duyệt** (cạnh dài nhất ≤ 2000 px, WebP chất lượng 0,9, bỏ EXIF như toạ độ GPS; GIF giữ nguyên) rồi tải thẳng lên bucket `note-images` (thư mục `<user id>/`) bằng **phiên của chính bạn**; Markdown nhận `![alt](url)`. Tệp đặt tên ngẫu nhiên theo năm/tháng, `cache-control` 1 năm. SVG bị từ chối.
 - **Bản nháp (`note-draft.ts`):** chữ chưa lưu được chép vào `localStorage` sau khi ngừng gõ một lát. Sau khi trình duyệt sập, mất mạng hay đóng tab, mở lại bài sẽ *đề nghị* "Restore draft" hoặc "Discard". **Không tự áp** (bài trên server có thể đã đổi: thiết bị khác, bản khôi phục) và chưa lưu gì cho tới khi bấm Save. Bản nháp bị xoá khi lưu và bị bỏ sau 30 ngày; bản hỏng, sai phiên hay quá lớn bị bỏ qua, không bao giờ ném lỗi.
-- **Tính năng AI** (Restructure with AI, Suggest details, Quiz me): ba nút trong thanh thao tác của trình soạn thảo (Quiz me cũng có ở trang "Read again"); mỗi nút mở một hộp thoại, chỉ gọi server khi bạn bấm, và không có gì tự lưu. Chúng đi qua các route `/admin/ai/*` (dùng chung `aiGuard`: JSON-only, `requireAdmin`, khoá chỉ ở server). Nghiệp vụ, luồng kỹ thuật, dữ liệu và cấu hình: [ai/README.md](ai/README.md), [ai/restructure-and-suggest.md](ai/restructure-and-suggest.md), [ai/quiz.md](ai/quiz.md). Trước khi áp bản của Restructure, trình soạn thảo gọi `snapshotNote` để chép bản đã lưu vào lịch sử, và "Undo AI" trả lại chữ cũ cho tới lần Save kế tiếp.
+- **Tính năng AI** (Restructure with AI, Suggest details, Quiz me): ba nút trong thanh thao tác của trình soạn thảo (Quiz me cũng có ở trang "Read again"); mỗi nút mở một hộp thoại, chỉ gọi server khi bạn bấm, và không có gì tự lưu. Chúng đi qua các route `/admin/ai/*` (dùng chung `aiGuard`: JSON-only, `requireUser` tức người dùng đã đăng nhập, khoá chỉ ở server; ngay trước khi gọi model, `aiSpend` trừ **hạn mức theo người** ở database). Nghiệp vụ, luồng kỹ thuật, dữ liệu và cấu hình: [ai/README.md](ai/README.md), [ai/restructure-and-suggest.md](ai/restructure-and-suggest.md), [ai/quiz.md](ai/quiz.md). Trước khi áp bản của Restructure, trình soạn thảo gọi `snapshotNote` để chép bản đã lưu vào lịch sử, và "Undo AI" trả lại chữ cũ cho tới lần Save kế tiếp.
+- **Fix heading levels (không AI):** nút cạnh Restructure; hộp thoại cho xem dàn ý trước/sau (`OutlineCompare`), bấm Apply mới sửa. Chỉ đổi dấu `#` đầu dòng heading theo quy tắc lồng của `lib/heading-levels.ts` (xem [features.md](features.md)). **Không** đưa vào lệnh soạn thảo của trình duyệt (`execCommand`): chữ có nhiều dòng bị chèn thành hàng chục thao tác riêng, ô soạn thảo (controlled) render lại giữa chừng và mất lịch sử hoàn tác, nên có nút **Undo heading fix** riêng, chỉ hiện khi chữ vẫn đúng là bản vừa sửa.
+- **Bookmark:** `notes.bookmarked_at`; `BookmarkButton` dùng `useOptimistic`, server action `setBookmark` (một bài) và `bookmarkNotes` (hàng loạt) chỉ ghi khi có thay đổi và chỉ `revalidatePath("/admin", "layout")` (trang chia sẻ không hiện bookmark nên không làm mới cache của nó).
 - **Lịch sử:** nút "History" xem trước một phiên bản và "Restore this version" nạp vào trình soạn thảo; chỉ đổi khi bạn lưu.
 - **Liên kết giữa các bài:** `[[Tiêu đề]]`, `[[slug]]`, `[[slug|chữ hiện]]`; không phân biệt dấu và hoa thường; gõ `[[` gợi ý **bài của bạn** (`listOwnNoteIndex`). Trong ứng dụng liên kết mở `/admin/<id>` (xem trước giữ nguyên chữ khi chưa khớp bài nào); trên trang chia sẻ chỉ hiện chữ.
 - **Xuất:** "Download .md" (một bài, kèm front matter) và **Export (.zip)** cho các bài đã chọn trong danh sách (không còn nút xuất tất cả; sao lưu cả kho dùng `npm run backup`); tệp xuất nhập lại được và dùng được với Hugo, Astro, Obsidian.

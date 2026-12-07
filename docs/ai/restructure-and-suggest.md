@@ -25,7 +25,7 @@ Hai nút: **Use this version** (đưa chữ mới vào trình soạn thảo) ho�
 - Nếu bài đã lưu, phiên bản cũ đã được chép vào **History** trước khi thay, nên sau khi Save vẫn khôi phục được.
 - Nếu bài còn thiếu tiêu đề hoặc tag, hộp **Suggest details** tự mở sẵn (chưa gửi gì cho tới khi bấm "Suggest").
 
-**Restructure chỉ đụng vào chữ.** Tiêu đề, tag, series là việc của Suggest details (làm tốt hơn trên bài đã xong, dùng được model nhẹ, và request Restructure nhỏ hơn).
+**Restructure chỉ đụng vào chữ.** Tiêu đề, tag, series là việc của Suggest details (làm tốt hơn trên bài đã xong, dùng được model nhẹ, và request Restructure nhỏ hơn). Nếu bạn **chỉ cần sửa cấp heading** thì không cần AI: dùng nút **Fix heading levels** (không tốn lượt, chỉ đổi dấu `#`; xem [../features.md](../features.md) mục 1).
 
 ### 1.2 Kỹ thuật
 
@@ -55,7 +55,7 @@ sequenceDiagram
 - **Đầu ra (schema chặt):** `{ content_md: string, notes: [{ kind, text }] }`. `cleanResult` chuẩn hoá xuống dòng, cắt mỗi note 400 ký tự, tối đa 12 note mỗi lần gọi (tối đa 20 khi ghép nhiều phần).
 - **`missingFrom`:** rút ra từ bản gốc và bản mới *theo cùng một cách*: khối code (so **từng dòng**; bỏ tên ngôn ngữ, khoảng trắng thừa và dòng trống; bỏ phần thụt lề chung của cả khối nhưng **giữ thụt lề bên trong**, vì với Python/YAML đó là nghĩa), code inline, URL, ảnh, `[[wiki link]]` và số (từ 2 chữ số trở lên; bỏ số thứ tự danh sách, **số thứ tự mục** ở đầu dòng như `2.1`, `3.6.`, `## 4.2`, `## 10.` (đó là cấu trúc, AI đánh lại hoặc bỏ là chủ ý; trên dòng thường chỉ coi là số mục khi sau nó là chữ hoa, nên `3.14 là pi` vẫn là số liệu), và số nằm trong URL). Mỗi thứ phải còn nguyên *đúng loại chỗ*: code inline `ls` không được coi là còn vì chữ "tools" (chỉ khớp code inline khác hoặc nằm trong khối code); URL bị cắt ngắn/kéo dài là mất; wiki link đổi tên là mất. Liệt kê cái nào không còn. Đây là lưới an toàn chống việc "tóm tắt làm mất lệnh".
 - **`shrunkTo`:** văn xuôi bị cho phép viết lại nên không có phép so khớp chính xác; tín hiệu duy nhất là độ dài. Bản mới ngắn dưới 70% bản gốc (bài từ 80 từ trở lên) thì hộp thoại hiện cảnh báo vàng. Chọn "Short and to the point" cũng sẽ kích hoạt cảnh báo này, và câu cảnh báo nói rõ điều đó.
-- **`snapshot_note(note_id)`** (admin, `security definer`): chép **bản hiện tại** vào `note_revisions` ngay, bỏ qua luật "1 bản mỗi 5 phút" của trigger `notes_snapshot`, không chép trùng bản mới nhất, giữ 50 bản. Cần có vì nếu bạn vừa lưu bản dán thô, trigger sẽ không chụp lại khi lưu bản AI.
+- **`snapshot_note(note_id)`** (chỉ chủ bài, `security definer`): chép **bản hiện tại** vào `note_revisions` ngay, bỏ qua luật "1 bản mỗi 5 phút" của trigger `notes_snapshot`, không chép trùng bản mới nhất, giữ 50 bản. Cần có vì nếu bạn vừa lưu bản dán thô, trigger sẽ không chụp lại khi lưu bản AI.
 - **Nút `Undo AI`:** `aiUndo` trong state của editor giữ `{title, slug, tags, series, content}` trước khi áp dụng; xoá sau khi Save thành công.
 
 ### 1.3 Note dài (30.000 – 60.000 ký tự): chia phần, gọi song song, ghép lại

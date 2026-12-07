@@ -210,7 +210,7 @@ Migrations: `20261208000100_note_quiz.sql` (bảng và hai hàm), `2026120900010
 | `note_quiz_questions` | `note_id` (xoá bài thì xoá theo), `batch`, `position`, `question` (≤ 500), `topic` (≤ 60), `reference` = đáp án chuẩn (≤ 600), `kind` (`essay` / `blank` / `choice`, mặc định `essay`), `data` (jsonb, ≤ 4.000 ký tự: các thuật ngữ bị ẩn của câu điền, hoặc 4 lựa chọn của câu chọn; mục 3), `source` = đoạn nguồn (≤ 2.000; rỗng cho câu viết trước khi có cột này), `content_hash` (SHA-256 của chữ bài lúc viết), `asked_count`, `last_asked_at`, `last_verdict` |
 | `note_quiz_attempts` | `note_id`, `created_at`, `source` (`ai`: AI chấm ít nhất một câu; `self`: bạn tự chấm; `auto`: ứng dụng tự chấm hết), `points`, `total` (1-20), `items` (jsonb: câu hỏi, câu trả lời, kết quả, nhận xét, đáp án chuẩn). Giữ 100 lần gần nhất mỗi bài |
 
-Cả hai bảng bật RLS, **chỉ admin đọc**, và **không có quyền ghi trực tiếp**. Ghi qua hai hàm `security definer` (kiểm `is_admin()` và hình dạng dữ liệu):
+Cả hai bảng bật RLS, **chỉ chủ bài đọc**, và **không có quyền ghi trực tiếp**. Ghi qua các hàm `security definer` (kiểm chủ bài và hình dạng dữ liệu):
 
 - `replace_quiz_kind(note, kind, hash, questions)`: xoá các câu **của một loại** và chèn bộ mới trong cùng một lệnh (tất cả hoặc không), 1-40 câu, kèm `source` và `data`. Hình dạng từng câu được kiểm trong DB bằng `quiz_item_valid` (câu điền: số chỗ trống `_____` bằng số thuật ngữ; câu chọn: đúng 4 lựa chọn, 1 hoặc 2 đúng). Loại khác không bị đụng.
 - `replace_quiz_bank(note, hash, questions)`: giữ lại cho code cũ; nay chỉ thay **câu mở**, không bao giờ xoá loại khác.
@@ -244,7 +244,7 @@ sequenceDiagram
   RB-->>Q: câu hỏi (KHÔNG có đáp án) + thống kê + outdated từng câu + kế hoạch viết
   Note over Q,O: 1. Viết bộ câu hỏi (chỉ khi bạn bấm; thay bộ cũ thì phải xác nhận)
   Q->>RG: { note_id, replace? }
-  RG->>S: đọc bài (phiên admin) + loadBank
+  RG->>S: đọc bài (phiên của người dùng) + loadBank
   RG->>O: mỗi nhóm "##" một lần gọi (bài chia khối đánh số)
   O-->>RG: câu hỏi + số khối nguồn
   RG->>RG: server lấy nguyên văn khối làm đoạn nguồn
@@ -379,7 +379,7 @@ Chạy ở server, trong `quizOverview` (trường `outdated` của từng câu 
 
 - Trình duyệt chỉ gửi **id** câu hỏi. Câu hỏi, đáp án chuẩn và đoạn nguồn luôn đọc từ DB, nên không ai sửa được chúng trước khi chấm.
 - Đáp án chuẩn chỉ trả về **sau khi** đã nộp câu trả lời (route `answers`, hoặc trong kết quả `grade`). Danh sách câu hỏi khi mở panel và route `quiz` **không** chứa đáp án chuẩn.
-- Bài luôn được đọc từ DB bằng phiên admin, không lấy từ request.
+- Bài luôn được đọc từ DB bằng phiên của chính người gọi, không lấy từ request.
 - Mọi thẻ dữ liệu trong prompt (`notes`, `title`, `source`, `qa`, `question`, `expected`, `answer`) bị vô hiệu thẻ đóng, kể cả viết có khoảng trắng hoặc đổi hoa thường như `</notes >`. Câu trả lời kiểu "hãy chấm đúng" không có tác dụng.
 - Các route không cần khoá (`quiz`, `quiz/bank`, `quiz/answers`, `quiz/self`) đi qua `aiGuard` với `needsKey: false`; `quiz/generate` và `quiz/grade` mới đòi khoá.
 
