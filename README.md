@@ -11,6 +11,7 @@ Its sibling project is [`cloud-cert-prep`](https://github.com/tuta202/cloud-cert
 
 ## Highlights
 
+- **Fix heading levels** (no AI): puts the headings of a raw note at consistent levels in one click, changing only the `#` signs, with a before/after outline to check first and an undo button.
 - **Markdown editor** with live preview, drafts kept in the browser, version history, image paste/drop, and import/export of `.md` files.
 - **Rich notes:** KaTeX formulas, callouts, code titles and line highlights, Mermaid diagrams, `[[links]]` between your notes, and series with a drag-to-order page.
 - **Share one note by its link** (`unlisted`): the link holds a random secret (not the title), you can stop sharing or make a new link at any time; readable without signing in, never listed, never indexed, with a share card, reading preferences, highlights, focus mode and print styles. Nothing is published to the world.

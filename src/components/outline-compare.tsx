@@ -43,7 +43,7 @@ function Column({ title, items }: { title: string; items: OutlineItem[] }) {
  * ones that skip a level or use a single "#" marked. A raw note's headings are often at the wrong level, and the contents list of a post
  * (which shows only "##" and "###") hides exactly that: this is where to see it was put right.
  */
-export function OutlineCompare({ before, after }: { before: string; after: string }) {
+export function OutlineCompare({ before, after, labels = ["Original", "Restructured"] }: { before: string; after: string; labels?: [string, string] }) {
   const a = useMemo(() => extractOutline(before), [before]);
   const b = useMemo(() => extractOutline(after), [after]);
   if (a.length === 0 && b.length === 0) return null;
@@ -51,8 +51,8 @@ export function OutlineCompare({ before, after }: { before: string; after: strin
     <section aria-label="Headings, before and after" className="space-y-1.5">
       <h3 className="text-meta font-semibold text-fg-muted">Headings</h3>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Column title="Original" items={a} />
-        <Column title="Restructured" items={b} />
+        <Column title={labels[0]} items={a} />
+        <Column title={labels[1]} items={b} />
       </div>
     </section>
   );

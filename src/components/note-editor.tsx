@@ -9,8 +9,9 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { useLeaveWarning } from "@/components/use-leave-warning";
 import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
-import { IconClock, IconDownload, IconExternal, IconEye, IconImage, IconTrash, IconUpload } from "@/components/ui/icons";
+import { IconClock, IconDownload, IconExternal, IconEye, IconImage, IconMenu, IconTrash, IconUpload } from "@/components/ui/icons";
 import { Field, Input, RequiredMark, inputClass } from "@/components/ui/input";
+import { FixHeadingsDialog } from "@/components/fix-headings-dialog";
 import { RestructureDialog, IconSparkle } from "@/components/restructure-dialog";
 import { QuizPanel } from "@/components/quiz-panel";
 import { ReviewToggle } from "@/components/review-toggle";
@@ -123,6 +124,9 @@ export function NoteEditor({
   const [quizWorking, setQuizWorking] = useState(false);
   const quizGuard = useCloseGuard(quizWorking, () => setQuizOpen(false));
   // What the fields held just before the AI version went in: "Undo AI" puts it back, until the next save.
+  const [fixHeadingsOpen, setFixHeadingsOpen] = useState(false);
+  // The text before and after "Fix heading levels". The undo button is offered only while the text is still the fixed one: after more typing it would throw that away.
+  const [headingUndo, setHeadingUndo] = useState<{ before: string; after: string } | null>(null);
   const [aiUndo, setAiUndo] = useState<{ title: string; slug: string; slugTouched: boolean; tags: string; content: string; series: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [revisions, setRevisions] = useState<RevisionRow[] | null>(null);
@@ -248,6 +252,7 @@ export function NoteEditor({
       }
       setSlug(res.slug);
       setAiUndo(null); // the text before the AI version is in the history now (it was kept when the AI version went in)
+      setHeadingUndo(null); // a saved text is the starting point now; the history keeps the one before
       setSaved(snapshot({ ...current, slug: res.slug }));
       removeDraft(storageKey); // what the draft held is now in the database
       toast("Post saved.", "success");
@@ -302,6 +307,25 @@ export function NoteEditor({
     } else {
       toast("The restructured text is in the editor. Read it through, then Save. “Undo AI” brings your text back.", "success");
     }
+  }
+
+  /**
+   * Puts the text with its headings fixed into the editor. It is NOT done through the browser's editing command (as the small toolbar
+   * buttons are): the text has many lines, the browser then types it as dozens of separate edits, the controlled textarea is re-rendered in
+   * between and its undo history is lost, so Ctrl+Z could not be trusted. There is a button for it instead (`headingUndo`), like "Undo AI".
+   */
+  function applyHeadingFix(text: string) {
+    setHeadingUndo({ before: content, after: text });
+    setContent(text);
+    setFixHeadingsOpen(false);
+    setTab("write");
+    toast("Heading levels fixed. Read the outline, then Save. “Undo heading fix” puts the old levels back.", "success");
+  }
+
+  function undoHeadingFix() {
+    if (!headingUndo) return;
+    setContent(headingUndo.before);
+    setHeadingUndo(null);
   }
 
   /** Fill in the fields the person ticked in "Suggest details". The text of the post is not touched. */
@@ -607,6 +631,9 @@ export function NoteEditor({
           <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
             <IconUpload className="size-4" /> Import .md file
           </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setFixHeadingsOpen(true)} disabled={content.trim() === ""} title={content.trim() === "" ? "Write or paste some text first" : "Put the headings at consistent levels (no AI)"}>
+            <IconMenu className="size-4" /> Fix heading levels
+          </Button>
           <Button
             type="button"
             variant="secondary"
@@ -651,6 +678,11 @@ export function NoteEditor({
           {aiUndo && (
             <Button type="button" variant="ghost" size="sm" onClick={undoAi}>
               Undo AI
+            </Button>
+          )}
+          {headingUndo && content === headingUndo.after && (
+            <Button type="button" variant="ghost" size="sm" onClick={undoHeadingFix}>
+              Undo heading fix
             </Button>
           )}
           {id && (
@@ -885,6 +917,8 @@ export function NoteEditor({
           {content.length.toLocaleString("en-US")} characters · about {readingMinutes(content)} min read
         </p>
       </div>
+
+      <FixHeadingsDialog open={fixHeadingsOpen} onClose={() => setFixHeadingsOpen(false)} content={content} onApply={applyHeadingFix} />
 
       {aiEnabled && (
         <RestructureDialog
