@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/input";
+import { cn } from "@/lib/cn";
 import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, SINGLE_CALL_MAX_CHARS, shrunkTo, splitForRestructure, type Added, type Missing, type NoteKind, type RestructureResult, type Usage } from "@/lib/restructure";
 
 export const IconSparkle = ({ className }: { className?: string }) => (
@@ -24,6 +25,31 @@ const PRESETS = [
   { label: "Cheat sheet", text: "Write it as a compact cheat sheet: lists and tables, little prose." },
   { label: "Keep my wording", text: "Change my wording as little as possible; mostly reorder and add structure." },
 ];
+
+/** How many warnings are listed before "Show all N" (the whole list is one click away: a long list is a result worth reading, not hiding). */
+const FOLD_AFTER = 12;
+
+/** A list of "kind: text" warnings that shows the first few and opens to the whole list; a long list scrolls inside its own box. */
+function FoldedList({ items }: { items: { kind: string; text: string }[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, FOLD_AFTER);
+  return (
+    <>
+      <ul className={cn("list-disc space-y-0.5 pl-5", all && items.length > 30 && "max-h-[40dvh] overflow-auto")}>
+        {shown.map((m, i) => (
+          <li key={i} className="break-words">
+            {m.kind}: <code className="rounded bg-surface px-1 py-0.5 text-label">{m.text.length > 140 ? `${m.text.slice(0, 140)}…` : m.text}</code>
+          </li>
+        ))}
+      </ul>
+      {items.length > FOLD_AFTER && (
+        <button type="button" onClick={() => setAll((a) => !a)} aria-expanded={all} className="font-medium underline underline-offset-2">
+          {all ? "Show fewer" : `Show all ${items.length}`}
+        </button>
+      )}
+    </>
+  );
+}
 
 const KIND_LABEL: Record<NoteKind, string> = { unclear: "Unclear", contradiction: "Contradiction", missing: "Missing", merged: "Merged" };
 
@@ -195,28 +221,14 @@ export function RestructureDialog({
             {answer.missing.length > 0 && (
               <div role="status" className="space-y-1.5 rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
                 <p className="font-medium">Check these: they are in your original but not in the result exactly as written (code, links, images, [[wiki links]] and figures).</p>
-                <ul className="list-disc space-y-0.5 pl-5">
-                  {answer.missing.slice(0, 12).map((m, i) => (
-                    <li key={i} className="break-words">
-                      {m.kind}: <code className="rounded bg-surface px-1 py-0.5 text-label">{m.text.length > 140 ? `${m.text.slice(0, 140)}…` : m.text}</code>
-                    </li>
-                  ))}
-                </ul>
-                {answer.missing.length > 12 && <p>…and {answer.missing.length - 12} more.</p>}
+                <FoldedList items={answer.missing} />
               </div>
             )}
 
             {answer.added && answer.added.length > 0 && (
               <div role="status" className="space-y-1.5 rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
                 <p className="font-medium">May be new: these are in the result but not in your original (code, links, figures, names). Check that the AI did not add them. A fact added in plain words is not caught, so read the result too.</p>
-                <ul className="list-disc space-y-0.5 pl-5">
-                  {answer.added.slice(0, 12).map((a, i) => (
-                    <li key={i} className="break-words">
-                      {a.kind}: <code className="rounded bg-surface px-1 py-0.5 text-label">{a.text.length > 140 ? `${a.text.slice(0, 140)}…` : a.text}</code>
-                    </li>
-                  ))}
-                </ul>
-                {answer.added.length > 12 && <p>…and {answer.added.length - 12} more.</p>}
+                <FoldedList items={answer.added} />
               </div>
             )}
 

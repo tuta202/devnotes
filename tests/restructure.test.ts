@@ -494,3 +494,21 @@ describe("addedIn", () => {
     expect(addedIn("", "")).toEqual([]);
   });
 });
+
+describe("outline numbers are not figures", () => {
+  const source = "## 2.1 Volumes\n\n2.2 Bind mounts\n\n3.6. Cleanup\n\n## 10. Networking\n\n### 4.2 volumes again\n\n1.2 Intro";
+  const output = "## Volumes\n\n## Bind mounts\n\n## Cleanup\n\n## Networking\n\n### Volumes again\n\n## Intro";
+
+  it("does not report the numbering of headings and titles as lost", () => {
+    expect(missingFrom(source, output).filter((m) => m.kind === "number")).toEqual([]);
+  });
+  it("does not report numbering the AI put on its headings as new", () => {
+    expect(addedIn(output, "## 2.1 Volumes\n\n## 10. Cleanup\n\n3.6 Networking").filter((a) => a.kind === "number")).toEqual([]);
+  });
+  it("still reports a real figure, even a dotted one inside a sentence or at the start of a lowercase line", () => {
+    expect(missingFrom("Uses version 12.5 today.\n\n3.14 is pi.\n\nPort 8080.", "Nothing here.").filter((m) => m.kind === "number").map((m) => m.text)).toEqual(["12.5", "3.14", "8080"]);
+  });
+  it("still reports a figure written right after a heading's numbering", () => {
+    expect(missingFrom("## 2.1 Port 8080\n\ntext", "## Port\n\ntext").filter((m) => m.kind === "number").map((m) => m.text)).toEqual(["8080"]);
+  });
+});

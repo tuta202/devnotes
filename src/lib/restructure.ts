@@ -119,6 +119,16 @@ function normalizeCode(body: string): string {
   return lines.map((l) => l.slice(0, indent(l)).slice(cut) + l.trimStart().replace(/ {2,}/g, " ")).join("\n");
 }
 
+/**
+ * The numbering at the start of a line, taken out: "1." "2)" in a list, "2.1" "3.6." before a title, and "## 4.2" or "## 10." in a heading.
+ * A restructure renumbers these or drops them on purpose (they are structure, not data), so they are not figures to check. A dotted number
+ * on a plain line counts as numbering only when a capital letter follows ("2.1 Volumes"), so "3.14 is pi" stays a figure; in a heading any
+ * number right after the "#" is numbering.
+ */
+const OUTLINE_NUMBER_IN_HEADING = /^([ \t]*#{1,6}[ \t]+)\d+(?:\.\d+)*[.)]?(?=[ \t])/gm;
+const OUTLINE_NUMBER = /^[ \t]*(?:\d+(?:\.\d+)*[.)](?=[ \t])|\d+(?:\.\d+)+(?=[ \t]+\p{Lu}))/gmu;
+const withoutOutlineNumbers = (text: string) => text.replace(OUTLINE_NUMBER_IN_HEADING, "$1").replace(OUTLINE_NUMBER, "");
+
 function extract(md: string): Parts {
   const p: Parts = { fences: [], images: [], inline: [], links: [], wiki: [], numbers: [] };
   let rest = md.replace(FENCE, (_m, _a, _b, _f, body: string) => {
@@ -136,8 +146,8 @@ function extract(md: string): Parts {
   });
   p.links = urlsIn(rest);
   for (const m of rest.matchAll(/\[\[([^\]\n]+)\]\]/g)) p.wiki.push(`[[${squash(m[1])}]]`);
-  // Numbers of the prose only: not those in a link, and not the "1." "2." of a numbered list (a restructure renumbers those).
-  p.numbers = numbersIn(rest.replace(URL_RE, " ").replace(/^[ \t]*\d+[.)][ \t]+/gm, ""));
+  // Numbers of the prose only: not those in a link, and not the numbering of an outline or a list (a restructure renumbers those).
+  p.numbers = numbersIn(withoutOutlineNumbers(rest.replace(URL_RE, " ")));
   return p;
 }
 
