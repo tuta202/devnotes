@@ -203,7 +203,7 @@ type BlankCandidate = { rank: number; order: number; question: string; answers: 
  * left; or the model rated it under 3. The ones left are ranked by the model's score, with a bonus when the hidden term is one the author
  * emphasised in the note, and the best `max` are kept in the order of the note.
  */
-export function processBlank(items: BlankItem[], labeled: Labeled, max: number): { questions: StoredQuestion[]; kept: number; dropped: number } {
+export function processBlank(items: BlankItem[], labeled: Labeled, max: number): { questions: StoredQuestion[]; kept: number; dropped: number; surplus: number } {
   const candidates: BlankCandidate[] = [];
   const seenQuote = new Set<string>();
   const seenAnswers = new Set<string>();
@@ -264,7 +264,8 @@ export function processBlank(items: BlankItem[], labeled: Labeled, max: number):
     source: sourceFor(labeled, [c.source]) ?? "",
     data: { answers: c.answers } satisfies BlankData,
   }));
-  return { questions, kept: questions.length, dropped: items.length - questions.length };
+  // `dropped`: items that failed a check; `surplus`: items that passed but were not among the best `max` (the model is asked for more).
+  return { questions, kept: questions.length, dropped: items.length - candidates.length, surplus: candidates.length - questions.length };
 }
 
 /* ───────────── choice questions ───────────── */
@@ -371,12 +372,13 @@ export function shuffled<T>(list: readonly T[], random: () => number = Math.rand
  * explanation of why it is wrong, a distractor is a sentence of the passage (so it is true), or a correct option is not backed by the passage
  * (too few of its words are in it). Options are shuffled, so the right ones are not always in the same place.
  */
-export function processChoice(items: ChoiceItem[], labeled: Labeled, max: number, random: () => number = Math.random): { questions: StoredQuestion[]; kept: number; dropped: number } {
-  const questions: StoredQuestion[] = [];
+export function processChoice(items: ChoiceItem[], labeled: Labeled, max: number, random: () => number = Math.random): { questions: StoredQuestion[]; kept: number; dropped: number; surplus: number } {
+  // Every item is checked first (not only until `max` are found), then the first `max` that passed are kept: so `dropped` counts only the
+  // items that failed a check, and `surplus` the good ones that were not needed (the model is asked for more than are kept).
+  const passed: StoredQuestion[] = [];
   const seen = new Set<string>();
 
   for (const item of items) {
-    if (questions.length >= max) break;
     const question = squash(item.question).slice(0, 500);
     if (question === "" || question.includes("[#")) continue;
     if (seen.has(normalize(question))) continue;
@@ -398,7 +400,7 @@ export function processChoice(items: ChoiceItem[], labeled: Labeled, max: number
     if (options.some((o) => !o.correct && normalize(o.text).length >= COPY_MIN_CHARS && passageNorm.includes(normalize(o.text)))) continue;
 
     seen.add(normalize(question));
-    questions.push({
+    passed.push({
       kind: "choice",
       question,
       topic: squash(item.topic).slice(0, 60),
@@ -407,7 +409,8 @@ export function processChoice(items: ChoiceItem[], labeled: Labeled, max: number
       data: { options: shuffled(options, random) } satisfies ChoiceData,
     });
   }
-  return { questions, kept: questions.length, dropped: items.length - questions.length };
+  const questions = passed.slice(0, Math.max(0, max));
+  return { questions, kept: questions.length, dropped: items.length - passed.length, surplus: passed.length - questions.length };
 }
 
 /* ───────────── writing a kind: one call per group of the note ───────────── */
@@ -416,7 +419,9 @@ export function processChoice(items: ChoiceItem[], labeled: Labeled, max: number
  * Writes the questions of ONE kind for a long note: one call per group (a few at a time). A group that gives nothing usable is not an
  * error (its part of the note just has no question of this kind); only when no group gives anything the caller is told, by an empty list.
  * A group whose call fails (twice) is counted in `missed` and the others are kept; when every call fails the error is thrown.
- * `dropped` is how many items the model wrote that failed a check, so the person is told rather than left to wonder.
+ * What the model wrote and was not saved is told in three counts, so the person is not left to wonder: `dropped` failed the app's own
+ * checks, `leftOut` failed the AI check of the answer (choice only), and `surplus` passed every check but was not needed (more are asked
+ * for than are kept). Bad items are always removed before the surplus is cut.
  */
 export async function callKindGroups(
   o: Call & {
@@ -429,9 +434,10 @@ export async function callKindGroups(
     /** model that checks the options marked right against their passage (choice only: a blank's answer is text of the note); none = not checked */
     checkModel?: string;
   },
-): Promise<{ questions: StoredQuestion[]; usage: Usage; dropped: number; missed: number; /** questions the check left out, in the order of the note */ leftOut: LeftOut[] }> {
+): Promise<{ questions: StoredQuestion[]; usage: Usage; dropped: number; surplus: number; missed: number; /** questions the check left out, in the order of the note */ leftOut: LeftOut[] }> {
   const { kind, title, groups, counts, concurrency, signal, meter, checkModel, ...call } = o;
   let dropped = 0;
+  let surplus = 0;
   const leftOut: LeftOut[][] = []; // by group: in the order of the note
   const r = await runGroups<StoredQuestion>({ groups, concurrency, signal, meter }, async (i, labeled, sig) => {
     const part = groups.length > 1 ? { index: i + 1, of: groups.length } : undefined;
@@ -441,23 +447,28 @@ export async function callKindGroups(
       const { data, usage } = await callStructured({ ...call, signal: sig, messages: buildBlankMessages({ title, content: labeled.text, count: ask, part }), schemaName: "quiz_blanks", jsonSchema: BLANK_JSON_SCHEMA, schema: blankSchema, maxCompletionTokens: 10_000 });
       const made = processBlank(data.items, labeled, want);
       dropped += made.dropped;
+      surplus += made.surplus;
       return { items: made.questions, usage };
     }
     const { data, usage } = await callStructured({ ...call, signal: sig, messages: buildChoiceMessages({ title, content: labeled.text, count: ask, part }), schemaName: "quiz_choices", jsonSchema: CHOICE_JSON_SCHEMA, schema: choiceSchema, maxCompletionTokens: 12_000 });
     if (!checkModel) {
       const made = processChoice(data.items, labeled, want);
       dropped += made.dropped;
+      surplus += made.surplus;
       return { items: made.questions, usage };
     }
-    // Checked: every item that passes the app's own checks goes to the check (not only the first `want`), then the number wanted is kept.
-    // The counts are added only once the check is done, so a group that is tried again is not counted twice.
+    // Checked: up to the number asked for, every item that passes the app's own checks goes to the AI check (not only the first `want`);
+    // then the number wanted is kept, and what passed both checks beyond it is surplus. The counts are added only once the check is
+    // done, so a group that is tried again is not counted twice.
     const made = processChoice(data.items, labeled, ask);
     const checked = await confirmAnswers({ ...call, model: checkModel, signal: sig, title, questions: made.questions, spent: usage });
+    const kept = checked.kept.slice(0, want);
     dropped += made.dropped;
+    surplus += made.surplus + (checked.kept.length - kept.length);
     leftOut[i] = checked.leftOut;
-    return { items: checked.kept.slice(0, want), usage: checked.usage };
+    return { items: kept, usage: checked.usage };
   });
-  return { questions: r.items, usage: r.usage, dropped, missed: r.missed.length, leftOut: leftOut.flat() };
+  return { questions: r.items, usage: r.usage, dropped, surplus, missed: r.missed.length, leftOut: leftOut.flat() };
 }
 
 /* ───────────── checking an answer (by the app, no AI) ───────────── */

@@ -347,6 +347,16 @@ Model **không chép lại đoạn văn** (nó có thể diễn đạt lại ho�
 
 4. Câu **không có nhận định** (model bỏ sót) hoặc **không có đoạn nguồn** (2.4 bước 4) cũng bị bỏ, vì không xác nhận được. Rồi lấy đúng số câu cần cho nhóm.
 5. Số câu bị bỏ trả về trong `perKind[loại].unconfirmed`, và panel báo thành một dòng riêng (khác dòng `dropped` của các kiểm tra bằng code).
+
+**Ba con số của câu viết mà không lưu.** Với mỗi loại, phần AI viết mà không được lưu được báo thành **ba số riêng**, theo đúng thứ tự xảy ra trong mỗi nhóm: **loại câu hỏng trước, rồi mới cắt phần dư**, nên một câu hỏng không bao giờ chiếm chỗ của một câu tốt.
+
+| Số (`perKind[loại]`) | Nghĩa | Dòng trên panel |
+|---|---|---|
+| `dropped` | Hỏng ở kiểm tra bằng code (3.2, 3.3) | Vàng: "… left out because they did not match the post closely enough" |
+| `unconfirmed` (danh sách ở `leftOut`) | Model nhẹ không xác nhận được đáp án | Vàng: "… left out because a check could not confirm their answers", kèm "Show what was left out" |
+| `surplus` | **Qua hết các bước kiểm** nhưng không cần, vì app xin dư rồi lấy đủ số cần | Xám (thông tin, không phải cảnh báo): "… good … questions were not needed" |
+
+Câu nào là "dư": với điền chỗ trống là những câu xếp hạng thấp nhất (điểm model chấm, cộng thêm nếu từ ẩn được in đậm); với câu mở và câu chọn đáp án là những câu cuối theo thứ tự model trả về. Trước đây (tới commit `02ed8cc`) `dropped` = *số model viết − số được lưu*, nên gộp cả câu dư; còn câu chọn đáp án dừng kiểm khi đủ số, nên câu phía sau bị đếm là "không khớp" mà chưa hề được kiểm. Nay `processChoice` kiểm **mọi** câu rồi mới cắt, và câu mở giữ mọi câu model trả về (tối đa 40) cho bước kiểm, kể cả khi model trả nhiều hơn số đã xin.
 6. **Danh sách câu bị bỏ** trả về trong `perKind[loại].leftOut` (theo thứ tự của bài): câu hỏi, đáp án AI đã viết, lý do (`contradicts`, `unsupported`, `no_verdict`, `no_passage`) và đoạn nguồn. Panel hiện nó dưới dòng báo, gập lại: **"Show what was left out (N)"**, mỗi câu có loại câu, nhãn lý do (*Goes against the post*, *Not in the post*, *The check gave no answer*, *No passage to check against*), "AI's answer" và "Your note says". Mục đích: bạn tự xem model nhẹ bỏ có đúng không. Danh sách **không được lưu ở đâu**: đóng panel hay tải lại trang là mất, và một lần viết chạy ở cửa sổ khác (panel chỉ chờ bằng `quiz/bank`) thì không có danh sách. Câu bị bỏ không bao giờ được hỏi, nên hiện đáp án của chúng không làm lộ quiz; câu được giữ vẫn chỉ hiện câu hỏi như trước.
 
 Ví dụ: đoạn nguồn "Bridge mặc định không có DNS nội bộ nên container chỉ gọi nhau bằng địa chỉ IP"; AI viết đáp án chuẩn "Vì bridge chặn mọi kết nối giữa các container" → `contradicts` → câu không được lưu.

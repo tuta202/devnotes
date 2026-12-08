@@ -81,7 +81,7 @@ export async function POST(request: Request) {
     const hash = contentHash(text);
     // The model that checks the answers the AI wrote (open and multiple-choice questions) against their passage: the light one.
     const checkModel = aiSettings(g.settings.apiKey, { light: true }).model;
-    type Outcome = { kind: QuizKind; wrote: number; dropped: number; missed: number; leftOut: LeftOut[]; tokens: number } | { kind: QuizKind; error: unknown };
+    type Outcome = { kind: QuizKind; wrote: number; dropped: number; surplus: number; missed: number; leftOut: LeftOut[]; tokens: number } | { kind: QuizKind; error: unknown };
 
     const runKind = async (kind: QuizKind): Promise<Outcome> => {
       const spend = spends.find((s) => s.kind === kind)!;
@@ -90,7 +90,9 @@ export async function POST(request: Request) {
       let answered = false;
       try {
         let questions: StoredQuestion[];
+        // What was written and not saved, in three counts: failed the app's own checks, failed the AI check of the answer, not needed.
         let dropped = 0;
+        let surplus: number;
         let missed: number;
         let leftOut: LeftOut[];
         if (kind === "essay") {
@@ -98,10 +100,12 @@ export async function POST(request: Request) {
           questions = made.questions;
           missed = made.missed;
           leftOut = made.leftOut;
+          surplus = made.surplus;
         } else {
           const made = await callKindGroups({ ...g.settings, kind, title: note.title, groups, counts: counts(kind), concurrency, signal, meter, checkModel });
           questions = made.questions;
           dropped = made.dropped;
+          surplus = made.surplus;
           missed = made.missed;
           leftOut = made.leftOut;
         }
@@ -116,7 +120,7 @@ export async function POST(request: Request) {
           return { kind, error: new Kept(`${missed} of the ${groups.length} parts of the post could not be written, so the saved ${KIND_LABEL[kind]} questions were kept. Please try again.`) };
         }
         await replaceKind(note.id, kind, hash, questions);
-        return { kind, wrote: questions.length, dropped, missed, leftOut, tokens: meter.total };
+        return { kind, wrote: questions.length, dropped, surplus, missed, leftOut, tokens: meter.total };
       } catch (e) {
         // when no call gave an answer at all, the use is given back
         if (!answered) await spend.refund();
@@ -144,7 +148,7 @@ export async function POST(request: Request) {
       ok: true,
       wrote: done.reduce((n, o) => n + o.wrote, 0),
       // `leftOut`: the questions the check left out, with their answer, the reason and the passage: shown once in the panel, never saved.
-      perKind: Object.fromEntries(done.map((o) => [o.kind, { wrote: o.wrote, dropped: o.dropped, missed: o.missed, unconfirmed: o.leftOut.length, leftOut: o.leftOut }])),
+      perKind: Object.fromEntries(done.map((o) => [o.kind, { wrote: o.wrote, dropped: o.dropped, surplus: o.surplus, missed: o.missed, unconfirmed: o.leftOut.length, leftOut: o.leftOut }])),
       failed: Object.fromEntries(failed.map((o) => [o.kind, o.error instanceof AiError ? (o.error.message === "no usable questions" ? `No usable ${KIND_LABEL[o.kind]} questions came back.` : failText(o.error)) : o.error instanceof Kept ? o.error.message : "Could not save them."])),
       overview: { ...(await quizOverview(note.id, note.content_md)), generating: false },
       usage,

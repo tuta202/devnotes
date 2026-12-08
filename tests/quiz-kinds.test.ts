@@ -127,6 +127,12 @@ describe("processBlank", () => {
     expect(r.kept).toBe(1);
     expect(r.dropped).toBe(bad.length);
   });
+  it("counts the items that failed a check apart from the good ones that were not needed", () => {
+    const r = processBlank([blank(), blank({ hide: [] }), blank({ source: 5, quote: Q5, hide: ["host network"] })], L, 1);
+    expect(r.kept).toBe(1);
+    expect(r.dropped).toBe(1); // no term to hide
+    expect(r.surplus).toBe(1); // a good one, cut only because one was wanted
+  });
   it("does not keep the same sentence or the same answer twice", () => {
     const r = processBlank([blank(), blank({ hide: ["địa chỉ IP"] }), blank()], L, 20);
     expect(r.kept).toBe(1);
@@ -213,6 +219,13 @@ describe("processChoice", () => {
   it("keeps at most the number wanted, and does not repeat a question", () => {
     expect(processChoice([good(), good({ question: "Một câu hỏi khác về bridge mặc định?" })], L, 1).kept).toBe(1);
     expect(processChoice([good(), good()], L, 5).kept).toBe(1);
+  });
+  it("checks every item before cutting to the number wanted, and counts the failed ones apart from the good ones not needed", () => {
+    const bad = { ...withOptions((o) => o.slice(0, 3)), question: "Câu thứ ba về bridge mặc định?" }; // three options; after the one wanted, so it used to be cut unchecked
+    const r = processChoice([good(), good({ question: "Một câu hỏi khác về bridge mặc định?" }), bad], L, 1);
+    expect(r.kept).toBe(1);
+    expect(r.dropped).toBe(1);
+    expect(r.surplus).toBe(1);
   });
   it("shuffles by the random function it is given", () => {
     expect(shuffled([1, 2, 3, 4], () => 0)).toEqual([2, 3, 4, 1]);

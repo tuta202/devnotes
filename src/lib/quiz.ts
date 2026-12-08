@@ -589,8 +589,9 @@ export async function runGroups<T>(
  */
 export async function callQuestionGroups(
   o: Call & { title: string; groups: string[]; counts: number[]; concurrency?: number; meter?: Usage; /** model that checks each answer against its passage (see quiz-check.ts); none = not checked */ checkModel?: string },
-): Promise<{ questions: StoredQuestion[]; usage: Usage; missed: number; /** questions the check left out, in the order of the note */ leftOut: LeftOut[] }> {
+): Promise<{ questions: StoredQuestion[]; usage: Usage; missed: number; /** questions the check left out, in the order of the note */ leftOut: LeftOut[]; /** confirmed questions beyond the number wanted (more are asked for) */ surplus: number }> {
   const { title, groups, counts, concurrency, signal, meter, checkModel, ...call } = o;
+  let surplus = 0;
   // By group, so the list follows the note whatever order the groups finish in (and a group tried again replaces, never adds).
   const leftOut: LeftOut[][] = [];
   const r = await runGroups<StoredQuestion>({ groups, concurrency, signal, meter }, async (i, labeled, sig) => {
@@ -598,15 +599,20 @@ export async function callQuestionGroups(
     const want = counts[i];
     // A few more are asked for when they will be checked, so the ones left out do not leave this part short.
     const ask = checkModel ? askedWithCheck(want) : want;
-    const made = await callQuestions({ ...call, signal: sig, messages: buildQuestionMessages({ title, content: labeled.text, count: ask, part }), count: ask });
+    // When checked, everything the model returns is kept for the check (up to BANK_MAX), so a question beyond the count asked for is checked
+    // and counted like the others instead of being cut unseen; unchecked, the count asked for is the most kept.
+    const made = await callQuestions({ ...call, signal: sig, messages: buildQuestionMessages({ title, content: labeled.text, count: ask, part }), count: checkModel ? Math.max(ask, BANK_MAX) : ask });
     if (made.questions.length < Math.max(1, Math.ceil(want / 2))) throw new AiError("bad_output", `group ${i + 1} too thin`, made.usage);
     const written = made.questions.map((q) => withSource(q, labeled));
     if (!checkModel) return { items: written, usage: made.usage };
     const checked = await confirmAnswers({ ...call, model: checkModel, signal: sig, title, questions: written, spent: made.usage });
+    // The answers that failed the check are already out; only then is what remains cut to the number wanted.
+    const kept = checked.kept.slice(0, want);
     leftOut[i] = checked.leftOut;
-    return { items: checked.kept.slice(0, want), usage: checked.usage };
+    surplus += checked.kept.length - kept.length;
+    return { items: kept, usage: checked.usage };
   });
-  return { questions: r.items, usage: r.usage, missed: r.missed.length, leftOut: leftOut.flat() };
+  return { questions: r.items, usage: r.usage, missed: r.missed.length, leftOut: leftOut.flat(), surplus };
 }
 
 /**

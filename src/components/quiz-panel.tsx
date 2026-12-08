@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
 import { useReportQuizSuggestion } from "@/components/quiz-suggestion";
 import { useLeaveWarning } from "@/components/use-leave-warning";
 import { IconSparkle } from "@/components/restructure-dialog";
@@ -15,8 +16,13 @@ import type { Usage } from "@/lib/ai";
 
 type Summary = { points: number; total: number; percent: number; suggestion: ReviewGrade | null };
 type Asked = AskedQuestion;
-/** What a write run reports: how many of each kind were written, how many items were left out for failing a check, and the kinds that failed. */
-type KindReport = { wrote: number; dropped: number; missed?: number; /** left out because the AI check could not confirm the answer from the post */ unconfirmed?: number; leftOut?: LeftOut[] };
+/**
+ * What a write run reports for one kind: how many were saved, and what was written but not saved, in three separate counts: `dropped`
+ * failed the app's own checks, `unconfirmed` (listed in `leftOut`) failed the AI check of the answer, `surplus` passed but was not needed.
+ */
+type KindReport = { wrote: number; dropped: number; surplus?: number; missed?: number; /** left out because the AI check could not confirm the answer from the post */ unconfirmed?: number; leftOut?: LeftOut[] };
+/** A sentence of the write report: a warning (something was lost or failed) or plain information. */
+type WriteNote = { text: string; tone: "warning" | "info" };
 /** A question the check left out, with its kind: shown once after writing, never saved (closing the panel forgets it). */
 type LeftOutItem = LeftOut & { kind: QuizKind };
 type WriteReport = { wrote: number; perKind?: Partial<Record<QuizKind, KindReport>>; failed?: Partial<Record<QuizKind, string>>; overview: QuizOverview; usage: Usage };
@@ -53,14 +59,20 @@ type Written = Awaited<ReturnType<typeof post<WriteReport>>>;
 
 const KIND_WORD: Record<QuizKind, string> = { essay: "open", blank: "fill-in-the-blank", choice: "multiple-choice" };
 /** The sentences that tell what a write run did: what was saved, what was left out, what failed. */
-function describeWrite(r: Pick<WriteReport, "perKind" | "failed">): string[] {
-  const notes: string[] = [];
-  for (const [k, v] of Object.entries(r.perKind ?? {}) as [QuizKind, KindReport][]) {
-    if (v.dropped > 0) notes.push(`${plural(v.dropped, "suggested " + KIND_WORD[k] + " question")} ${v.dropped === 1 ? "was" : "were"} left out because ${v.dropped === 1 ? "it" : "they"} did not match the post closely enough.`);
-    if (v.unconfirmed) notes.push(`${plural(v.unconfirmed, "suggested " + KIND_WORD[k] + " question")} ${v.unconfirmed === 1 ? "was" : "were"} left out because a check could not confirm ${v.unconfirmed === 1 ? "its answer" : "their answers"} from the post.`);
-    if (v.missed) notes.push(`${plural(v.missed, "part")} of the post got no ${KIND_WORD[k]} questions because the AI could not write them. The rest were saved; writing again replaces the whole set.`);
+function describeWrite(r: Pick<WriteReport, "perKind" | "failed">): WriteNote[] {
+  const notes: WriteNote[] = [];
+  const warn = (text: string) => notes.push({ text, tone: "warning" });
+  // Kind by kind in the order of the picker, each with its counts in the order they happen: bad ones out first, then the extra cut.
+  for (const k of QUIZ_KINDS) {
+    const v = r.perKind?.[k];
+    if (!v) continue;
+    const some = (n: number) => plural(n, "suggested " + KIND_WORD[k] + " question");
+    if (v.dropped > 0) warn(`${some(v.dropped)} ${v.dropped === 1 ? "was" : "were"} left out because ${v.dropped === 1 ? "it" : "they"} did not match the post closely enough.`);
+    if (v.unconfirmed) warn(`${some(v.unconfirmed)} ${v.unconfirmed === 1 ? "was" : "were"} left out because a check could not confirm ${v.unconfirmed === 1 ? "its answer" : "their answers"} from the post.`);
+    if (v.surplus) notes.push({ text: `${plural(v.surplus, "good " + KIND_WORD[k] + " question")} ${v.surplus === 1 ? "was" : "were"} not needed: the AI is asked for a few more than are kept, so there is enough left after the checks.`, tone: "info" });
+    if (v.missed) warn(`${plural(v.missed, "part")} of the post got no ${KIND_WORD[k]} questions because the AI could not write them. The rest were saved; writing again replaces the whole set.`);
   }
-  for (const [k, v] of Object.entries(r.failed ?? {}) as [QuizKind, string][]) notes.push(`The ${KIND_WORD[k]} questions were not written: ${v}`);
+  for (const [k, v] of Object.entries(r.failed ?? {}) as [QuizKind, string][]) warn(`The ${KIND_WORD[k]} questions were not written: ${v}`);
   return notes;
 }
 
@@ -131,7 +143,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [countText, setCountText] = useState("5");
   const [random, setRandom] = useState(false);
-  const [wrote, setWrote] = useState<{ count: number; tokens: number | null; notes: string[]; leftOut: LeftOutItem[] } | null>(null);
+  const [wrote, setWrote] = useState<{ count: number; tokens: number | null; notes: WriteNote[]; leftOut: LeftOutItem[] } | null>(null);
   /** The "which kinds" chooser is open (when questions are already saved; with none saved it is always shown). */
   const [picker, setPicker] = useState(false);
   /** Kinds left out of a quiz chosen by number (every kind is in by default). */
@@ -420,8 +432,8 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
               Wrote and saved {plural(wrote.count, "question")}
               {wrote.tokens !== null && ` (${wrote.tokens.toLocaleString("en-US")} tokens)`}. Choose how to use them below.
               {wrote.notes.map((n) => (
-                <span key={n} className="mt-1 block text-warning-fg">
-                  {n}
+                <span key={n.text} className={cn("mt-1 block", n.tone === "warning" ? "text-warning-fg" : "text-fg-muted")}>
+                  {n.text}
                 </span>
               ))}
             </p>

@@ -101,6 +101,7 @@ describe("open questions, checked", () => {
     expect(check.model).toBe("light");
     expect(check.messages[1].content).toContain("Bridge không có DNS.");
     expect(r.questions.map((q) => q.question)).toEqual(["Q0", "Q2", "Q3", "Q4"]);
+    expect(r.surplus).toBe(0); // the one left out made room for all the others
     expect(r.leftOut).toHaveLength(1);
     expect(r.usage.total).toBe(24); // the writing and the check
   });
@@ -132,6 +133,13 @@ describe("open questions, checked", () => {
     });
     const r = await callQuestionGroups({ ...base, title: "T", groups: ["first part", "second part"], counts: [2, 2], concurrency: 2, checkModel: "light", fetchImpl: f as unknown as typeof fetch });
     expect(r.leftOut.map((x) => x.question)).toEqual(["first-2", "second-2"]);
+  });
+  it("leaves the failed answers out first, then counts the confirmed ones beyond the number wanted as surplus", async () => {
+    const f = vi.fn(async (_u: string, init: RequestInit) => (isCheck(bodyOf(init)) ? ok(checks("contradicts", "supported", "supported", "supported", "supported")) : ok(written(5))));
+    const r = await callQuestionGroups({ ...base, title: "T", groups: ["x"], counts: [3], checkModel: "light", fetchImpl: f as unknown as typeof fetch });
+    expect(r.questions.map((q) => q.question)).toEqual(["Q1", "Q2", "Q3"]); // Q0 is out before the cut, so it does not take a place
+    expect(r.leftOut).toHaveLength(1);
+    expect(r.surplus).toBe(1);
   });
   it("does not check, nor ask for more, without a check model", async () => {
     const f = vi.fn(async () => ok(written(2)));
@@ -170,6 +178,15 @@ describe("choice questions, checked", () => {
     expect(r.questions.map((q) => q.question)).toEqual([item(1).question, item(2).question]);
     expect(r.leftOut).toHaveLength(1);
     expect(r.dropped).toBe(0);
+    expect(r.surplus).toBe(0);
+  });
+  it("counts as surplus a choice question that passed both checks but was not needed", async () => {
+    const f = vi.fn(async (_u: string, init: RequestInit) =>
+      isCheck(bodyOf(init)) ? ok(checks("supported", "supported", "supported")) : ok({ items: Array.from({ length: askedFor("choice", 2) }, (_, i) => item(i)) }),
+    );
+    const r = await callKindGroups({ ...base, kind: "choice", title: "T", groups: [NOTE], counts: [2], checkModel: "light", fetchImpl: f as unknown as typeof fetch });
+    expect(r.questions).toHaveLength(2);
+    expect([r.dropped, r.leftOut.length, r.surplus]).toEqual([0, 0, 1]);
   });
   it("never checks fill-in-the-blank questions (their answer is text of the note)", async () => {
     const f = vi.fn(async () => ok({ items: [] }));
