@@ -97,7 +97,7 @@ stateDiagram-v2
 
 ### 1.4 Luồng người dùng, từng bước
 
-**Bước 1. Viết bộ câu hỏi (một lần cho mỗi bài).** Bài chưa có câu hỏi: bấm **Write questions with AI**. AI đọc bài và viết câu hỏi kèm đáp án chuẩn; bài dài được chia theo mục `##` và viết theo nhóm (xem 2.2). Xong, panel báo "Wrote and saved 12 questions (9,840 tokens)". Từ đó mọi quiz đều miễn phí.
+**Bước 1. Viết bộ câu hỏi (một lần cho mỗi bài).** Bài chưa có câu hỏi: bấm **Write questions with AI**. AI đọc bài và viết câu hỏi kèm đáp án chuẩn; bài dài được chia theo mục `##` và viết theo nhóm (xem 2.2). **Trước khi lưu, model nhẹ đọc lại từng đáp án** (của câu mở và câu chọn đáp án) cạnh đoạn nguồn của nó, tức chữ của chính bạn, và câu nào có đáp án không khớp bài thì bị bỏ (xem 2.4b). Xong, panel báo "Wrote and saved 12 questions (9,840 tokens)", kèm một dòng như "2 suggested open questions were left out because a check could not confirm their answers from the post" nếu có câu bị bỏ. Từ đó mọi quiz đều miễn phí.
 
 **Bước 2. Chọn câu để làm.** Có hai cách, và bạn thấy cách nào đang áp dụng:
 
@@ -180,7 +180,7 @@ Nút **Write new questions…** nhỏ và tách khỏi phần làm quiz, vì nó
 > **Replace the 12 saved questions?**
 > - The saved questions are deleted, with the record of how you did on each (27 times asked in all). This cannot be undone.
 > - Your past quiz results stay in the history.
-> - It uses tokens: about 12 questions, written in 1 AI call.
+> - It uses tokens: 2 AI calls (writing the questions, then checking their answers).
 >
 > [Replace the questions] [Keep the current questions]
 
@@ -328,6 +328,35 @@ Model **không chép lại đoạn văn** (nó có thể diễn đạt lại ho�
 3. **Server lấy nguyên văn** (`sourceFor`): bỏ số không tồn tại, sắp tăng dần, lấy tối đa 3 khối, nối bằng dòng trống, thêm tiêu đề `##` gần nhất làm ngữ cảnh nếu chưa có, cắt ở **1.200 ký tự** (thêm `…`). Kết quả lưu vào cột `source`.
 4. **Số sai hoặc thiếu** (model quên, hoặc trả số không có): `withSource` chọn **2 khối khớp từ nhất** với câu hỏi + đáp án chuẩn + chủ đề (`bestBlocks`: đếm từ chung, từ hiếm tính nặng hơn). Không khối nào khớp thì đoạn nguồn để **trống**. Đây chỉ là phương án dự phòng, không phải lựa chọn đầu tiên.
 
+### 2.4b Kiểm đáp án bằng model nhẹ trước khi lưu
+
+**Vì sao.** Câu hỏi, đáp án chuẩn (câu mở) và lựa chọn được đánh dấu đúng (câu chọn đáp án) đều do model **tự viết bằng lời của nó**, nên có thể sai so với bài: đảo một chữ "không", sai số, sai tên lệnh, bịa nguyên nhân. Đáp án sai thì cả tự chấm lẫn AI chấm đều so với một thước đo sai. Thứ duy nhất chắc chắn đúng với bài là **đoạn nguồn**: server chép nguyên văn từ bài (2.4), model chỉ chỉ số. Nên đoạn nguồn được dùng làm thước đo để soát đáp án.
+
+**Luồng** (`src/lib/quiz-check.ts`, gọi trong `callQuestionGroups` và `callKindGroups` khi route truyền `checkModel`):
+
+1. Mỗi nhóm của bài: model chính viết câu hỏi như cũ, nhưng xin **dư khoảng 20%** (`askedWithCheck`; câu chọn đáp án vốn đã xin dư qua `askedFor`) để câu bị bỏ không làm thiếu phần đó.
+2. Ngay sau đó, trong **cùng việc của nhóm**, một lần gọi **model nhẹ** (`OPENAI_LIGHT_MODEL`, không đặt thì là model chính) với: tiêu đề, các đoạn nguồn (mỗi đoạn một lần, dù nhiều câu dùng chung), và mỗi câu kèm đáp án cần kiểm. Câu mở: đáp án chuẩn. Câu chọn đáp án: các lựa chọn được đánh dấu đúng (`expectedOf`). **Không gửi cả bài.**
+3. Model trả một nhận định cho mỗi câu (`CHECK_PROMPT`, chỉ lấy đoạn nguồn làm sự thật, không dùng hiểu biết bên ngoài, phân vân thì chọn mức nghiêm hơn):
+
+   | Nhận định | Nghĩa | Câu |
+   |---|---|---|
+   | `supported` | Đoạn nguồn nói đúng như đáp án, và đáp án trả lời đúng câu hỏi | Giữ |
+   | `partly` | Ý chính có trong đoạn nguồn, đáp án thêm một chi tiết nhỏ mà bài không nói; không có gì trái bài | Giữ |
+   | `contradicts` | Đáp án nói khác bài: đảo "không", sai số, tên, lệnh, thứ tự, nguyên nhân hay kết quả | **Bỏ** |
+   | `unsupported` | Bài không nói ý chính của đáp án, hoặc đáp án không trả lời câu hỏi | **Bỏ** |
+
+4. Câu **không có nhận định** (model bỏ sót) hoặc **không có đoạn nguồn** (2.4 bước 4) cũng bị bỏ, vì không xác nhận được. Rồi lấy đúng số câu cần cho nhóm.
+5. Số câu bị bỏ trả về trong `perKind[loại].unconfirmed`, và panel báo thành một dòng riêng (khác dòng `dropped` của các kiểm tra bằng code).
+6. **Danh sách câu bị bỏ** trả về trong `perKind[loại].leftOut` (theo thứ tự của bài): câu hỏi, đáp án AI đã viết, lý do (`contradicts`, `unsupported`, `no_verdict`, `no_passage`) và đoạn nguồn. Panel hiện nó dưới dòng báo, gập lại: **"Show what was left out (N)"**, mỗi câu có loại câu, nhãn lý do (*Goes against the post*, *Not in the post*, *The check gave no answer*, *No passage to check against*), "AI's answer" và "Your note says". Mục đích: bạn tự xem model nhẹ bỏ có đúng không. Danh sách **không được lưu ở đâu**: đóng panel hay tải lại trang là mất, và một lần viết chạy ở cửa sổ khác (panel chỉ chờ bằng `quiz/bank`) thì không có danh sách. Câu bị bỏ không bao giờ được hỏi, nên hiện đáp án của chúng không làm lộ quiz; câu được giữ vẫn chỉ hiện câu hỏi như trước.
+
+Ví dụ: đoạn nguồn "Bridge mặc định không có DNS nội bộ nên container chỉ gọi nhau bằng địa chỉ IP"; AI viết đáp án chuẩn "Vì bridge chặn mọi kết nối giữa các container" → `contradicts` → câu không được lưu.
+
+**Khi lần kiểm lỗi.** Lỗi của lần kiểm đi lên **như lỗi của lần viết**: nhóm được thử lại một lần (viết lại và kiểm lại), vẫn lỗi thì nhóm đó tính là `missed` như hiện nay. Một đáp án **chưa được kiểm không bao giờ được lưu** như thể đã kiểm. Lỗi không qua được (khoá sai, `OPENAI_LIGHT_MODEL` sai tên, hết credit) dừng cả lần viết, như lỗi của model chính.
+
+**Chi phí và thời gian.** Thêm một lần gọi model nhẹ mỗi nhóm (bộ chọn loại câu đếm nó: câu mở và câu chọn đáp án hiện "2 AI calls" cho mỗi nhóm, `quizOverview` trong `quiz-store.ts`), với đầu vào chỉ là các đoạn nguồn (mỗi đoạn tối đa 1.200 ký tự) và đầu ra chỉ là danh sách nhận định; token của nó cộng vào token của lượt viết, **không trừ thêm lượt** trong hạn mức ngày. Vì mỗi nhóm giờ là hai lần gọi nối tiếp, `quiz/generate` có `maxDuration` 120 giây (trước là 90). Câu điền chỗ trống **không** được kiểm: đáp án của nó là chữ cắt ra từ chính câu của bài.
+
+**Giới hạn.** Model nhẹ cũng có thể nhầm, theo hai hướng: bỏ oan một câu đúng (mất một câu tốt, an toàn) hoặc cho qua một đáp án sai (ít hơn trước, nhưng không phải bằng không). Model chính chỉ nhầm đoạn nguồn thì câu đúng có thể bị bỏ oan. Câu đã lưu từ trước **không** được kiểm lại; bấm **Write new questions…** để có bộ đã kiểm.
+
 ### 2.5 Chọn câu cho một quiz
 
 `selectQuestions(bank, { ids?, count?, random?, skip? })` ([quiz.ts](../../src/lib/quiz.ts)):
@@ -432,6 +461,7 @@ Phòng bịa và mơ hồ (`processChoice`), câu bị **bỏ** khi:
 | Một lựa chọn sai không có lời giải thích vì sao sai | Phải biết nó sai ở đâu |
 | Lựa chọn sai là **một câu nguyên văn của đoạn nguồn** (≥ 25 ký tự) | Câu của bài thì **đúng**, làm câu thành mơ hồ. Câu từ đoạn **khác** của bài thì được dùng: đúng ở chỗ khác, sai ở đây |
 | Một lựa chọn đúng **không có cơ sở trong đoạn nguồn** (dưới 40% từ có nghĩa của nó nằm trong đoạn) | Chặn đáp án đúng do model bịa |
+| Model nhẹ thấy lựa chọn được đánh dấu đúng **trái với đoạn nguồn** hoặc bài không nói | Xem 2.4b. Bắt cả chỗ cách đếm từ ở trên không thấy: "không", "not" là từ bỏ qua, nên "Bridge **có** DNS" vẫn trùng đủ từ với "Bridge **không** có DNS" |
 
 Thứ tự lựa chọn được **xáo trộn ở server** trước khi lưu, nên đáp án đúng không dồn vào một vị trí. Điều **chưa** kiểm tự động được: một lựa chọn sai tình cờ cũng defensible. Cách giảm rủi ro: prompt buộc giải thích từng lựa chọn, và bạn viết lại riêng loại này bất cứ lúc nào; nên dùng model đủ mạnh cho loại này.
 

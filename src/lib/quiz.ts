@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AiError, callStructured, escapeTags, type Message, type Usage } from "@/lib/ai";
 import type { ReviewGrade } from "@/lib/review";
+import { askedWithCheck, confirmAnswers, type LeftOut } from "@/lib/quiz-check";
 
 /**
  * "Quiz me": the AI asks questions about one of your own notes and checks your answers against that note.
@@ -586,15 +587,26 @@ export async function runGroups<T>(
  * Writes the open questions of a long note: one call per group. A group that fails twice, or comes back nearly empty (which would leave
  * that part of the note without questions), is reported in `missed` while the other groups are kept; when no group worked, the error is thrown.
  */
-export async function callQuestionGroups(o: Call & { title: string; groups: string[]; counts: number[]; concurrency?: number; meter?: Usage }): Promise<{ questions: StoredQuestion[]; usage: Usage; missed: number }> {
-  const { title, groups, counts, concurrency, signal, meter, ...call } = o;
+export async function callQuestionGroups(
+  o: Call & { title: string; groups: string[]; counts: number[]; concurrency?: number; meter?: Usage; /** model that checks each answer against its passage (see quiz-check.ts); none = not checked */ checkModel?: string },
+): Promise<{ questions: StoredQuestion[]; usage: Usage; missed: number; /** questions the check left out, in the order of the note */ leftOut: LeftOut[] }> {
+  const { title, groups, counts, concurrency, signal, meter, checkModel, ...call } = o;
+  // By group, so the list follows the note whatever order the groups finish in (and a group tried again replaces, never adds).
+  const leftOut: LeftOut[][] = [];
   const r = await runGroups<StoredQuestion>({ groups, concurrency, signal, meter }, async (i, labeled, sig) => {
     const part = groups.length > 1 ? { index: i + 1, of: groups.length } : undefined;
-    const made = await callQuestions({ ...call, signal: sig, messages: buildQuestionMessages({ title, content: labeled.text, count: counts[i], part }), count: counts[i] });
-    if (made.questions.length < Math.max(1, Math.ceil(counts[i] / 2))) throw new AiError("bad_output", `group ${i + 1} too thin`, made.usage);
-    return { items: made.questions.map((q) => withSource(q, labeled)), usage: made.usage };
+    const want = counts[i];
+    // A few more are asked for when they will be checked, so the ones left out do not leave this part short.
+    const ask = checkModel ? askedWithCheck(want) : want;
+    const made = await callQuestions({ ...call, signal: sig, messages: buildQuestionMessages({ title, content: labeled.text, count: ask, part }), count: ask });
+    if (made.questions.length < Math.max(1, Math.ceil(want / 2))) throw new AiError("bad_output", `group ${i + 1} too thin`, made.usage);
+    const written = made.questions.map((q) => withSource(q, labeled));
+    if (!checkModel) return { items: written, usage: made.usage };
+    const checked = await confirmAnswers({ ...call, model: checkModel, signal: sig, title, questions: written, spent: made.usage });
+    leftOut[i] = checked.leftOut;
+    return { items: checked.kept.slice(0, want), usage: checked.usage };
   });
-  return { questions: r.items, usage: r.usage, missed: r.missed.length };
+  return { questions: r.items, usage: r.usage, missed: r.missed.length, leftOut: leftOut.flat() };
 }
 
 /**

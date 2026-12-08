@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { callStructured, escapeTags, type Message, type Usage } from "@/lib/ai";
 import { extractToc } from "@/lib/toc";
+import { confirmAnswers, type LeftOut } from "@/lib/quiz-check";
 import {
   allocateQuestions,
   runGroups,
@@ -418,10 +419,20 @@ export function processChoice(items: ChoiceItem[], labeled: Labeled, max: number
  * `dropped` is how many items the model wrote that failed a check, so the person is told rather than left to wonder.
  */
 export async function callKindGroups(
-  o: Call & { kind: "blank" | "choice"; title: string; groups: string[]; counts: number[]; concurrency?: number; meter?: Usage },
-): Promise<{ questions: StoredQuestion[]; usage: Usage; dropped: number; missed: number }> {
-  const { kind, title, groups, counts, concurrency, signal, meter, ...call } = o;
+  o: Call & {
+    kind: "blank" | "choice";
+    title: string;
+    groups: string[];
+    counts: number[];
+    concurrency?: number;
+    meter?: Usage;
+    /** model that checks the options marked right against their passage (choice only: a blank's answer is text of the note); none = not checked */
+    checkModel?: string;
+  },
+): Promise<{ questions: StoredQuestion[]; usage: Usage; dropped: number; missed: number; /** questions the check left out, in the order of the note */ leftOut: LeftOut[] }> {
+  const { kind, title, groups, counts, concurrency, signal, meter, checkModel, ...call } = o;
   let dropped = 0;
+  const leftOut: LeftOut[][] = []; // by group: in the order of the note
   const r = await runGroups<StoredQuestion>({ groups, concurrency, signal, meter }, async (i, labeled, sig) => {
     const part = groups.length > 1 ? { index: i + 1, of: groups.length } : undefined;
     const want = counts[i];
@@ -433,11 +444,20 @@ export async function callKindGroups(
       return { items: made.questions, usage };
     }
     const { data, usage } = await callStructured({ ...call, signal: sig, messages: buildChoiceMessages({ title, content: labeled.text, count: ask, part }), schemaName: "quiz_choices", jsonSchema: CHOICE_JSON_SCHEMA, schema: choiceSchema, maxCompletionTokens: 12_000 });
-    const made = processChoice(data.items, labeled, want);
+    if (!checkModel) {
+      const made = processChoice(data.items, labeled, want);
+      dropped += made.dropped;
+      return { items: made.questions, usage };
+    }
+    // Checked: every item that passes the app's own checks goes to the check (not only the first `want`), then the number wanted is kept.
+    // The counts are added only once the check is done, so a group that is tried again is not counted twice.
+    const made = processChoice(data.items, labeled, ask);
+    const checked = await confirmAnswers({ ...call, model: checkModel, signal: sig, title, questions: made.questions, spent: usage });
     dropped += made.dropped;
-    return { items: made.questions, usage };
+    leftOut[i] = checked.leftOut;
+    return { items: checked.kept.slice(0, want), usage: checked.usage };
   });
-  return { questions: r.items, usage: r.usage, dropped, missed: r.missed.length };
+  return { questions: r.items, usage: r.usage, dropped, missed: r.missed.length, leftOut: leftOut.flat() };
 }
 
 /* ───────────── checking an answer (by the app, no AI) ───────────── */

@@ -10,12 +10,16 @@ import { GRADE_LABEL, type ReviewGrade } from "@/lib/review";
 import { AnswerField, CheckedDetail, KindBadge, ReadPoint, WritePicker, emptyAnswer, isFilled, showAnswer, type AskedQuestion } from "@/components/quiz-kinds-ui";
 import { MIN_QUESTIONS_TO_SUGGEST, QUIZ_KINDS, QUIZ_MAX_ITEMS, type Grade, type QuizKind, type Verdict } from "@/lib/quiz";
 import type { QuizOverview } from "@/lib/quiz-store";
+import type { LeftOut, LeftOutReason } from "@/lib/quiz-check";
 import type { Usage } from "@/lib/ai";
 
 type Summary = { points: number; total: number; percent: number; suggestion: ReviewGrade | null };
 type Asked = AskedQuestion;
 /** What a write run reports: how many of each kind were written, how many items were left out for failing a check, and the kinds that failed. */
-type WriteReport = { wrote: number; perKind?: Partial<Record<QuizKind, { wrote: number; dropped: number; missed?: number }>>; failed?: Partial<Record<QuizKind, string>>; overview: QuizOverview; usage: Usage };
+type KindReport = { wrote: number; dropped: number; missed?: number; /** left out because the AI check could not confirm the answer from the post */ unconfirmed?: number; leftOut?: LeftOut[] };
+/** A question the check left out, with its kind: shown once after writing, never saved (closing the panel forgets it). */
+type LeftOutItem = LeftOut & { kind: QuizKind };
+type WriteReport = { wrote: number; perKind?: Partial<Record<QuizKind, KindReport>>; failed?: Partial<Record<QuizKind, string>>; overview: QuizOverview; usage: Usage };
 type Phase = "loading" | "loadfailed" | "home" | "writing" | "starting" | "answering" | "grading" | "revealing" | "selfcheck" | "saving" | "done";
 
 const VERDICT: Record<Verdict, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
@@ -51,12 +55,57 @@ const KIND_WORD: Record<QuizKind, string> = { essay: "open", blank: "fill-in-the
 /** The sentences that tell what a write run did: what was saved, what was left out, what failed. */
 function describeWrite(r: Pick<WriteReport, "perKind" | "failed">): string[] {
   const notes: string[] = [];
-  for (const [k, v] of Object.entries(r.perKind ?? {}) as [QuizKind, { wrote: number; dropped: number; missed?: number }][]) {
+  for (const [k, v] of Object.entries(r.perKind ?? {}) as [QuizKind, KindReport][]) {
     if (v.dropped > 0) notes.push(`${plural(v.dropped, "suggested " + KIND_WORD[k] + " question")} ${v.dropped === 1 ? "was" : "were"} left out because ${v.dropped === 1 ? "it" : "they"} did not match the post closely enough.`);
+    if (v.unconfirmed) notes.push(`${plural(v.unconfirmed, "suggested " + KIND_WORD[k] + " question")} ${v.unconfirmed === 1 ? "was" : "were"} left out because a check could not confirm ${v.unconfirmed === 1 ? "its answer" : "their answers"} from the post.`);
     if (v.missed) notes.push(`${plural(v.missed, "part")} of the post got no ${KIND_WORD[k]} questions because the AI could not write them. The rest were saved; writing again replaces the whole set.`);
   }
   for (const [k, v] of Object.entries(r.failed ?? {}) as [QuizKind, string][]) notes.push(`The ${KIND_WORD[k]} questions were not written: ${v}`);
   return notes;
+}
+
+/** Every question the check left out in a write run, kind by kind in the order of QUIZ_KINDS. */
+const leftOutOf = (r: Pick<WriteReport, "perKind">): LeftOutItem[] => QUIZ_KINDS.flatMap((k) => (r.perKind?.[k]?.leftOut ?? []).map((x) => ({ ...x, kind: k })));
+
+const LEFT_OUT_REASON: Record<LeftOutReason, { label: string; tone: "danger" | "warning" | "neutral" }> = {
+  contradicts: { label: "Goes against the post", tone: "danger" },
+  unsupported: { label: "Not in the post", tone: "warning" },
+  no_verdict: { label: "The check gave no answer", tone: "neutral" },
+  no_passage: { label: "No passage to check against", tone: "neutral" },
+};
+
+/**
+ * The questions the check left out, folded away under the write report: each with the answer the AI wrote, why it was left out and the
+ * passage of the note it was compared with, so the person can see for themselves whether the check was right. Not saved anywhere.
+ */
+function LeftOutList({ items }: { items: LeftOutItem[] }) {
+  if (items.length === 0) return null;
+  return (
+    <details className="rounded-lg border border-border px-3 py-2 text-meta">
+      <summary className="cursor-pointer py-1 font-medium text-fg">Show what was left out ({items.length})</summary>
+      <p className="mt-1 text-label text-fg-muted">Shown only now: closing this panel forgets the list. These questions were not saved and will never be asked.</p>
+      <ol className="mt-2 space-y-3">
+        {items.map((x, i) => (
+          <li key={i} className="space-y-1.5 border-t border-border pt-2 first:border-t-0 first:pt-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <KindBadge kind={x.kind} />
+              <Badge tone={LEFT_OUT_REASON[x.reason].tone}>{LEFT_OUT_REASON[x.reason].label}</Badge>
+            </div>
+            <p className="font-medium text-fg">{x.question}</p>
+            <p className="text-fg-muted">
+              <span className="font-medium text-fg">AI&apos;s answer:</span> {x.answer}
+            </p>
+            {x.source && (
+              <div>
+                <p className="text-label font-medium text-fg">Your note says:</p>
+                <p className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-2 px-2 py-1.5 text-label text-fg-muted">{x.source}</p>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
 }
 
 /**
@@ -82,7 +131,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [countText, setCountText] = useState("5");
   const [random, setRandom] = useState(false);
-  const [wrote, setWrote] = useState<{ count: number; tokens: number | null; notes: string[] } | null>(null);
+  const [wrote, setWrote] = useState<{ count: number; tokens: number | null; notes: string[]; leftOut: LeftOutItem[] } | null>(null);
   /** The "which kinds" chooser is open (when questions are already saved; with none saved it is always shown). */
   const [picker, setPicker] = useState(false);
   /** Kinds left out of a quiz chosen by number (every kind is in by default). */
@@ -161,7 +210,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
       if (r.ok) {
         setOverview(r.data.overview);
         setSelected(new Set());
-        setWrote({ count: r.data.wrote, tokens: r.data.usage.total, notes: describeWrite(r.data) });
+        setWrote({ count: r.data.wrote, tokens: r.data.usage.total, notes: describeWrite(r.data), leftOut: leftOutOf(r.data) });
         setPhase("home");
       } else if (r.code === "busy") {
         setElsewhere(true); // another window is writing them: wait for that one
@@ -198,7 +247,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
       setOverview(o);
       setSelected(new Set());
       setElsewhere(false);
-      if (o.createdAt !== since) setWrote({ count: o.size, tokens: null, notes: [] });
+      if (o.createdAt !== since) setWrote({ count: o.size, tokens: null, notes: [], leftOut: [] }); // the report of a run started elsewhere is not known here
       else setError("The questions were not written this time. You can try again.");
       setPhase("home");
     };
@@ -377,6 +426,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
               ))}
             </p>
           )}
+          {wrote && <LeftOutList items={wrote.leftOut} />}
 
           {size === 0 ? (
             /* ── nothing saved yet ── */

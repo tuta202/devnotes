@@ -1,15 +1,17 @@
 import { z } from "zod";
 import { AI_ERROR_TEXT, AiError } from "@/lib/ai";
-import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
+import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSettings, aiSignal, aiSpend } from "@/lib/ai-route";
 import type { Usage } from "@/lib/ai";
 import { QUIZ_KINDS, QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, callQuestionGroups, splitIntoGroups, worthReplacing, type QuizKind, type StoredQuestion } from "@/lib/quiz";
 import { callKindGroups, kindCounts } from "@/lib/quiz-kinds";
+import type { LeftOut } from "@/lib/quiz-check";
 import { beginWriting, endWriting } from "@/lib/quiz-lock";
 import { contentHash, loadBank, quizOverview, replaceKind } from "@/lib/quiz-store";
 import { wordCount } from "@/lib/restructure";
 
-export const maxDuration = 90;
-const MAX_SECONDS = 90; // keep equal to maxDuration (aiSignal ends the call a little before it)
+// Each part of the note is written, then its answers are checked (two calls one after the other), so this is as long as Restructure's.
+export const maxDuration = 120;
+const MAX_SECONDS = 120; // keep equal to maxDuration (aiSignal ends the call a little before it)
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bodySchema = z.object({
@@ -32,7 +34,8 @@ const failText = (e: unknown) => AI_ERROR_TEXT[e instanceof AiError ? e.code : "
  * kind already has questions, `replace: true` must be sent, which is what the panel's confirmation sends. A long note is written in
  * several calls, one per group of "##" sections, so every part gets questions. A new set that is much smaller than what is saved is
  * refused (the saved questions, with their history, stay). The note is read from the database with the person's own session, never
- * taken from the request.
+ * taken from the request. Before an open or multiple-choice question is saved, the light model (OPENAI_LIGHT_MODEL) checks its answer
+ * against the passage of the note it comes from, and a question whose answer it cannot confirm is left out (`unconfirmed`, see quiz-check.ts).
  */
 export async function POST(request: Request) {
   const g = await aiGuard(request);
@@ -76,7 +79,9 @@ export async function POST(request: Request) {
     // Each kind runs its own groups a few at a time; with several kinds at once each gets a share of the concurrency.
     const concurrency = Math.max(1, Math.floor(4 / kinds.length));
     const hash = contentHash(text);
-    type Outcome = { kind: QuizKind; wrote: number; dropped: number; missed: number; tokens: number } | { kind: QuizKind; error: unknown };
+    // The model that checks the answers the AI wrote (open and multiple-choice questions) against their passage: the light one.
+    const checkModel = aiSettings(g.settings.apiKey, { light: true }).model;
+    type Outcome = { kind: QuizKind; wrote: number; dropped: number; missed: number; leftOut: LeftOut[]; tokens: number } | { kind: QuizKind; error: unknown };
 
     const runKind = async (kind: QuizKind): Promise<Outcome> => {
       const spend = spends.find((s) => s.kind === kind)!;
@@ -87,15 +92,18 @@ export async function POST(request: Request) {
         let questions: StoredQuestion[];
         let dropped = 0;
         let missed: number;
+        let leftOut: LeftOut[];
         if (kind === "essay") {
-          const made = await callQuestionGroups({ ...g.settings, title: note.title, groups, counts: counts(kind), concurrency, signal, meter });
+          const made = await callQuestionGroups({ ...g.settings, title: note.title, groups, counts: counts(kind), concurrency, signal, meter, checkModel });
           questions = made.questions;
           missed = made.missed;
+          leftOut = made.leftOut;
         } else {
-          const made = await callKindGroups({ ...g.settings, kind, title: note.title, groups, counts: counts(kind), concurrency, signal, meter });
+          const made = await callKindGroups({ ...g.settings, kind, title: note.title, groups, counts: counts(kind), concurrency, signal, meter, checkModel });
           questions = made.questions;
           dropped = made.dropped;
           missed = made.missed;
+          leftOut = made.leftOut;
         }
         answered = true; // at least one part was written: the money is spent whatever happens next
         const want = counts(kind).reduce((n, c) => n + c, 0);
@@ -108,7 +116,7 @@ export async function POST(request: Request) {
           return { kind, error: new Kept(`${missed} of the ${groups.length} parts of the post could not be written, so the saved ${KIND_LABEL[kind]} questions were kept. Please try again.`) };
         }
         await replaceKind(note.id, kind, hash, questions);
-        return { kind, wrote: questions.length, dropped, missed, tokens: meter.total };
+        return { kind, wrote: questions.length, dropped, missed, leftOut, tokens: meter.total };
       } catch (e) {
         // when no call gave an answer at all, the use is given back
         if (!answered) await spend.refund();
@@ -135,7 +143,8 @@ export async function POST(request: Request) {
     return aiReply(200, {
       ok: true,
       wrote: done.reduce((n, o) => n + o.wrote, 0),
-      perKind: Object.fromEntries(done.map((o) => [o.kind, { wrote: o.wrote, dropped: o.dropped, missed: o.missed }])),
+      // `leftOut`: the questions the check left out, with their answer, the reason and the passage: shown once in the panel, never saved.
+      perKind: Object.fromEntries(done.map((o) => [o.kind, { wrote: o.wrote, dropped: o.dropped, missed: o.missed, unconfirmed: o.leftOut.length, leftOut: o.leftOut }])),
       failed: Object.fromEntries(failed.map((o) => [o.kind, o.error instanceof AiError ? (o.error.message === "no usable questions" ? `No usable ${KIND_LABEL[o.kind]} questions came back.` : failText(o.error)) : o.error instanceof Kept ? o.error.message : "Could not save them."])),
       overview: { ...(await quizOverview(note.id, note.content_md)), generating: false },
       usage,

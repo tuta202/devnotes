@@ -103,16 +103,17 @@ export async function quizOverview(noteId: string, noteText: string): Promise<Qu
     createdAt: bank[0]?.created_at ?? null,
     questions: bank.map((q, i) => ({ id: q.id, kind: q.kind, question: q.question, topic: q.topic, asked_count: q.asked_count, last_asked_at: q.last_asked_at, last_verdict: q.last_verdict, outdated: flags[i] })),
     last: row ? { points: Number(row.points), total: row.total, at: row.created_at, source: row.source } : null,
+    // Open and multiple-choice questions take two calls per group: the writing, then the check of their answers (quiz-check.ts).
     plan: {
       questions: sum(allocateQuestions(words)),
-      calls: groups.length,
+      calls: groups.length * 2,
       tooShort: text.length < QUIZ_MIN_CHARS,
       tooLong: text.length > QUIZ_MAX_CHARS,
     },
     kinds: {
-      essay: { saved: saved("essay"), questions: sum(allocateQuestions(words)), calls: groups.length },
+      essay: { saved: saved("essay"), questions: sum(allocateQuestions(words)), calls: groups.length * 2 },
       blank: { saved: saved("blank"), questions: sum(kindCounts("blank", words)), calls: groups.length },
-      choice: { saved: saved("choice"), questions: sum(kindCounts("choice", words)), calls: groups.length },
+      choice: { saved: saved("choice"), questions: sum(kindCounts("choice", words)), calls: groups.length * 2 },
     },
   };
 }
