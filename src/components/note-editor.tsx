@@ -1,35 +1,37 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { deleteNote, loadRevision, loadRevisions, saveNote, snapshotNote } from "@/app/admin/actions";
+import { deleteNote, saveNote, snapshotNote } from "@/app/admin/actions";
 import { MarkdownPreview } from "@/components/markdown-preview";
 import { Button, buttonClass } from "@/components/ui/button";
 import { useLeaveWarning } from "@/components/use-leave-warning";
-import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
-import { Dialog } from "@/components/ui/dialog";
-import { IconClock, IconDownload, IconExternal, IconEye, IconImage, IconMenu, IconTrash, IconUpload } from "@/components/ui/icons";
+import { IconClock, IconDownload, IconExternal, IconEye, IconMenu, IconTrash, IconUpload } from "@/components/ui/icons";
 import { Field, Input, RequiredMark, inputClass } from "@/components/ui/input";
 import { FixHeadingsDialog } from "@/components/fix-headings-dialog";
 import { RestructureDialog, IconSparkle } from "@/components/restructure-dialog";
-import { QuizPanel } from "@/components/quiz-panel";
 import { ReviewToggle } from "@/components/review-toggle";
 import { SharePanel } from "@/components/share-panel";
 import { SuggestDialog, type SuggestPick } from "@/components/suggest-dialog";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
-import { acceptWiki, backspacePair, calloutEdit, continueList, countWords, diagramEdit, filterNotes, indentLines, linkEdit, pasteUrlOverSelection, tableEdit, typeChar, wikiQuery, type Edit, type WikiQuery } from "@/lib/editor-keys";
+import { countWords, pasteUrlOverSelection } from "@/lib/editor-keys";
 import { hasFrontmatter, parseMarkdownFile } from "@/lib/frontmatter";
 import type { RestructureResult } from "@/lib/restructure";
 import type { Suggestion } from "@/lib/suggest";
-import { draftKey, fieldsKey, isWorthKeeping, readDraft, removeDraft, writeDraft, type DraftFields, type NoteDraft } from "@/lib/note-draft";
-import type { Revision, RevisionRow } from "@/lib/notes";
+import { fieldsKey, type DraftFields } from "@/lib/note-draft";
+import type { Revision } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
-import { IMAGE_TYPES, MAX_INPUT_BYTES, altFromFileName, formatBytes, imageProblem, isImageType } from "@/lib/images";
+import { MAX_INPUT_BYTES, altFromFileName, formatBytes, imageProblem, isImageType } from "@/lib/images";
 import { type NoteInput } from "@/lib/note-schema";
 import { parseTags, readingMinutes, slugify } from "@/lib/text";
 import { uploadNoteImage } from "@/lib/upload-image";
+import { DeleteNoteDialog, QuizDialog } from "./editor/editor-dialogs";
+import { FormatToolbar, WikiSuggestions } from "./editor/format-toolbar";
+import { HistoryDialog } from "./editor/history-dialog";
+import { useMarkdownEditing } from "./editor/use-markdown-editing";
+import { useNoteDraft } from "./editor/use-note-draft";
 
 export type EditorInitial = {
   id: string;
@@ -44,7 +46,6 @@ export type EditorInitial = {
 };
 
 const MAX_IMPORT_BYTES = 1024 * 1024;
-const DRAFT_DELAY_MS = 600;
 
 const fieldsOf = (initial?: EditorInitial): DraftFields => ({
   title: initial?.title ?? "",
@@ -54,24 +55,6 @@ const fieldsOf = (initial?: EditorInitial): DraftFields => ({
   series: initial?.series ?? "",
   order: initial?.series_order == null ? "" : String(initial.series_order),
 });
-
-type ToolId = "wiki" | "h2" | "h3" | "bold" | "italic" | "code" | "block" | "link" | "list" | "task" | "quote" | "callout" | "table" | "diagram";
-const TOOLS: { id: ToolId; label: string; title: string; className?: string }[] = [
-  { id: "h2", label: "H2", title: "Large heading" },
-  { id: "h3", label: "H3", title: "Small heading" },
-  { id: "bold", label: "B", title: "Bold (Ctrl+B)", className: "font-bold" },
-  { id: "italic", label: "I", title: "Italic (Ctrl+I)", className: "italic" },
-  { id: "code", label: "`code`", title: "Inline code", className: "font-mono" },
-  { id: "block", label: "{ }", title: "Code block", className: "font-mono" },
-  { id: "link", label: "Link", title: "Insert link (Ctrl+K)" },
-  { id: "wiki", label: "[[ ]]", title: "Link to another post on this blog", className: "font-mono" },
-  { id: "list", label: "• List", title: "List" },
-  { id: "task", label: "☑ Tasks", title: "Task list" },
-  { id: "quote", label: "❝ Quote", title: "Quote" },
-  { id: "callout", label: "Callout", title: "Callout box: Note, Tip, Important, Warning or Caution" },
-  { id: "table", label: "Table", title: "Table" },
-  { id: "diagram", label: "Diagram", title: "Diagram (Mermaid)" },
-];
 
 export function NoteEditor({
   initial,
@@ -116,17 +99,12 @@ export function NoteEditor({
   const [suggestRun, setSuggestRun] = useState(0);
   const [quizOpen, setQuizOpen] = useState(false);
   const [quizRun, setQuizRun] = useState(0);
-  const [quizWorking, setQuizWorking] = useState(false);
-  const quizGuard = useCloseGuard(quizWorking, () => setQuizOpen(false));
   // What the fields held just before the AI version went in: "Undo AI" puts it back, until the next save.
   const [fixHeadingsOpen, setFixHeadingsOpen] = useState(false);
   // The text before and after "Fix heading levels". The undo button is offered only while the text is still the fixed one: after more typing it would throw that away.
   const [headingUndo, setHeadingUndo] = useState<{ before: string; after: string } | null>(null);
   const [aiUndo, setAiUndo] = useState<{ title: string; slug: string; slugTouched: boolean; tags: string; content: string; series: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [revisions, setRevisions] = useState<RevisionRow[] | null>(null);
-  const [revision, setRevision] = useState<Revision | null>(null);
-  const [historyBusy, setHistoryBusy] = useState(false);
   const [tab, setTab] = useState<"write" | "preview">("write");
   const [error, setError] = useState<string | null>(null);
   // Shown under the title after a Save was tried without one; it goes away as soon as there is a title.
@@ -140,42 +118,12 @@ export function NoteEditor({
   const current = { title, slug, tags, content, series, order: seriesOrder };
   const dirty = snapshot(current) !== saved;
 
-  // Unsaved text is kept in this browser and offered back after a crash or a closed tab.
-  const storageKey = draftKey(initial?.id);
-  const [draftOffer, setDraftOffer] = useState<NoteDraft | null>(null);
-  // false until the stored draft has been looked at, and while an offer waits for an answer: nothing is written or removed then.
-  const draftReady = useRef(false);
-  const draftChecked = useRef<string | null>(null);
-
-  // Browser storage does not exist on the server, so it is read after the first paint (in a timer: the answer comes from outside React).
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      if (draftChecked.current === storageKey) return; // once per post: a refresh after saving must not offer our own draft back
-      draftChecked.current = storageKey;
-      const draft = readDraft(storageKey, Date.now());
-      if (draft && isWorthKeeping(draft.fields, fieldsOf(initial))) {
-        setDraftOffer(draft);
-        return;
-      }
-      removeDraft(storageKey);
-      draftReady.current = true;
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [storageKey, initial]);
-
-  useEffect(() => {
-    if (!draftReady.current) return;
-    const timer = window.setTimeout(() => {
-      if (!draftReady.current) return;
-      if (dirty) writeDraft(storageKey, { title, slug, tags, content, series, order: seriesOrder }, Date.now());
-      else removeDraft(storageKey);
-    }, DRAFT_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [dirty, storageKey, title, slug, tags, content, series, seriesOrder]);
+  const initialFields = useMemo(() => fieldsOf(initial), [initial]);
+  const draft = useNoteDraft({ noteId: initial?.id, initial: initialFields, fields: current, dirty });
 
   function restoreDraft() {
-    if (!draftOffer) return;
-    const f = draftOffer.fields;
+    const f = draft.take();
+    if (!f) return;
     setTitle(f.title);
     setSlug(f.slug);
     setSlugTouched(true);
@@ -183,36 +131,12 @@ export function NoteEditor({
     setContent(f.content);
     setSeries(f.series);
     setSeriesOrder(f.order);
-    draftReady.current = true;
-    setDraftOffer(null);
     toast("Draft restored. Click Save to keep it.", "info");
-  }
-
-  function discardDraft() {
-    removeDraft(storageKey);
-    draftReady.current = true;
-    setDraftOffer(null);
   }
 
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const imageRef = useRef<HTMLInputElement>(null);
-  const pendingSelection = useRef<[number, number] | null>(null);
-  // "[[" autocomplete: where the typed title starts and what was typed, the highlighted row, and the position the reader dismissed.
-  const [wiki, setWiki] = useState<WikiQuery | null>(null);
-  const [wikiRow, setWikiRow] = useState(0);
-  const wikiDismissed = useRef<number | null>(null);
-
-  // Put the cursor back after a toolbar button changed the text.
-  useLayoutEffect(() => {
-    const sel = pendingSelection.current;
-    const ta = taRef.current;
-    if (sel && ta) {
-      ta.focus();
-      ta.setSelectionRange(sel[0], sel[1]);
-      pendingSelection.current = null;
-    }
-  }, [content]);
+  const md = useMarkdownEditing({ taRef, content, setContent, showWrite: () => setTab("write"), noteIndex });
 
   // Unsaved text, or an image still uploading (its link would be put in a page that is gone).
   useLeaveWarning(dirty || uploading > 0, "You have changes that are not saved. Leave this page and lose them?");
@@ -249,7 +173,7 @@ export function NoteEditor({
       setAiUndo(null); // the text before the AI version is in the history now (it was kept when the AI version went in)
       setHeadingUndo(null); // a saved text is the starting point now; the history keeps the one before
       setSaved(snapshot({ ...current, slug: res.slug }));
-      removeDraft(storageKey); // what the draft held is now in the database
+      draft.clear(); // what the draft held is now in the database
       toast("Post saved.", "success");
       if (!id) {
         setId(res.id);
@@ -270,7 +194,7 @@ export function NoteEditor({
         return;
       }
       setSaved(snapshot(current)); // no "unsaved changes" warning on the way out
-      removeDraft(storageKey);
+      draft.clear();
       router.replace("/admin");
       router.refresh();
     });
@@ -339,27 +263,7 @@ export function NoteEditor({
     setAiUndo(null);
   }
 
-  async function openHistory() {
-    if (!id) return;
-    setHistoryOpen(true);
-    setRevision(null);
-    setHistoryBusy(true);
-    const res = await loadRevisions(id);
-    setHistoryBusy(false);
-    if (res.ok) setRevisions(res.revisions);
-    else toast(res.error, "danger");
-  }
-
-  async function pickRevision(revisionId: string) {
-    setHistoryBusy(true);
-    const res = await loadRevision(revisionId);
-    setHistoryBusy(false);
-    if (res.ok) setRevision(res.revision);
-    else toast(res.error, "danger");
-  }
-
-  function restoreRevision() {
-    if (!revision) return;
+  function restoreRevision(revision: Revision) {
     // The old version replaces the title, text and tags in the editor; what was typed since the last save would be gone.
     if (dirty && !window.confirm("Replace your unsaved changes with this old version?")) return;
     setTitle(revision.title);
@@ -367,14 +271,6 @@ export function NoteEditor({
     setTags(revision.tags.join(", "));
     setHistoryOpen(false);
     toast("Old version loaded into the editor. Click Save to apply it, or reload the page to discard.", "info");
-  }
-
-  function insertAtCursor(text: string) {
-    const ta = taRef.current;
-    const s = ta ? ta.selectionStart : Number.MAX_SAFE_INTEGER;
-    const e = ta ? ta.selectionEnd : Number.MAX_SAFE_INTEGER;
-    pendingSelection.current = ta ? [s + text.length, s + text.length] : null;
-    setContent((prev) => prev.slice(0, s) + text + prev.slice(e)); // functional: files that finish later never overwrite typing
   }
 
   async function uploadImages(files: File[]) {
@@ -391,7 +287,7 @@ export function NoteEditor({
         toast(res.error, "danger");
         continue;
       }
-      insertAtCursor(`\n![${altFromFileName(file.name)}](${res.url})\n`);
+      md.insertAtCursor(`\n![${altFromFileName(file.name)}](${res.url})\n`);
       if (res.after < res.before * 0.8) toast(`Image optimized: ${formatBytes(res.before)} → ${formatBytes(res.after)}.`, "info");
     }
   }
@@ -431,7 +327,7 @@ export function NoteEditor({
     const linked = pasteUrlOverSelection(ta.value, ta.selectionStart, ta.selectionEnd, text);
     if (linked) {
       e.preventDefault();
-      applyEdit(ta, linked);
+      md.applyEdit(ta, linked);
       return;
     }
     if (!content.trim() && !title.trim() && text && (hasFrontmatter(text) || /^\s*#\s+\S/.test(text))) {
@@ -440,143 +336,7 @@ export function NoteEditor({
     }
   }
 
-  /**
-   * Puts an edit into the textarea through the browser's own editing command, so Ctrl+Z still undoes it step by step. Only the part that
-   * changed is replaced. If the browser refuses (or the textarea is hidden on a phone's Preview tab) the text is set directly instead.
-   */
-  function applyEdit(ta: HTMLTextAreaElement, r: Edit) {
-    const old = ta.value;
-    const max = Math.min(old.length, r.value.length);
-    let p = 0;
-    while (p < max && old[p] === r.value[p]) p++;
-    let so = old.length;
-    let sn = r.value.length;
-    while (so > p && sn > p && old[so - 1] === r.value[sn - 1]) {
-      so--;
-      sn--;
-    }
-    // Never cut an emoji in half.
-    if (p > 0 && /[\uD800-\uDBFF]/.test(old[p - 1])) p--;
-    if (so < old.length && /[\uDC00-\uDFFF]/.test(old[so])) {
-      so++;
-      sn++;
-    }
-    let done = false;
-    try {
-      ta.focus();
-      ta.setSelectionRange(p, so);
-      const inserted = r.value.slice(p, sn);
-      done = inserted ? document.execCommand("insertText", false, inserted) : document.execCommand("delete");
-    } catch {
-      done = false;
-    }
-    if (done && ta.value === r.value) {
-      ta.setSelectionRange(r.start, r.end);
-      return;
-    }
-    pendingSelection.current = [r.start, r.end];
-    setContent(r.value);
-  }
-
-  function edit(fn: (value: string, start: number, end: number) => Edit) {
-    const ta = taRef.current;
-    if (!ta) return;
-    setTab("write");
-    applyEdit(ta, fn(ta.value, ta.selectionStart, ta.selectionEnd));
-  }
-  const wrap = (before: string, after: string, placeholder: string) =>
-    edit((v, s, e) => {
-      const sel = v.slice(s, e) || placeholder;
-      return { value: v.slice(0, s) + before + sel + after + v.slice(e), start: s + before.length, end: s + before.length + sel.length };
-    });
-  const prefixLines = (prefix: string) =>
-    edit((v, s, e) => {
-      const lineStart = s === 0 ? 0 : v.lastIndexOf("\n", s - 1) + 1;
-      const lines = v.slice(lineStart, e).split("\n");
-      return { value: v.slice(0, lineStart) + lines.map((l) => prefix + l).join("\n") + v.slice(e), start: s + prefix.length, end: e + prefix.length * lines.length };
-    });
-  const codeBlock = () =>
-    edit((v, s, e) => {
-      const sel = v.slice(s, e) || "code";
-      const lead = s === 0 || v[s - 1] === "\n" ? "" : "\n";
-      const block = `${lead}\`\`\`\n${sel}\n\`\`\`\n`;
-      return { value: v.slice(0, s) + block + v.slice(e), start: s + lead.length + 4, end: s + lead.length + 4 + sel.length };
-    });
-  const link = () => edit(linkEdit);
-
-  function runTool(id: ToolId) {
-    switch (id) {
-      case "h2": return prefixLines("## ");
-      case "h3": return prefixLines("### ");
-      case "bold": return wrap("**", "**", "bold");
-      case "italic": return wrap("*", "*", "italic");
-      case "code": return wrap("`", "`", "code");
-      case "block": return codeBlock();
-      case "link": return link();
-      case "wiki": return wrap("[[", "]]", "post title");
-      case "list": return prefixLines("- ");
-      case "task": return prefixLines("- [ ] ");
-      case "quote": return prefixLines("> ");
-      case "callout": return edit(calloutEdit);
-      case "table": return edit(tableEdit);
-      case "diagram": return edit(diagramEdit);
-    }
-  }
-
   const words = countWords(content);
-  const wikiMatches = wiki ? filterNotes(noteIndex, wiki.query) : [];
-  const wikiOpen = wiki !== null && wikiMatches.length > 0;
-
-  function syncWiki(ta: HTMLTextAreaElement) {
-    const q = ta.selectionStart === ta.selectionEnd ? wikiQuery(ta.value, ta.selectionStart) : null;
-    if (q && wikiDismissed.current === q.from) return setWiki(null);
-    if (!q) wikiDismissed.current = null;
-    if (wiki?.from === q?.from && wiki?.query === q?.query) return;
-    setWikiRow(0);
-    setWiki(q);
-  }
-
-  function acceptNote(ta: HTMLTextAreaElement, note: { slug: string; title: string }) {
-    if (!wiki) return;
-    applyEdit(ta, acceptWiki(ta.value, ta.selectionStart, wiki.from, note));
-    setWiki(null);
-  }
-
-  function onEditorKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    // While an accent or a Vietnamese tone is being composed (Telex, VNI) the keys are not ours.
-    if (e.nativeEvent.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey) return;
-    const ta = e.currentTarget;
-
-    if (wikiOpen) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        setWikiRow((r) => (r + (e.key === "ArrowDown" ? 1 : wikiMatches.length - 1)) % wikiMatches.length);
-        return;
-      }
-      if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault();
-        acceptNote(ta, wikiMatches[Math.min(wikiRow, wikiMatches.length - 1)]);
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        wikiDismissed.current = wiki?.from ?? null;
-        setWiki(null);
-        return;
-      }
-    }
-
-    const { value, selectionStart: s, selectionEnd: en } = ta;
-    let r: Edit | null = null;
-    if (e.key === "Enter" && !e.shiftKey) r = continueList(value, s, en);
-    else if (e.key === "Tab") r = indentLines(value, s, en, e.shiftKey);
-    else if (e.key === "Backspace") r = backspacePair(value, s, en);
-    else r = typeChar(value, s, en, e.key);
-    if (r) {
-      e.preventDefault();
-      applyEdit(ta, r);
-    }
-  }
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (!(e.ctrlKey || e.metaKey)) return;
@@ -586,13 +346,13 @@ export function NoteEditor({
       save();
     } else if (k === "b" && e.target === taRef.current) {
       e.preventDefault();
-      wrap("**", "**", "bold");
+      md.wrap("**", "**", "bold");
     } else if (k === "i" && e.target === taRef.current) {
       e.preventDefault();
-      wrap("*", "*", "italic");
+      md.wrap("*", "*", "italic");
     } else if (k === "k" && e.target === taRef.current) {
       e.preventDefault();
-      link();
+      md.link();
     }
   }
 
@@ -669,7 +429,7 @@ export function NoteEditor({
             </Button>
           )}
           {id && (
-            <Button type="button" variant="secondary" size="sm" onClick={() => void openHistory()}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setHistoryOpen(true)}>
               <IconClock className="size-4" /> History
             </Button>
           )}
@@ -705,15 +465,15 @@ export function NoteEditor({
         </p>
       )}
 
-      {draftOffer && (
+      {draft.offer && (
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-warning bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
           <p className="min-w-0 flex-1">
-            Unsaved text from {new Date(draftOffer.savedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} was found in this browser. Restoring only loads it into the editor; nothing is saved until you click Save.
+            Unsaved text from {new Date(draft.offer.savedAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} was found in this browser. Restoring only loads it into the editor; nothing is saved until you click Save.
           </p>
           <Button type="button" size="sm" variant="secondary" onClick={restoreDraft}>
             Restore draft
           </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={discardDraft}>
+          <Button type="button" size="sm" variant="ghost" onClick={draft.discard}>
             Discard
           </Button>
         </div>
@@ -788,51 +548,7 @@ export function NoteEditor({
       </div>
 
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Markdown formatting">
-          {TOOLS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              title={t.title}
-              aria-label={t.title}
-              onMouseDown={(e) => e.preventDefault()} // keep the selection in the textarea
-              onClick={() => runTool(t.id)}
-              className={cn("h-8 min-w-8 rounded-md px-2 text-label font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg pointer-coarse:h-10 pointer-coarse:min-w-10", t.className)}
-            >
-              {t.label}
-            </button>
-          ))}
-          <input ref={imageRef} type="file" accept={IMAGE_TYPES.join(",")} multiple hidden onChange={(e) => { void uploadImages(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
-          <button
-            type="button"
-            title="Insert image (or paste or drag it into the editor)"
-            aria-label="Insert image"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => imageRef.current?.click()}
-            className="flex h-8 items-center gap-1 rounded-md px-2 text-label font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
-          >
-            <IconImage className="size-4" /> Image
-          </button>
-          {uploading > 0 && (
-            <span role="status" className="px-2 text-label text-fg-muted">
-              Uploading {uploading} image…
-            </span>
-          )}
-          <div className="ml-auto flex gap-1 rounded-lg bg-surface-2 p-0.5 lg:hidden" role="tablist">
-            {(["write", "preview"] as const).map((k) => (
-              <button
-                key={k}
-                role="tab"
-                aria-selected={tab === k}
-                type="button"
-                onClick={() => setTab(k)}
-                className={cn("h-7 rounded-md px-3 text-label font-medium", tab === k ? "bg-surface text-fg shadow-sm" : "text-fg-muted")}
-              >
-                {k === "write" ? "Write" : "Preview"}
-              </button>
-            ))}
-          </div>
-        </div>
+        <FormatToolbar onTool={md.runTool} onImages={(files) => void uploadImages(files)} uploading={uploading} tab={tab} onTab={setTab} />
 
         <div className="grid gap-4 lg:grid-cols-2">
           <div className={cn(tab === "write" ? "block" : "hidden", "relative lg:block")}>
@@ -841,12 +557,12 @@ export function NoteEditor({
               value={content}
               onChange={(e) => {
                 setContent(e.target.value);
-                syncWiki(e.target);
+                md.syncWiki(e.target);
               }}
-              onKeyDown={onEditorKey}
-              onKeyUp={(e) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key) && syncWiki(e.currentTarget)}
-              onClick={(e) => syncWiki(e.currentTarget)}
-              onBlur={() => setWiki(null)}
+              onKeyDown={md.onEditorKey}
+              onKeyUp={(e) => !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(e.key) && md.syncWiki(e.currentTarget)}
+              onClick={(e) => md.syncWiki(e.currentTarget)}
+              onBlur={md.closeWiki}
               onPaste={onPaste}
               onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
               onDrop={(e) => {
@@ -865,25 +581,7 @@ export function NoteEditor({
               spellCheck={false}
               className={cn(inputClass, "h-[70dvh] min-h-80 resize-none py-3 font-mono text-meta leading-6")}
             />
-            {wikiOpen && (
-              <ul role="listbox" aria-label="Link to a post" className="absolute bottom-10 left-3 z-20 w-72 max-w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-border bg-surface p-1 shadow-lg">
-                {wikiMatches.map((n, i) => (
-                  <li key={n.slug} role="option" aria-selected={i === wikiRow}>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()} // keep the caret in the textarea
-                      onClick={() => taRef.current && acceptNote(taRef.current, n)}
-                      className={cn("block w-full truncate rounded-lg px-2.5 py-2 text-left text-meta", i === wikiRow ? "bg-surface-2 font-medium text-fg" : "text-fg-muted hover:bg-surface-2")}
-                    >
-                      {n.title}
-                    </button>
-                  </li>
-                ))}
-                <li aria-hidden className="px-2.5 pb-1 pt-1.5 text-label text-fg-subtle">
-                  ↑ ↓ choose · Enter insert · Esc close
-                </li>
-              </ul>
-            )}
+            {md.wiki.open && <WikiSuggestions matches={md.wiki.matches} row={md.wiki.row} onPick={(n) => taRef.current && md.wiki.accept(taRef.current, n)} />}
             <p className="mt-1.5 text-label text-fg-muted" aria-live="off">
               {words.toLocaleString("en-US")} {words === 1 ? "word" : "words"} · {readingMinutes(content)} min read
             </p>
@@ -924,92 +622,11 @@ export function NoteEditor({
         />
       )}
 
-      {aiEnabled && id && (
-        <Dialog open={quizOpen} onClose={quizGuard.requestClose} guard={quizWorking} label="Quiz me" variant="wide">
-          <div className="space-y-4 p-6">
-            <div className="flex items-start justify-between gap-4">
-              <h2 className="text-card font-semibold">Quiz me: {title || "this post"}</h2>
-              <Button variant="ghost" size="sm" onClick={quizGuard.requestClose}>
-                Close
-              </Button>
-            </div>
-            <CloseWarning guard={quizGuard}>Your answers have not been checked yet. If you close now, they are lost and the quiz starts again next time.</CloseWarning>
-            {dirty && (
-              <p role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
-                You have changes that are not saved. The quiz uses the saved version of this post; save first if the questions should follow your edits.
-              </p>
-            )}
-            {quizOpen && <QuizPanel key={`q${quizRun}`} noteId={id} onWorkChange={setQuizWorking} />}
-          </div>
-        </Dialog>
-      )}
+      {aiEnabled && id && <QuizDialog noteId={id} title={title} dirty={dirty} open={quizOpen} run={quizRun} onClose={() => setQuizOpen(false)} />}
 
-      <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} label="Version history" variant="wide">
-        <div className="space-y-4 p-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-card font-semibold">Version history</h2>
-              <p className="text-label text-fg-muted">Older versions are kept when you change the content (at most one every 5 minutes, the latest 50).</p>
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => setHistoryOpen(false)}>
-              Close
-            </Button>
-          </div>
-          <div className="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
-            <ul className="max-h-[55dvh] space-y-1 overflow-y-auto" aria-label="Versions">
-              {revisions === null && <li className="text-meta text-fg-muted">Loading…</li>}
-              {revisions?.length === 0 && <li className="text-meta text-fg-muted">No older versions yet. They appear after the first edit to the content.</li>}
-              {revisions?.map((r) => (
-                <li key={r.id}>
-                  <button
-                    type="button"
-                    onClick={() => void pickRevision(r.id)}
-                    aria-current={revision?.id === r.id}
-                    className={cn("w-full rounded-lg px-3 py-2 text-left text-meta transition-colors hover:bg-surface-2", revision?.id === r.id && "bg-surface-2")}
-                  >
-                    <span className="block font-medium text-fg">{new Date(r.created_at).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" })}</span>
-                    <span className="block truncate text-label text-fg-muted">
-                      {r.title} · {r.content_length.toLocaleString("en-US")} characters
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="min-h-40 rounded-lg border border-border p-4">
-              {revision ? (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold text-fg">{revision.title}</p>
-                    <Button size="sm" onClick={restoreRevision}>
-                      Restore this version
-                    </Button>
-                  </div>
-                  <div className="max-h-[48dvh] overflow-y-auto">
-                    <MarkdownPreview>{revision.content_md}</MarkdownPreview>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-meta text-fg-muted">{historyBusy ? "Loading…" : "Select a version to view."}</p>
-              )}
-            </div>
-          </div>
-        </div>
-      </Dialog>
+      {id && <HistoryDialog noteId={id} open={historyOpen} onClose={() => setHistoryOpen(false)} onRestore={restoreRevision} />}
 
-      <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} label="Delete post">
-        <div className="space-y-4 p-6">
-          <h2 className="text-card font-semibold">Delete this post?</h2>
-          <p className="text-meta text-fg-muted">“{title || "Untitled post"}” will be permanently deleted and cannot be recovered.</p>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" onClick={remove} disabled={pending}>
-              {pending ? "Deleting…" : "Delete post"}
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+      <DeleteNoteDialog open={confirmDelete} title={title} pending={pending} onClose={() => setConfirmDelete(false)} onDelete={remove} />
     </div>
   );
 }

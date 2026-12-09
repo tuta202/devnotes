@@ -1,126 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { useReportQuizSuggestion } from "@/components/quiz-suggestion";
 import { useLeaveWarning } from "@/components/use-leave-warning";
-import { IconSparkle } from "@/components/restructure-dialog";
-import { GRADE_LABEL, type ReviewGrade } from "@/lib/review";
-import { AnswerField, CheckedDetail, KindBadge, ReadPoint, WritePicker, emptyAnswer, isFilled, showAnswer, type AskedQuestion } from "@/components/quiz-kinds-ui";
-import { MIN_QUESTIONS_TO_SUGGEST, QUIZ_KINDS, QUIZ_MAX_ITEMS, type Grade, type QuizKind, type Verdict } from "@/lib/quiz";
+import { WritePicker, emptyAnswer, isFilled, type AskedQuestion } from "@/components/quiz-kinds-ui";
+import { QUIZ_KINDS, QUIZ_MAX_ITEMS, type Grade, type QuizKind, type Verdict } from "@/lib/quiz";
 import type { QuizOverview } from "@/lib/quiz-store";
-import type { LeftOut, LeftOutReason } from "@/lib/quiz-check";
 import type { Usage } from "@/lib/ai";
+import { POLL_MS, describeWrite, leftOutOf, plural, post, when, writingNow, type LeftOutItem, type Summary, type WriteNote, type WriteReport } from "./quiz/quiz-api";
+import { AnsweringView, DoneView, LeftOutList, QuizChooser, SavedQuestions, SelfCheckView } from "./quiz/quiz-views";
 
-type Summary = { points: number; total: number; percent: number; suggestion: ReviewGrade | null };
 type Asked = AskedQuestion;
-/**
- * What a write run reports for one kind: how many were saved, and what was written but not saved, in three separate counts: `dropped`
- * failed the app's own checks, `unconfirmed` (listed in `leftOut`) failed the AI check of the answer, `surplus` passed but was not needed.
- */
-type KindReport = { wrote: number; dropped: number; surplus?: number; missed?: number; /** left out because the AI check could not confirm the answer from the post */ unconfirmed?: number; leftOut?: LeftOut[] };
-type WriteNote = { text: string; tone: "warning" | "info" };
-/** A question the check left out, with its kind: shown once after writing, never saved (closing the panel forgets it). */
-type LeftOutItem = LeftOut & { kind: QuizKind };
-type WriteReport = { wrote: number; perKind?: Partial<Record<QuizKind, KindReport>>; failed?: Partial<Record<QuizKind, string>>; overview: QuizOverview; usage: Usage };
 type Phase = "loading" | "loadfailed" | "home" | "writing" | "starting" | "answering" | "grading" | "revealing" | "selfcheck" | "saving" | "done";
-
-const VERDICT: Record<Verdict, { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
-  correct: { label: "Correct", tone: "success" },
-  partial: { label: "Partly", tone: "warning" },
-  wrong: { label: "Not quite", tone: "danger" },
-  skipped: { label: "Skipped", tone: "neutral" },
-};
-const SELF_MARKS: { verdict: Verdict; label: string }[] = [
-  { verdict: "correct", label: "Got it" },
-  { verdict: "partial", label: "Partly" },
-  { verdict: "wrong", label: "Missed" },
-];
-
-const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-async function post<T>(path: string, body: object, signal: AbortSignal): Promise<{ ok: true; data: T } | { ok: false; error: string; code?: string }> {
-  try {
-    const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
-    const json = (await res.json().catch(() => null)) as ({ ok: true } & T) | { ok: false; error?: string; code?: string } | null;
-    if (!json || !json.ok) return { ok: false, error: (json && !json.ok && json.error) || "Something went wrong. Please try again.", code: (json && !json.ok && json.code) || undefined };
-    return { ok: true, data: json as T };
-  } catch (e) {
-    if (e instanceof DOMException && e.name === "AbortError") return { ok: false, error: "" };
-    return { ok: false, error: "Could not reach the server. Please try again." };
-  }
-}
-
-type Written = Awaited<ReturnType<typeof post<WriteReport>>>;
-
-const KIND_WORD: Record<QuizKind, string> = { essay: "open", blank: "fill-in-the-blank", choice: "multiple-choice" };
-function describeWrite(r: Pick<WriteReport, "perKind" | "failed">): WriteNote[] {
-  const notes: WriteNote[] = [];
-  const warn = (text: string) => notes.push({ text, tone: "warning" });
-  // Kind by kind in the order of the picker, each with its counts in the order they happen: bad ones out first, then the extra cut.
-  for (const k of QUIZ_KINDS) {
-    const v = r.perKind?.[k];
-    if (!v) continue;
-    const some = (n: number) => plural(n, "suggested " + KIND_WORD[k] + " question");
-    if (v.dropped > 0) warn(`${some(v.dropped)} ${v.dropped === 1 ? "was" : "were"} left out because ${v.dropped === 1 ? "it" : "they"} did not match the post closely enough.`);
-    if (v.unconfirmed) warn(`${some(v.unconfirmed)} ${v.unconfirmed === 1 ? "was" : "were"} left out because a check could not confirm ${v.unconfirmed === 1 ? "its answer" : "their answers"} from the post.`);
-    if (v.surplus) notes.push({ text: `${plural(v.surplus, "good " + KIND_WORD[k] + " question")} ${v.surplus === 1 ? "was" : "were"} not needed: the AI is asked for a few more than are kept, so there is enough left after the checks.`, tone: "info" });
-    if (v.missed) warn(`${plural(v.missed, "part")} of the post got no ${KIND_WORD[k]} questions because the AI could not write them. The rest were saved; writing again replaces the whole set.`);
-  }
-  for (const [k, v] of Object.entries(r.failed ?? {}) as [QuizKind, string][]) warn(`The ${KIND_WORD[k]} questions were not written: ${v}`);
-  return notes;
-}
-
-const leftOutOf = (r: Pick<WriteReport, "perKind">): LeftOutItem[] => QUIZ_KINDS.flatMap((k) => (r.perKind?.[k]?.leftOut ?? []).map((x) => ({ ...x, kind: k })));
-
-const LEFT_OUT_REASON: Record<LeftOutReason, { label: string; tone: "danger" | "warning" | "neutral" }> = {
-  contradicts: { label: "Goes against the post", tone: "danger" },
-  unsupported: { label: "Not in the post", tone: "warning" },
-  no_verdict: { label: "The check gave no answer", tone: "neutral" },
-  no_passage: { label: "No passage to check against", tone: "neutral" },
-};
-
-/** Shown so the person can judge whether the check was right. Not saved anywhere. */
-function LeftOutList({ items }: { items: LeftOutItem[] }) {
-  if (items.length === 0) return null;
-  return (
-    <details className="rounded-lg border border-border px-3 py-2 text-meta">
-      <summary className="cursor-pointer py-1 font-medium text-fg">Show what was left out ({items.length})</summary>
-      <p className="mt-1 text-label text-fg-muted">Shown only now: closing this panel forgets the list. These questions were not saved and will never be asked.</p>
-      <ol className="mt-2 space-y-3">
-        {items.map((x, i) => (
-          <li key={i} className="space-y-1.5 border-t border-border pt-2 first:border-t-0 first:pt-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <KindBadge kind={x.kind} />
-              <Badge tone={LEFT_OUT_REASON[x.reason].tone}>{LEFT_OUT_REASON[x.reason].label}</Badge>
-            </div>
-            <p className="font-medium text-fg">{x.question}</p>
-            <p className="text-fg-muted">
-              <span className="font-medium text-fg">AI&apos;s answer:</span> {x.answer}
-            </p>
-            {x.source && (
-              <div>
-                <p className="text-label font-medium text-fg">Your note says:</p>
-                <p className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-2 px-2 py-1.5 text-label text-fg-muted">{x.source}</p>
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
-    </details>
-  );
-}
-
-/**
- * Questions being written from this browser tab, by note. Closing the window does not stop them (the server finishes and saves), so a
- * panel opened again for the same note attaches to the run instead of offering to start another one.
- */
-const writingNow = new Map<string, { abort: AbortController; done: Promise<Written> }>();
-/** How often a panel asks the server whether a run started elsewhere (another window, a page that was reloaded) has finished. */
-const POLL_MS = 4000;
 
 /** The questions are written ONCE by the AI (an explicit click that says what it costs) and kept; starting a quiz from them is free. Answers are checked by the AI or self-marked (free). It never answers the reminder for you: it only says which answer it looks like. */
 export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkChange }: { noteId: string; /** told when closing the window would lose something: answers being checked, or answers typed and not checked yet */ onWorkChange?: (working: boolean) => void; /** the three reminder buttons are on the same page: point at them */ showReminderHint?: boolean; /** what the page already knows; without it the panel asks the server when it opens */ initial?: QuizOverview }) {
@@ -375,7 +268,6 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
   }
 
   const busy = phase === "starting" || phase === "writing" || phase === "grading" || phase === "revealing" || phase === "saving";
-  const hasOpen = questions.some((q) => q.kind === "essay");
   const toggle = (id: string) =>
     setSelected((cur) => {
       const next = new Set(cur);
@@ -462,135 +354,27 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-meta font-semibold text-fg">Questions</h3>
-                  <div className="flex items-center gap-2 text-label text-fg-muted">
-                    {picking ? <span>{selected.size} ticked</span> : <span>Tick the ones you want, or choose a number below</span>}
-                    {size <= QUIZ_MAX_ITEMS && selected.size < size && (
-                      <button type="button" onClick={() => setSelected(new Set(overview.questions.map((q) => q.id)))} className="font-medium text-fg hover:underline">
-                        Tick all
-                      </button>
-                    )}
-                    {picking && (
-                      <button type="button" onClick={() => setSelected(new Set())} className="font-medium text-fg hover:underline">
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <ul className="max-h-80 divide-y divide-border overflow-auto rounded-xl border border-border" aria-label="Saved questions">
-                  {overview.questions.map((q, i) => {
-                    const v = q.last_verdict ? VERDICT[q.last_verdict] : null;
-                    const blocked = !selected.has(q.id) && selected.size >= QUIZ_MAX_ITEMS;
-                    return (
-                      <li key={q.id}>
-                        <label className={`flex items-start gap-2.5 px-3 py-2.5 text-meta ${blocked ? "opacity-60" : "cursor-pointer hover:bg-surface-2"}`}>
-                          <input type="checkbox" checked={selected.has(q.id)} disabled={blocked} onChange={() => toggle(q.id)} className="mt-1 size-4 shrink-0 accent-brand" />
-                          <span className="min-w-0 flex-1 space-y-1">
-                            <span className="block break-words text-fg">
-                              {i + 1}. {q.question}
-                            </span>
-                            <span className="flex flex-wrap items-center gap-1.5 text-label text-fg-muted">
-                              {kindsSaved.length > 1 && <KindBadge kind={q.kind} />}
-                              {q.topic && <Badge>{q.topic}</Badge>}
-                              {q.outdated === true && <Badge tone="warning">Out of date</Badge>}
-                              {q.asked_count === 0 || !v ? (
-                                <Badge tone="info">Not asked yet</Badge>
-                              ) : (
-                                <>
-                                  <Badge tone={v.tone}>{v.label}</Badge>
-                                  <span>
-                                    asked {q.asked_count}×{q.last_asked_at ? `, last ${when(q.last_asked_at)}` : ""}
-                                  </span>
-                                </>
-                              )}
-                            </span>
-                          </span>
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {size > QUIZ_MAX_ITEMS && <p className="text-label text-fg-muted">A quiz takes at most {QUIZ_MAX_ITEMS} questions.</p>}
-              </div>
+              <SavedQuestions overview={overview} selected={selected} kindsSaved={kindsSaved} onToggle={toggle} setSelected={setSelected} />
 
-              <div className="space-y-3 rounded-xl bg-surface-2 px-4 py-3">
-                {picking ? (
-                  <p className="text-meta text-fg">
-                    Quiz on the <strong className="font-semibold">{plural(selected.size, "question")}</strong> you ticked.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {kindsSaved.length > 1 && (
-                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kinds of question to include">
-                        <span className="text-meta text-fg">Include</span>
-                        {kindsSaved.map((k) => {
-                          const on = !leftOut.has(k);
-                          return (
-                            <button
-                              key={k}
-                              type="button"
-                              aria-pressed={on}
-                              onClick={() =>
-                                setLeftOut((cur) => {
-                                  const next = new Set(cur);
-                                  if (next.has(k)) next.delete(k);
-                                  else if (kindsSaved.length - next.size > 1) next.add(k); // at least one kind stays
-                                  return next;
-                                })
-                              }
-                              className={`rounded-full px-3 py-1 text-label font-medium transition-colors ${on ? "bg-brand text-on-brand" : "bg-surface text-fg-muted hover:text-fg"}`}
-                            >
-                              {on ? "✓ " : ""}
-                              {k === "essay" ? "Open" : k === "blank" ? "Fill in the blank" : "Multiple choice"} ({overview.kinds[k].saved})
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                      <label className="flex items-center gap-2 text-meta text-fg">
-                        How many questions
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          max={maxCount}
-                          value={countText}
-                          onChange={(e) => setCountText(e.target.value)}
-                          onBlur={() => setCountText(String(count))}
-                          className="h-9 w-16 rounded-lg border border-border bg-surface px-2 text-center text-meta text-fg"
-                        />
-                        <span className="text-fg-muted">of {usable}{outdatedN > 0 ? ` (${outdatedN} out of date skipped)` : ""}</span>
-                      </label>
-                      <div className="flex items-center gap-1.5" role="group" aria-label="Quick choices">
-                        {[5, 10].filter((n) => n < maxCount).map((n) => (
-                          <button key={n} type="button" onClick={() => setCountText(String(n))} className={`rounded-full px-3 py-1 text-label font-medium transition-colors ${count === n ? "bg-brand text-on-brand" : "bg-surface text-fg-muted hover:text-fg"}`}>
-                            {n}
-                          </button>
-                        ))}
-                        <button type="button" onClick={() => setCountText(String(maxCount))} className={`rounded-full px-3 py-1 text-label font-medium transition-colors ${count === maxCount ? "bg-brand text-on-brand" : "bg-surface text-fg-muted hover:text-fg"}`}>
-                          {maxCount === usable ? "All" : `Most (${maxCount})`}
-                        </button>
-                      </div>
-                    </div>
-                    <label className="flex items-start gap-2 text-meta text-fg">
-                      <input type="checkbox" checked={random} onChange={(e) => setRandom(e.target.checked)} className="mt-1 size-4 accent-brand" />
-                      <span>
-                        Pick at random
-                        <span className="block text-label text-fg-muted">{random ? "Any of the questions that are up to date, in any order." : "Not asked yet or answered badly last time come first."}</span>
-                      </span>
-                    </label>
-                  </div>
-                )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" onClick={() => void startQuiz()} disabled={busy || toAsk < 1}>
-                    <IconSparkle className="size-4" /> Start quiz · {plural(toAsk, "question")}
-                  </Button>
-                  <span className="text-label text-fg-muted">Free: no AI is used to start.</span>
-                </div>
-              </div>
+              <QuizChooser
+                overview={overview}
+                selectedCount={selected.size}
+                kindsSaved={kindsSaved}
+                leftOut={leftOut}
+                setLeftOut={setLeftOut}
+                countText={countText}
+                setCountText={setCountText}
+                count={count}
+                maxCount={maxCount}
+                usable={usable}
+                outdatedN={outdatedN}
+                random={random}
+                setRandom={setRandom}
+                busy={busy}
+                toAsk={toAsk}
+                onStart={() => void startQuiz()}
+              />
+
 
               {picker ? (
                 <div className="space-y-3 rounded-xl border border-border px-4 py-3">
@@ -662,157 +446,15 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
       )}
 
       {(phase === "answering" || phase === "grading" || phase === "revealing") && (
-        <div className="space-y-4">
-          {questions.some((q) => q.outdated) && (
-            <p role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-meta text-warning-fg">
-              {plural(questions.filter((q) => q.outdated).length, "question")} here {questions.filter((q) => q.outdated).length === 1 ? "was" : "were"} written from text of the post that has since changed. The right answers shown afterwards come from the earlier text, so check them against the post.
-            </p>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-meta text-fg-muted">Answer from memory. Leave one empty to skip it.{questions.some((q) => q.kind !== "essay") && " Fill-in and multiple-choice questions are checked by the app, free."}</p>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setPhase("home")} disabled={busy}>
-              Stop this quiz
-            </Button>
-          </div>
-          <ol className="space-y-4">
-            {questions.map((q, i) => (
-              <li key={q.id} className="space-y-1.5">
-                <p className="text-meta font-medium text-fg">
-                  {q.kind === "blank" ? <>{i + 1}. Fill in the blank{q.topic && <Badge className="ml-1 align-middle">{q.topic}</Badge>}</> : <>{i + 1}. {q.question} {q.topic && <Badge className="ml-1 align-middle">{q.topic}</Badge>}</>}
-                  {q.outdated && <Badge tone="warning" className="ml-1 align-middle">Out of date</Badge>}
-                </p>
-                <AnswerField q={q} index={i} value={answers[i] ?? ""} onChange={(v) => setAnswers((a) => a.map((x, j) => (j === i ? v : x)))} disabled={busy} />
-              </li>
-            ))}
-          </ol>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" onClick={() => void checkWithAi()} disabled={busy}>
-              {hasOpen && <IconSparkle className="size-4" />} {hasOpen ? "Check with AI" : "Check answers"}
-            </Button>
-            {hasOpen && (
-              <Button type="button" variant="secondary" onClick={() => void showAnswers()} disabled={busy} title="Shows the saved answers so you can mark yourself. No AI, no tokens.">
-                Show answers (free)
-              </Button>
-            )}
-            {!hasOpen && <span className="text-label text-fg-muted">Checked by the app: free, no AI.</span>}
-          </div>
-        </div>
+        <AnsweringView questions={questions} answers={answers} setAnswers={setAnswers} busy={busy} onStop={() => setPhase("home")} onCheck={() => void checkWithAi()} onShowAnswers={() => void showAnswers()} />
       )}
 
       {(phase === "selfcheck" || phase === "saving") && (
-        <div className="space-y-4">
-          <p className="text-meta text-fg-muted">Compare with the saved answers and mark yourself. No AI is used for this.</p>
-          <ol className="space-y-3">
-            {questions.map((q, i) => {
-              const auto = coded[i];
-              return (
-                <li key={q.id} className="space-y-1.5 rounded-xl border border-border p-3 text-meta">
-                  <p className="flex flex-wrap items-center gap-2 font-medium text-fg">
-                    <span>
-                      {i + 1}. {q.kind === "blank" ? "Fill in the blank" : q.question}
-                    </span>
-                    {auto && <Badge tone={VERDICT[auto.verdict].tone}>{VERDICT[auto.verdict].label}</Badge>}
-                    {q.outdated && <Badge tone="warning">Out of date</Badge>}
-                  </p>
-                  {auto ? (
-                    <>
-                      <CheckedDetail q={q} grade={auto} />
-                      {auto.feedback && <p className="text-fg">{auto.feedback}</p>}
-                      <ReadPoint noteId={noteId} grade={auto} />
-                    </>
-                  ) : (
-                    <>
-                      <p className="whitespace-pre-wrap break-words text-fg-muted">
-                        <span className="font-medium">You: </span>
-                        {showAnswer(q, answers[i] ?? "")}
-                      </p>
-                      <p className="rounded-lg bg-surface-2 px-2.5 py-2 text-fg-muted">
-                        <span className="font-medium text-fg">From your note{q.outdated ? " (as it was)" : ""}: </span>
-                        {references[i] || "(no saved answer)"}
-                      </p>
-                      <div role="group" aria-label={`How did you do on question ${i + 1}?`} className="flex flex-wrap gap-1.5 pt-0.5">
-                        {SELF_MARKS.map((m) => (
-                          <button
-                            key={m.verdict}
-                            type="button"
-                            aria-pressed={marks[i] === m.verdict}
-                            onClick={() => setMarks((cur) => cur.map((x, j) => (j === i ? m.verdict : x)))}
-                            className={`rounded-full px-3 py-1 text-label font-medium transition-colors ${marks[i] === m.verdict ? "bg-brand text-on-brand" : "bg-surface-2 text-fg-muted hover:text-fg"}`}
-                          >
-                            {m.label}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-          <Button type="button" onClick={() => void saveSelf()} disabled={phase === "saving" || marks.some((m) => m === null)}>
-            Save my marks
-          </Button>
-        </div>
+        <SelfCheckView noteId={noteId} questions={questions} answers={answers} references={references} coded={coded} marks={marks} setMarks={setMarks} saving={phase === "saving"} onSave={() => void saveSelf()} />
       )}
 
       {phase === "done" && summary && (
-        <div className="space-y-4">
-          <div role="status" className="rounded-xl bg-surface-2 px-4 py-3 text-meta">
-            <p className="text-card font-semibold text-fg">
-              {summary.points} of {summary.total} ({summary.percent}%)
-            </p>
-            <p className="text-fg-muted">
-              {summary.suggestion
-                ? `That looks like “${GRADE_LABEL[summary.suggestion]}”.${showReminderHint ? " That button is outlined below. You still choose: the quiz does not change your schedule." : ""}`
-                : `A quiz of ${plural(summary.total, "question")} is too short to suggest an answer for the reminder (${MIN_QUESTIONS_TO_SUGGEST} or more is enough).`}
-            </p>
-            {!saved && <p className="mt-1 text-warning-fg">The result could not be saved, so it will not count for the next quiz.</p>}
-          </div>
-          <ol className="space-y-3">
-            {questions.map((q, i) => {
-              const g = grades[i];
-              if (!g) return null;
-              return (
-                <li key={q.id} className="space-y-1.5 rounded-xl border border-border p-3 text-meta">
-                  <p className="flex flex-wrap items-center gap-2 font-medium text-fg">
-                    <span>
-                      {i + 1}. {q.kind === "blank" ? "Fill in the blank" : q.question}
-                    </span>
-                    <Badge tone={VERDICT[g.verdict].tone}>{VERDICT[g.verdict].label}</Badge>
-                    {q.outdated && <Badge tone="warning">Out of date</Badge>}
-                  </p>
-                  {q.kind === "essay" ? (
-                    <>
-                      <p className="whitespace-pre-wrap break-words text-fg-muted">
-                        <span className="font-medium">You: </span>
-                        {showAnswer(q, answers[i] ?? "")}
-                      </p>
-                      {g.feedback && <p className="text-fg">{g.feedback}</p>}
-                      {g.reference && (
-                        <p className="rounded-lg bg-surface-2 px-2.5 py-2 text-fg-muted">
-                          <span className="font-medium text-fg">From your note{q.outdated ? " (as it was)" : ""}: </span>
-                          {g.reference}
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <CheckedDetail q={q} grade={g} />
-                      {g.feedback && g.verdict !== "wrong" && <p className="text-fg">{g.feedback}</p>}
-                    </>
-                  )}
-                  <ReadPoint noteId={noteId} grade={g} />
-                </li>
-              );
-            })}
-          </ol>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="secondary" onClick={() => setPhase("home")}>
-              Back to the questions
-            </Button>
-            <span className="text-label text-fg-muted">{source === "self" ? "Marked by you: no tokens used." : tokens === 0 ? "Checked by the app: no tokens used." : `${tokens.toLocaleString("en-US")} tokens used for this quiz.`}</span>
-          </div>
-        </div>
+        <DoneView noteId={noteId} summary={summary} questions={questions} answers={answers} grades={grades} saved={saved} source={source} tokens={tokens} showReminderHint={showReminderHint} onBack={() => setPhase("home")} />
       )}
     </div>
   );
