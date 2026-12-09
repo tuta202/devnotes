@@ -11,7 +11,6 @@ import {
   decodeAnswer,
   describeAnswer,
   gradeByCode,
-  isAnswered,
   kindCounts,
   normalize,
   overlap,
@@ -302,14 +301,6 @@ describe("answers on the wire", () => {
     expect(describeAnswer(bq, JSON.stringify(["one", " two "]))).toBe("one | two");
     expect(describeAnswer(cq, JSON.stringify([0, 2]))).toBe("x | z");
     expect(describeAnswer({ kind: "essay", data: {} }, "my answer")).toBe("my answer");
-  });
-  it("knows whether anything was answered", () => {
-    expect(isAnswered({ kind: "essay", data: {} }, "  ")).toBe(false);
-    expect(isAnswered({ kind: "essay", data: {} }, "a")).toBe(true);
-    expect(isAnswered(bq, JSON.stringify(["", " "]))).toBe(false);
-    expect(isAnswered(bq, JSON.stringify(["", "b"]))).toBe(true);
-    expect(isAnswered(cq, "[]")).toBe(false);
-    expect(isAnswered(cq, "[1]")).toBe(true);
   });
 });
 

@@ -20,19 +20,26 @@ export function storeHighlightDoc(slug: string, doc: HighlightDoc): boolean {
   }
 }
 
-export function listHighlightDocs(): { slug: string; doc: HighlightDoc }[] {
-  const out: { slug: string; doc: HighlightDoc }[] = [];
+const LOST_KEY_PREFIX = "devnotes:hl-lost:";
+
+/** When this browser first saw each highlight of an article missing (see trackLost). */
+export function loadLostSince(key: string): Record<string, number> {
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key?.startsWith(HIGHLIGHT_KEY_PREFIX)) continue;
-      const slug = key.slice(HIGHLIGHT_KEY_PREFIX.length);
-      const doc = parseHighlightDoc(localStorage.getItem(key));
-      if (doc.items.length > 0) out.push({ slug, doc });
-    }
+    const o: unknown = JSON.parse(localStorage.getItem(LOST_KEY_PREFIX + key) ?? "null");
+    if (!o || typeof o !== "object" || Array.isArray(o)) return {};
+    const out: Record<string, number> = {};
+    for (const [id, at] of Object.entries(o)) if (typeof at === "number" && Number.isFinite(at) && Object.keys(out).length < 200) out[id] = at;
+    return out;
   } catch {
-    /* storage blocked: nothing to list */
+    return {};
   }
-  const latest = (d: HighlightDoc) => Math.max(...d.items.map((h) => h.t));
-  return out.sort((a, b) => latest(b.doc) - latest(a.doc));
+}
+
+export function storeLostSince(key: string, since: Record<string, number>): void {
+  try {
+    if (Object.keys(since).length === 0) localStorage.removeItem(LOST_KEY_PREFIX + key);
+    else localStorage.setItem(LOST_KEY_PREFIX + key, JSON.stringify(since));
+  } catch {
+    /* storage blocked: the tidying simply starts again next time */
+  }
 }

@@ -190,13 +190,6 @@ function alike(pa: Map<string, number>, sizeA: number, b: string): number {
   return (2 * shared) / total;
 }
 
-/** How alike two passages are, from 0 to 1 (shared pairs of letters). */
-export function similarity(a: string, b: string): number {
-  if (a.trim() === b.trim()) return 1;
-  const pa = pairs(a);
-  return alike(pa, sizeOf(pa), b);
-}
-
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 const SEPARATORS = /^[\s.,;:!?)\]}"'”’-]+|[\s.,;:!?(\[{"'“‘-]+$/g;
 
@@ -293,7 +286,21 @@ export function addHighlight(items: Highlight[], h: Highlight): Highlight[] {
 
 export const removeHighlights = (items: Highlight[], ids: string[]): Highlight[] => items.filter((h) => !ids.includes(h.id));
 
-export function highlightsToMarkdown(title: string, slug: string, items: Highlight[]): string {
-  const quotes = items.map((h) => h.quote.split("\n").map((l) => `> ${l}`).join("\n")).join("\n\n");
-  return `## ${title || slug}\n\n${quotes}\n`;
+const DAY_MS = 86_400_000;
+export const LOST_DAYS = 30;
+
+/**
+ * Highlights whose passage has been out of the article for LOST_DAYS: nothing paints them and nobody can reach them, yet each keeps one of
+ * the 200 places. `since` is when this browser first saw each one missing (kept between visits); one that is found again starts over.
+ */
+export function trackLost(since: Record<string, number>, items: Highlight[], visible: ReadonlySet<string>, now: number): { since: Record<string, number>; forget: string[] } {
+  const next: Record<string, number> = {};
+  const forget: string[] = [];
+  for (const h of items) {
+    if (visible.has(h.id)) continue;
+    const first = Math.min(since[h.id] ?? now, now);
+    if (now - first >= LOST_DAYS * DAY_MS) forget.push(h.id);
+    else next[h.id] = first;
+  }
+  return { since: next, forget };
 }

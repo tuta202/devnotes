@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { AiError, cacheOf, callStructured, tokensSpentBy } from "@/lib/ai";
 import { SUGGEST_MAX_CHARS, buildSuggestMessages, callSuggest, cleanSuggestion } from "@/lib/suggest";
-import { outdatedFlags, BANK_MAX, BANK_MIN, FALLBACK_EXCERPT_CHARS, SOURCE_MAX_CHARS, bestBlocks, labelBlocks, notesForGrading, sourceFor, withSource, type Item, GROUP_MAX_CHARS, GROUP_MIN_CHARS, MAX_GROUPS, allocateQuestions, bankSize, splitIntoGroups, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, callQuestionGroups, cleanQuestions, isStale, pickQuestions, summarize, worthReplacing, pickRandom, selectQuestions, QUIZ_MAX_ITEMS, MIN_QUESTIONS_TO_SUGGEST, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
+import { outdatedFlags, BANK_MAX, BANK_MIN, FALLBACK_EXCERPT_CHARS, SOURCE_MAX_CHARS, bestBlocks, labelBlocks, notesForGrading, sourceFor, withSource, type Item, GROUP_MAX_CHARS, GROUP_MIN_CHARS, MAX_GROUPS, allocateQuestions, bankSize, splitIntoGroups, buildGradeMessages, buildQuestionMessages, callGrades, callQuestions, cleanGrades, callQuestionGroups, cleanQuestions, pickQuestions, summarize, worthReplacing, pickRandom, selectQuestions, QUIZ_MAX_ITEMS, MIN_QUESTIONS_TO_SUGGEST, type BankQuestion, type Grade, type Verdict } from "@/lib/quiz";
 
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const ok = (content: unknown) => reply({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 5, completion_tokens: 7, total_tokens: 12 } });
@@ -133,11 +133,6 @@ describe("picking from the bank", () => {
     expect(pickQuestions(bank, 20)).toHaveLength(7);
     expect(pickQuestions([], 5)).toEqual([]);
     expect(pickQuestions(bank, 0)).toEqual([]);
-  });
-  it("knows when the note was edited since the questions were written", () => {
-    expect(isStale("a".repeat(64), "a".repeat(64))).toBe(false);
-    expect(isStale("a".repeat(64), "b".repeat(64))).toBe(true);
-    expect(isStale(null, "b")).toBe(false);
   });
 });
 

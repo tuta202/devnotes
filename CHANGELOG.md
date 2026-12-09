@@ -18,6 +18,11 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ### Fixed (Highlights)
 - A highlight that failed to save said it "stays on this page until you reload" although it was taken off at once; the message now says what happens.
+- **On a shared page, a browser that refuses to store the highlight** (private browsing, full storage) used to show it and lose it on reload without a word. It is now not added, with a message; removing a highlight that could not be saved says so too. The shared page had no place to show messages (`ToastProvider` was only in the signed-in pages, so `toast()` did nothing there); `(site)/layout.tsx` now has one, like the reading page of the owner.
+- **Highlights that have been out of sight for 30 days are let go.** A highlight whose passage was deleted or rewritten is no longer painted and cannot be reached, yet kept one of the 200 places. This browser remembers when it first saw each one missing (`devnotes:hl-lost:<post>`, per browser); after 30 days of seeing it missing on every visit it is removed (`trackLost`). One that is found again starts over.
+
+### Removed (code nobody used)
+- `highlightsToMarkdown`, `listHighlightDocs` and `similarity` (highlights), `isCoded`, `isAnswered` (quiz), `isStale` (quiz) and `linksTo` (wiki-links), together with the tests that only tested them. Nothing in the app, the scripts or the shared kit called them.
 
 ### Fixed (Quiz: honest counts of what was written and not saved)
 - **"… left out because they did not match the post" no longer counts the extra questions.** The AI is asked for more questions than are kept (fill-in-the-blank about 50% more, the others about 20%), and the count was *written − saved*, so good questions cut only because enough were found were reported as not matching the post. Each kind now reports three separate numbers: failed the app's own checks (`dropped`), failed the AI check of the answer (`unconfirmed`), and passed every check but was not needed (`surplus`, shown as plain information, not a warning). Bad questions are always removed before the extra ones are cut.

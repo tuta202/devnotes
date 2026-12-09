@@ -42,7 +42,3 @@ export function resolveWikilinks(md: string, index: NoteRef[], { keepUnresolved 
     }),
   );
 }
-
-export function linksTo(md: string, note: NoteRef): boolean {
-  return extractWikilinks(md).some((l) => matchesNote(l.target, note));
-}

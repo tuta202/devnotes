@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractWikilinks, findNote, linksTo, resolveWikilinks } from "@/lib/wikilinks";
+import { extractWikilinks, findNote, resolveWikilinks } from "@/lib/wikilinks";
 import { findLocalImages } from "@/lib/markdown-images";
 
 const index = [
@@ -28,10 +28,6 @@ describe("wikilinks", () => {
     const md = "`[[Git nâng cao]]`\n\n```md\n[[Git nâng cao]]\n```\n";
     expect(resolveWikilinks(md, index)).toBe(md);
     expect(extractWikilinks(md)).toEqual([]);
-  });
-  it("finds backlinks", () => {
-    expect(linksTo("đọc [[Docker Compose cơ bản]] trước", index[0])).toBe(true);
-    expect(linksTo("đọc [[Docker Compose cơ bản]] trước", index[1])).toBe(false);
   });
   it("does not treat inline code images as local images", () => {
     expect(findLocalImages("`![a](./x.png)` ![b](./y.png)")).toEqual(["./y.png"]);

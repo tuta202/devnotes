@@ -245,9 +245,6 @@ export function selectQuestions(bank: BankQuestion[], o: { count?: number; rando
   return o.random ? pickRandom(pool, count, random) : pickQuestions(pool, count, random);
 }
 
-/** Is the bank older than the note? (`bankHash` is the text's hash when the questions were written.) */
-export const isStale = (bankHash: string | null | undefined, noteHash: string) => Boolean(bankHash) && bankHash !== noteHash;
-
 export const VERDICTS = ["correct", "partial", "wrong", "skipped"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 

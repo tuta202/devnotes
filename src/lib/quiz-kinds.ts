@@ -15,7 +15,6 @@ import {
   type Grade,
   type GradeDetail,
   type Labeled,
-  type QuizKind,
   type Sizing,
   type StoredQuestion,
 } from "@/lib/quiz";
@@ -443,8 +442,6 @@ export async function callKindGroups(
   return { questions: r.items, usage: r.usage, dropped, surplus, missed: r.missed.length, leftOut: leftOut.flat() };
 }
 
-export const isCoded = (kind: QuizKind): kind is "blank" | "choice" => kind === "blank" || kind === "choice";
-
 const asBlank = (data: unknown): BlankData | null => {
   const a = (data as { answers?: unknown } | null)?.answers;
   return Array.isArray(a) && a.length > 0 && a.every((x) => typeof x === "string") ? { answers: a as string[] } : null;
@@ -487,12 +484,6 @@ export function describeAnswer(q: Pick<BankQuestion, "kind" | "data">, raw: stri
     return (given as number[]).map((i) => options[i]?.text ?? "").join(" | ");
   }
   return raw;
-}
-
-export function isAnswered(q: Pick<BankQuestion, "kind" | "data">, raw: string): boolean {
-  if (q.kind === "essay") return raw.trim() !== "";
-  const given = decodeAnswer(q, raw);
-  return q.kind === "blank" ? (given as string[]).some((g) => g.trim() !== "") : given.length > 0;
 }
 
 /**

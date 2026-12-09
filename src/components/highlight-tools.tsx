@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { deleteHighlights, saveHighlights } from "@/app/admin/highlight-actions";
 import { useToast } from "@/components/ui/toast";
-import { loadHighlightDoc, storeHighlightDoc } from "@/lib/highlight-storage";
-import { MAX_HIGHLIGHTS, addHighlight, findHighlight, joinPieces, makeHighlight, nextGeneration, removeHighlights, resolveOffset, type Highlight } from "@/lib/highlights";
+import { loadHighlightDoc, loadLostSince, storeHighlightDoc, storeLostSince } from "@/lib/highlight-storage";
+import { MAX_HIGHLIGHTS, addHighlight, findHighlight, joinPieces, makeHighlight, nextGeneration, removeHighlights, resolveOffset, trackLost, type Highlight } from "@/lib/highlights";
 
 const NAME = "note-highlight";
 /** Text inside these is not part of the article's own words (formulas are drawn twice, diagrams are drawn by script, buttons are controls). */
@@ -60,7 +60,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
   const items = useRef<Highlight[]>([]);
   const itemsFor = useRef<string | null>(null);
   const painted = useRef<Painted[]>([]);
-  const healed = useRef<string | null>(null);
+  const settled = useRef<string | null>(null);
   // The effect owns the document listeners; the popup's buttons call its latest add/remove through these.
   const addRef = useRef<(start: number, end: number) => void>(() => {});
   const removeRef = useRef<(ids: string[]) => void>(() => {});
@@ -132,6 +132,24 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
         items.current = swap(items.current);
         void deleteHighlights(noteId, swaps.map((x) => x.old.id));
         paint();
+      });
+    }
+
+    // A highlight whose passage has been gone for 30 days (seen missing on every visit since) is let go, so it stops taking one of the 200 places.
+    function tidy() {
+      const list = current();
+      if (list.length === 0) return;
+      const key = noteId ?? slug;
+      const { since, forget } = trackLost(loadLostSince(key), list, new Set(painted.current.map((p) => p.id)), Date.now());
+      storeLostSince(key, since);
+      if (forget.length === 0) return;
+      if (noteId === undefined) {
+        const doc = loadHighlightDoc(slug);
+        storeHighlightDoc(slug, { title: doc.title || title, items: removeHighlights(doc.items, forget) });
+        return;
+      }
+      void deleteHighlights(noteId, forget).then((res) => {
+        if (res.ok) items.current = removeHighlights(items.current, forget);
       });
     }
 
@@ -212,8 +230,9 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
             toast(res.error, "danger");
           });
         }
-      } else {
-        storeHighlightDoc(slug, { title, items: after });
+      } else if (!storeHighlightDoc(slug, { title, items: after })) {
+        toast("This browser would not keep the highlight (private browsing, or its storage is full), so it was not added.", "danger");
+        return;
       }
       window.getSelection()?.removeAllRanges();
       setFloat(null);
@@ -232,7 +251,11 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
         });
       } else {
         const doc = loadHighlightDoc(slug);
-        storeHighlightDoc(slug, { title: doc.title || title, items: removeHighlights(doc.items, ids) });
+        if (!storeHighlightDoc(slug, { title: doc.title || title, items: removeHighlights(doc.items, ids) })) {
+          toast("This browser would not save the change, so the highlight is still there. Try again.", "danger");
+          setFloat(null);
+          return;
+        }
       }
       setFloat(null);
       paint();
@@ -258,9 +281,10 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
     }
 
     paint();
-    if (healed.current !== (noteId ?? slug)) {
-      healed.current = noteId ?? slug;
+    if (settled.current !== (noteId ?? slug)) {
+      settled.current = noteId ?? slug;
       heal();
+      tidy();
     }
     document.addEventListener("selectionchange", onSelection);
     window.addEventListener("scroll", onSelection, { passive: true });

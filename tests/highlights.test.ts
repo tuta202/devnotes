@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   addHighlight,
   findHighlight,
-  highlightsToMarkdown,
   joinPieces,
   makeHighlight,
   nextGeneration,
@@ -10,7 +9,7 @@ import {
   parseHighlightDoc,
   removeHighlights,
   resolveOffset,
-  similarity,
+  trackLost,
   snapToWords,
 } from "@/lib/highlights";
 
@@ -225,16 +224,6 @@ describe("parseHighlightDoc", () => {
   });
 });
 
-describe("highlightsToMarkdown", () => {
-  it("writes each quote as a blockquote, multi-paragraph quotes line by line", () => {
-    const md = highlightsToMarkdown("My note", "my-note", [
-      { id: "1", quote: "first", prefix: "", suffix: "", t: 1 },
-      { id: "2", quote: "line a\nline b", prefix: "", suffix: "", t: 2 },
-    ]);
-    expect(md).toBe("## My note\n\n> first\n\n> line a\n> line b\n");
-  });
-});
-
 describe("parseHighlight (one highlight from somewhere untrusted)", () => {
   const good = { id: "a1", quote: "hello", prefix: "say ", suffix: " now", t: 1 };
   it("accepts a well-formed highlight and drops unknown fields", () => {
@@ -337,9 +326,33 @@ describe("findHighlight", () => {
   });
 });
 
-describe("similarity", () => {
-  it("is 1 for the same text and low for unrelated text", () => {
-    expect(similarity("each other", "each other")).toBe(1);
-    expect(similarity("each other", "zzzz qqqq")).toBeLessThan(0.2);
+describe("trackLost (highlights whose passage has been gone for 30 days)", () => {
+  const DAY = 86_400_000;
+  const items = ["a", "b", "c"].map((id, i) => ({ id, quote: "q", prefix: "", suffix: "", t: i }));
+  const t0 = 1_000_000 * DAY;
+
+  it("starts counting the first time a highlight is missing, and lets none go yet", () => {
+    const r = trackLost({}, items, new Set(["a"]), t0);
+    expect(r).toEqual({ since: { b: t0, c: t0 }, forget: [] });
+  });
+
+  it("keeps the first day while it stays missing, and forgets it after 30 days", () => {
+    const since = { b: t0, c: t0 };
+    expect(trackLost(since, items, new Set(["a"]), t0 + 29 * DAY).forget).toEqual([]);
+    const r = trackLost(since, items, new Set(["a"]), t0 + 30 * DAY);
+    expect(r.forget).toEqual(["b", "c"]);
+    expect(r.since).toEqual({});
+  });
+
+  it("starts over for a highlight that is found again", () => {
+    const r = trackLost({ b: t0, c: t0 }, items, new Set(["a", "b"]), t0 + 40 * DAY);
+    expect(r.forget).toEqual(["c"]);
+    expect(r.since).toEqual({});
+    expect(trackLost(r.since, items, new Set(["a", "c"]), t0 + 41 * DAY).since).toEqual({ b: t0 + 41 * DAY });
+  });
+
+  it("forgets what is no longer a highlight, and does not trust a date in the future", () => {
+    expect(trackLost({ gone: t0 }, items, new Set(["a", "b", "c"]), t0).since).toEqual({});
+    expect(trackLost({ b: t0 + 99 * DAY }, items, new Set(["a", "c"]), t0).forget).toEqual([]);
   });
 });
