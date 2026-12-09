@@ -12,11 +12,7 @@ const bodySchema = z.object({
   question_ids: z.array(z.string().regex(UUID)).min(1).max(QUIZ_MAX_ITEMS).optional(),
 });
 
-/**
- * POST { note_id, items | question_ids } -> the saved right answers of those questions ("Show answers"), and, for the questions the app
- * checks by itself (fill-in-the-blank, multiple choice), how each answer went. No AI is called and no tokens are used: for the open
- * questions the person compares with their own answers and marks themselves (see ../self).
- */
+/** Returns the saved right answers and, for the kinds the app checks itself, how each answer went. No AI call: open questions are self-marked (see ../self). */
 export async function POST(request: Request) {
   const g = await aiGuard(request, { needsKey: false });
   if (!g.ok) return g.response;

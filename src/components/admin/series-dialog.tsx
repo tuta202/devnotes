@@ -9,9 +9,7 @@ import { MAX_SERIES_NAME } from "@/lib/series-order";
 type Props = {
   open: boolean;
   onClose: () => void;
-  /** How many posts are chosen. */
   count: number;
-  /** Names of the series that exist, offered as suggestions. */
   titles: string[];
   pending: boolean;
   /** Put the posts at the end of the series with this name (made when it does not exist). */
@@ -19,7 +17,6 @@ type Props = {
   onRemove: () => void;
 };
 
-/** "Series for N posts": put them at the end of a series (typed or picked), or take them out of their series. */
 export function SeriesDialog({ open, onClose, count, titles, pending, onMove, onRemove }: Props) {
   const [name, setName] = useState("");
   const posts = `${count} ${count === 1 ? "post" : "posts"}`;

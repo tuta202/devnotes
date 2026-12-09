@@ -22,7 +22,6 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   return copy;
 }
 
-/** Whether two lists hold the same ids in the same order. */
 export function sameOrder(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
   return a.length === b.length && a.every((x, i) => x.id === b[i].id);
 }
@@ -36,7 +35,6 @@ export const SERIES_ERRORS = {
   generic: "Could not save the order. Try again later.",
 } as const;
 
-/** Checks what the browser sent before it reaches the database. */
 export function parseOrderInput(slug: unknown, ids: unknown): { ok: true; slug: string; ids: string[] } | { ok: false; error: string } {
   if (typeof slug !== "string" || !SLUG_RE.test(slug) || slug.length > 100) return { ok: false, error: SERIES_ERRORS.invalid };
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_SERIES_POSTS) return { ok: false, error: SERIES_ERRORS.invalid };

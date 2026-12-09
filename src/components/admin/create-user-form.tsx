@@ -6,7 +6,6 @@ import { Field, Input, RequiredNote } from "@/components/ui/input";
 import { PasswordField } from "@/components/admin/password-field";
 import { createUser, type CreateUserState } from "@/app/admin/(shell)/users/new/actions";
 
-/** Email + a temporary password the owner chooses (or generates) and shares with the person out of band. */
 export function CreateUserForm() {
   const [state, formAction, pending] = useActionState<CreateUserState, FormData>(createUser, {});
 

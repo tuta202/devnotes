@@ -11,7 +11,6 @@ export const TINT_BG: Record<Tint, string> = {
 
 const ROTATION: Tint[] = ["yellow", "green", "blue", "pink", "purple"];
 
-/** The same tag always gets the same colour. */
 export function tintForTag(tag: string): Tint {
   let h = 0;
   for (let i = 0; i < tag.length; i++) h = (h * 31 + tag.charCodeAt(i)) >>> 0;

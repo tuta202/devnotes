@@ -2,10 +2,7 @@ import { z } from "zod";
 import { aiError, aiFail, aiGuard, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
 import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, MAX_PART_CHARS, addedIn, missingFrom, oversizedPart, restructureNote, splitForRestructure, wordCount } from "@/lib/restructure";
 
-/**
- * A long note can take a while: the model reads it, plans, and writes the whole post. A note over 30,000 characters is cut into parts that
- * are restructured side by side, so it takes about as long as one part (plus one retry at worst). (Keep MAX_SECONDS equal to it: aiSignal ends the call a little before.)
- */
+/** A note over 30,000 characters is restructured in parts side by side, so it takes about as long as one part. Keep MAX_SECONDS equal to this (aiSignal ends the call a little before). */
 export const maxDuration = 120;
 const MAX_SECONDS = 120;
 
@@ -14,15 +11,7 @@ const bodySchema = z.object({
   instruction: z.string().max(MAX_INSTRUCTION_CHARS).optional(),
 });
 
-/**
- * POST { content_md, instruction? } -> the text reorganised by the AI model, plus what the original has that the
- * result lacks (code, links, images) so a silent loss is noticed, and what the result has that the original lacks (`added`)
- * so a fact slipped in is noticed too. A long note is restructured in parts (`parts` says how many)
- * and joined again; it still counts as ONE use of the person's daily allowance.
- *
- * Any signed-in person can call it while they have an AI use left today (checked in the database), only on their click, and the API key stays on the
- * server. Nothing is saved here: the editor shows the result and the person decides.
- */
+/** Also returns what the original has that the result lacks (code, links, images) and what the result added, so a silent loss or an invented fact is noticed. A long note done in parts still counts as ONE use. Nothing is saved here. */
 export async function POST(request: Request) {
   const g = await aiGuard(request);
   if (!g.ok) return g.response;

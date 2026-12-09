@@ -30,8 +30,6 @@ export async function requireAdmin() {
   return guard;
 }
 
-/* ───────────── managing people (owner of the site only) ───────────── */
-
 export type TargetUser = { id: string; email: string; created_at: string; last_sign_in_at: string | null; is_admin: boolean };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

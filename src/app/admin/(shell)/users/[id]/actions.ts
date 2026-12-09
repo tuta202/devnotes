@@ -7,10 +7,7 @@ import { removeUserImages } from "@/lib/user-images";
 
 export type AccountActionState = { error?: string; done?: boolean };
 
-/**
- * Set a new password for somebody (they forgot theirs, or the first one was typed wrong). Only the owner gets past `adminCall`; the target
- * must not be the owner. The person is signed out everywhere and must choose their own password at the next sign-in.
- */
+/** The target must not be the owner. The person is signed out everywhere and must choose a new password. */
 export async function resetPassword(_prev: AccountActionState, formData: FormData): Promise<AccountActionState> {
   const call = await adminCall();
   if (!call.ok) return { error: call.error };
@@ -33,7 +30,7 @@ export async function resetPassword(_prev: AccountActionState, formData: FormDat
   return { done: true };
 }
 
-/** Fix a wrongly typed e-mail. The account keeps its notes; the person is signed out everywhere. */
+/** Keeps the account's notes; the person is signed out everywhere. */
 export async function changeEmail(_prev: AccountActionState, formData: FormData): Promise<AccountActionState> {
   const call = await adminCall();
   if (!call.ok) return { error: call.error };
@@ -58,10 +55,7 @@ export async function changeEmail(_prev: AccountActionState, formData: FormData)
   redirect(`/admin/users/${user.id}?emailChanged=1`);
 }
 
-/**
- * Delete an account for good. The owner must type the account's e-mail (checked here, not only in the browser). The person's notes, history,
- * review schedule and quiz go with the account (ON DELETE CASCADE); their images are removed from storage first. The log keeps only the e-mail.
- */
+/** The typed e-mail is checked here, not only in the browser. ON DELETE CASCADE removes the person's notes, history, schedule and quiz; their images are removed from storage first. The log keeps only the e-mail. */
 export async function deleteUser(_prev: AccountActionState, formData: FormData): Promise<AccountActionState> {
   const call = await adminCall();
   if (!call.ok) return { error: call.error };
@@ -82,10 +76,7 @@ export async function deleteUser(_prev: AccountActionState, formData: FormData):
   redirect("/admin/users?deleted=1");
 }
 
-/**
- * How many AI uses per day this person has (0 = AI is off for them). Set with the owner's own session: the database function checks the
- * caller is the owner and the target is not, so no service key is involved. The owner of the site is not limited.
- */
+/** 0 turns AI off for this person. The database function checks the caller is the owner and the target is not, so no service key is involved. */
 export async function setAiLimit(_prev: AccountActionState, formData: FormData): Promise<AccountActionState> {
   const call = await requireAdmin();
   if (!call.ok) return { error: call.error };

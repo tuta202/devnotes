@@ -10,7 +10,6 @@ export const pageCount = (total: number, size: number) => Math.max(1, Math.ceil(
 /** The page to show: a page past the end falls back to the last one (rows may have been removed since the link was made). */
 export const clampPage = (page: number, pages: number) => Math.min(Math.max(1, page), Math.max(1, pages));
 
-/** Zero-based row offset for a page. */
 export const offsetOf = (page: number, size: number) => (page - 1) * size;
 
 /**

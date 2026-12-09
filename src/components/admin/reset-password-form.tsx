@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/admin/password-field";
 import { resetPassword, type AccountActionState } from "@/app/admin/(shell)/users/[id]/actions";
 
-/** The owner sets a new password for one user (for example when they forgot it). */
 export function ResetPasswordForm({ userId }: { userId: string }) {
   const [state, formAction, pending] = useActionState<AccountActionState, FormData>(resetPassword, {});
 

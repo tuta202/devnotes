@@ -20,7 +20,6 @@ function generatePassword(length = 14) {
   return out.join("");
 }
 
-/** A password input the admin can type into or fill with a generated one, show/hide and copy. Submits as `name`. */
 export function PasswordField({ name = "password", label = "Password", hint, marked = false }: { name?: string; label?: string; hint?: string; /** show the required mark (for a form that also has optional fields or several required ones) */ marked?: boolean }) {
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);

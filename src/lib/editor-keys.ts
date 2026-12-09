@@ -1,9 +1,6 @@
 import { slugify } from "@/lib/text";
 
-/**
- * What the Markdown editor does when you type, as plain functions: text and selection in, new text and selection out (or null when the
- * browser's own behaviour should run). The editor applies the result; nothing here touches the DOM, so it is all unit-tested.
- */
+/** Text and selection in, new text and selection out (null: let the browser do it). No DOM here, so it is all unit-tested. */
 export type Edit = { value: string; start: number; end: number };
 
 const lineStart = (v: string, pos: number) => (pos === 0 ? 0 : v.lastIndexOf("\n", pos - 1) + 1);
@@ -18,8 +15,6 @@ function inFence(v: string, pos: number): boolean {
   for (const l of v.slice(0, lineStart(v, pos)).split("\n")) if (/^\s*(```|~~~)/.test(l)) open = !open;
   return open;
 }
-
-/* ───────────── lists and quotes: Enter and Tab ───────────── */
 
 const LIST = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(\[[ xX]\]\s+)?/;
 const QUOTE = /^\s*(?:>[ \t]?)+/;
@@ -88,10 +83,7 @@ export function indentLines(v: string, start: number, end: number, outdent: bool
   return { value, start: Math.max(ls, start + firstDelta), end: Math.max(ls, end + total) };
 }
 
-/* ───────────── typing a bracket, quote or backtick ───────────── */
-
 const PAIRS: Record<string, string> = { "(": ")", "[": "]", "{": "}", "`": "`", '"': '"' };
-/** What a selection is wrapped in when one of these keys is typed over it. */
 const WRAP: Record<string, string> = { ...PAIRS, "*": "*", _: "_", $: "$", "~": "~" };
 const WORD = /[\p{L}\p{N}]/u;
 
@@ -126,8 +118,6 @@ export function backspacePair(v: string, start: number, end: number): Edit | nul
   return { value: v.slice(0, start - 1) + v.slice(start + 1), start: start - 1, end: start - 1 };
 }
 
-/* ───────────── links ───────────── */
-
 const URL_ONLY = /^https?:\/\/\S+$/;
 
 /** Ctrl+K and the Link button: [selection](url) with "url" selected; if the selection is itself an address, it becomes the target and the text is selected instead. */
@@ -150,8 +140,6 @@ export function pasteUrlOverSelection(v: string, start: number, end: number, pas
   const out = `[${sel}](${url})`;
   return { value: v.slice(0, start) + out + v.slice(end), start: start + out.length, end: start + out.length };
 }
-
-/* ───────────── [[ links to other notes ]] ───────────── */
 
 export type WikiQuery = { from: number; query: string };
 
@@ -187,9 +175,6 @@ export function acceptWiki(v: string, caret: number, from: number, note: NoteRef
   return { value: v.slice(0, from) + text + v.slice(caret + skip), start: pos, end: pos };
 }
 
-/* ───────────── toolbar blocks ───────────── */
-
-/** Puts a block on its own lines: a blank-free line break before it unless the caret is at the start of a line. */
 const lead = (v: string, pos: number) => (pos === 0 || v[pos - 1] === "\n" ? "" : "\n");
 
 export function tableEdit(v: string, start: number, end: number): Edit {

@@ -21,7 +21,6 @@ type Asked = AskedQuestion;
  * failed the app's own checks, `unconfirmed` (listed in `leftOut`) failed the AI check of the answer, `surplus` passed but was not needed.
  */
 type KindReport = { wrote: number; dropped: number; surplus?: number; missed?: number; /** left out because the AI check could not confirm the answer from the post */ unconfirmed?: number; leftOut?: LeftOut[] };
-/** A sentence of the write report: a warning (something was lost or failed) or plain information. */
 type WriteNote = { text: string; tone: "warning" | "info" };
 /** A question the check left out, with its kind: shown once after writing, never saved (closing the panel forgets it). */
 type LeftOutItem = LeftOut & { kind: QuizKind };
@@ -58,7 +57,6 @@ async function post<T>(path: string, body: object, signal: AbortSignal): Promise
 type Written = Awaited<ReturnType<typeof post<WriteReport>>>;
 
 const KIND_WORD: Record<QuizKind, string> = { essay: "open", blank: "fill-in-the-blank", choice: "multiple-choice" };
-/** The sentences that tell what a write run did: what was saved, what was left out, what failed. */
 function describeWrite(r: Pick<WriteReport, "perKind" | "failed">): WriteNote[] {
   const notes: WriteNote[] = [];
   const warn = (text: string) => notes.push({ text, tone: "warning" });
@@ -76,7 +74,6 @@ function describeWrite(r: Pick<WriteReport, "perKind" | "failed">): WriteNote[] 
   return notes;
 }
 
-/** Every question the check left out in a write run, kind by kind in the order of QUIZ_KINDS. */
 const leftOutOf = (r: Pick<WriteReport, "perKind">): LeftOutItem[] => QUIZ_KINDS.flatMap((k) => (r.perKind?.[k]?.leftOut ?? []).map((x) => ({ ...x, kind: k })));
 
 const LEFT_OUT_REASON: Record<LeftOutReason, { label: string; tone: "danger" | "warning" | "neutral" }> = {
@@ -86,10 +83,7 @@ const LEFT_OUT_REASON: Record<LeftOutReason, { label: string; tone: "danger" | "
   no_passage: { label: "No passage to check against", tone: "neutral" },
 };
 
-/**
- * The questions the check left out, folded away under the write report: each with the answer the AI wrote, why it was left out and the
- * passage of the note it was compared with, so the person can see for themselves whether the check was right. Not saved anywhere.
- */
+/** Shown so the person can judge whether the check was right. Not saved anywhere. */
 function LeftOutList({ items }: { items: LeftOutItem[] }) {
   if (items.length === 0) return null;
   return (
@@ -128,15 +122,7 @@ const writingNow = new Map<string, { abort: AbortController; done: Promise<Writt
 /** How often a panel asks the server whether a run started elsewhere (another window, a page that was reloaded) has finished. */
 const POLL_MS = 4000;
 
-/**
- * "Quiz me" for one saved note.
- *
- * The questions are written ONCE by the AI (on an explicit click that says what it costs) and kept. Opening the panel shows what
- * there is: no questions yet, or the saved ones with how each went. A quiz is made from them: tick the questions you want, or choose
- * how many (at random, or the ones that most need asking first). Starting a quiz is free. You answer from memory, then either let
- * the AI check your answers against the note, or look at the saved answers and mark yourself (free). The result is recorded. It never
- * answers the reminder for you: it only says which answer it looks like.
- */
+/** The questions are written ONCE by the AI (an explicit click that says what it costs) and kept; starting a quiz from them is free. Answers are checked by the AI or self-marked (free). It never answers the reminder for you: it only says which answer it looks like. */
 export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkChange }: { noteId: string; /** told when closing the window would lose something: answers being checked, or answers typed and not checked yet */ onWorkChange?: (working: boolean) => void; /** the three reminder buttons are on the same page: point at them */ showReminderHint?: boolean; /** what the page already knows; without it the panel asks the server when it opens */ initial?: QuizOverview }) {
   const [overview, setOverview] = useState<QuizOverview | null>(initial ?? null);
   const [phase, setPhase] = useState<Phase>(initial ? (initial.generating || writingNow.has(noteId) ? "writing" : "home") : "loading");
@@ -441,7 +427,6 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
           {wrote && <LeftOutList items={wrote.leftOut} />}
 
           {size === 0 ? (
-            /* ── nothing saved yet ── */
             <div className="space-y-3 rounded-xl border border-dashed border-border px-4 py-4">
               <p className="text-card font-semibold text-fg">No questions yet for this post</p>
               {plan.tooShort ? (
@@ -457,7 +442,6 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
             </div>
           ) : (
             <>
-              {/* ── what is saved ── */}
               <div className="space-y-1">
                 <p className="text-card font-semibold text-fg">
                   {plural(size, "question")} saved
@@ -478,7 +462,6 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
                 </div>
               )}
 
-              {/* ── the saved questions, which can be ticked ── */}
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-meta font-semibold text-fg">Questions</h3>
@@ -532,7 +515,6 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
                 {size > QUIZ_MAX_ITEMS && <p className="text-label text-fg-muted">A quiz takes at most {QUIZ_MAX_ITEMS} questions.</p>}
               </div>
 
-              {/* ── how to take a quiz ── */}
               <div className="space-y-3 rounded-xl bg-surface-2 px-4 py-3">
                 {picking ? (
                   <p className="text-meta text-fg">
@@ -610,7 +592,6 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
                 </div>
               </div>
 
-              {/* ── writing more or new questions: out of the way, and it asks before it replaces anything ── */}
               {picker ? (
                 <div className="space-y-3 rounded-xl border border-border px-4 py-3">
                   <WritePicker overview={overview} disabled={busy || plan.tooShort || plan.tooLong} onWrite={writeQuestions} initial={QUIZ_KINDS.filter((k) => overview.kinds[k].saved === 0 && k !== "essay").slice(0, 1)} onCancel={() => setPicker(false)} />

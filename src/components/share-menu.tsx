@@ -14,10 +14,6 @@ const useOrigin = () => useSyncExternalStore(noSubscription, () => window.locati
 
 const itemClass = "flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-meta font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg";
 
-/**
- * "Link" menu of a shared note being read: copy its share link (so it can be sent without going to the editor) or open the shared page.
- * One button instead of two keeps the row under the title short on a narrow screen.
- */
 export function ShareMenu({ token }: { token: string }) {
   const { toast } = useToast();
   const origin = useOrigin();

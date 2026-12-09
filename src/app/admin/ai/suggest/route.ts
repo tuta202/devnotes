@@ -13,10 +13,7 @@ const bodySchema = z.object({
   tags: z.array(z.string().max(60)).max(20).optional(),
 });
 
-/**
- * POST { content_md, title?, tags? } -> a suggested title, tags and series. On their
- * click; nothing is saved here. It is a small job, so it may use a lighter model (OPENAI_LIGHT_MODEL).
- */
+/** Nothing is saved here. A small job, so it may use the lighter model (OPENAI_LIGHT_MODEL). */
 export async function POST(request: Request) {
   const g = await aiGuard(request, { light: true });
   if (!g.ok) return g.response;

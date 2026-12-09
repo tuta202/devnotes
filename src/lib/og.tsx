@@ -23,7 +23,6 @@ async function loadFonts() {
   );
 }
 
-/** The 1200×630 card shown when a link is shared: navy like the admin rail, white title. */
 export async function renderOgCard({ title, kicker, footer }: { title: string; kicker?: string; footer?: string }) {
   const size = title.length > 90 ? 48 : title.length > 55 ? 58 : 70;
   return new ImageResponse(

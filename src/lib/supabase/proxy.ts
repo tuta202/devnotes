@@ -1,11 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-/**
- * Refreshes the Supabase session cookie and keeps signed-out visitors out of /admin.
- * It only runs for /admin and /login (see the matcher in src/proxy.ts), so the public pages stay cacheable.
- * This is a convenience redirect, not the security boundary: the admin layout and the database (row level security) check again.
- */
+/** Runs only for /admin and /login (src/proxy.ts), so public pages stay cacheable. A convenience redirect, not the security boundary: the admin layout and RLS check again. */
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 

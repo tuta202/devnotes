@@ -18,13 +18,11 @@
 export type HeadingFix = {
   /** The note with its headings at the new levels. The same text as the input when `changed` is 0. */
   text: string;
-  /** How many headings changed level. */
   changed: number;
   /** How many headings the note has (outside code blocks). */
   headings: number;
 };
 
-/** The level the first (outermost) heading gets. */
 export const FIRST_LEVEL = 2;
 const DEEPEST = 6;
 

@@ -6,11 +6,7 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promi
   return new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 }
 
-/**
- * Makes an image lighter before it is uploaded: longest side at most MAX_EDGE, re-encoded as WebP (quality 0.9) and, as a
- * side effect, stripped of EXIF data such as GPS position. The original is returned unchanged when it is already small,
- * is a GIF, cannot be decoded, or when the re-encoded file would not be smaller. Runs in the browser only.
- */
+/** Re-encodes as WebP (which also strips EXIF such as the GPS position). The original is kept when it is small, a GIF, not decodable, or would not get smaller. Browser only. */
 export async function compressImage(file: File): Promise<Compressed> {
   const keep: Compressed = { blob: file, type: file.type, before: file.size, after: file.size, changed: false };
   if (file.type === "image/gif") return keep;

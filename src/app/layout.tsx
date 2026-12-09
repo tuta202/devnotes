@@ -45,7 +45,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeInitScript + textScaleInitScript + readPrefsInitScript }} />
       </head>
       <body className="min-h-full flex flex-col">
-        {/* First stop for the keyboard: jumps over the navigation to the page itself (every page has <main id="main-content">). */}
         <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-body focus:font-medium focus:text-on-brand">
           Skip to content
         </a>

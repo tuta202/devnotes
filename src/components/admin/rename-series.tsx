@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { MAX_SERIES_NAME } from "@/lib/series-order";
 
-/** "Rename" on a series page: every post of the series gets the new name. The page then opens at the series' new address. */
 export function RenameSeries({ slug, title, disabledReason }: { slug: string; title: string; disabledReason?: string }) {
   const router = useRouter();
   const { toast } = useToast();

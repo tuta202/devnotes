@@ -5,11 +5,7 @@ import { quizOverview } from "@/lib/quiz-store";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bodySchema = z.object({ note_id: z.string().regex(UUID) });
 
-/**
- * POST { note_id } -> what the quiz panel shows when it opens: the saved questions (with how many times each was asked and how
- * it went, never the right answers), whether the post was edited since they were written, the last result, and what writing
- * them would take. Reads the database only: no AI is called and no key is needed.
- */
+/** What the quiz panel shows when it opens, never the right answers. Database only: no AI, no key. */
 export async function POST(request: Request) {
   const g = await aiGuard(request, { needsKey: false });
   if (!g.ok) return g.response;

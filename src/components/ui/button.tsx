@@ -20,7 +20,6 @@ const sizes: Record<Size, string> = {
   lg: "h-11 px-5 text-body",
 };
 
-/** Class string for anything that should look like a button (links, form submits). */
 export function buttonClass({ variant = "primary", size = "md", className }: { variant?: Variant; size?: Size; className?: string } = {}) {
   return cn(base, variants[variant], sizes[size], className);
 }

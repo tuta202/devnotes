@@ -4,7 +4,6 @@ import { cn } from "@/lib/cn";
 import { IconFocus, IconFocusExit, IconPrinter } from "@/components/reading-icons";
 import { toggleFocusMode, useFocusMode } from "@/lib/use-focus-mode";
 
-/** Look shared by the one-click buttons of the article toolbar (save, focus, print): a 32 px square, outlined when switched on. */
 export const actionButtonClass = (on = false, className?: string) =>
   cn(
     "flex size-8 items-center justify-center rounded-lg border bg-surface transition-colors hover:bg-surface-2 hover:text-fg",
@@ -12,7 +11,6 @@ export const actionButtonClass = (on = false, className?: string) =>
     className,
   );
 
-/** Focus mode: only the article stays on screen (F or Esc work too). */
 export function FocusButton() {
   const on = useFocusMode();
   const label = on ? "Exit focus mode (Esc)" : "Focus mode (F)";

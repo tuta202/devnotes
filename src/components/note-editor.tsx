@@ -44,10 +44,8 @@ export type EditorInitial = {
 };
 
 const MAX_IMPORT_BYTES = 1024 * 1024;
-/** Typing pauses this long before the unsaved text is copied to the browser's draft storage. */
 const DRAFT_DELAY_MS = 600;
 
-/** The editor's fields as they are when the post is opened. */
 const fieldsOf = (initial?: EditorInitial): DraftFields => ({
   title: initial?.title ?? "",
   slug: initial?.slug ?? "",
@@ -75,7 +73,6 @@ const TOOLS: { id: ToolId; label: string; title: string; className?: string }[] 
   { id: "diagram", label: "Diagram", title: "Diagram (Mermaid)" },
 ];
 
-/** Markdown editor: write on the left, live preview on the right (tabs on a phone). The note is saved as plain Markdown. */
 export function NoteEditor({
   initial,
   seriesTitles = [],
@@ -88,13 +85,11 @@ export function NoteEditor({
   initial?: EditorInitial;
   /** The server has an AI key and this person has an allowance, so the AI buttons can work. */
   aiEnabled?: boolean;
-  /** Why the AI buttons are off (shown as their tooltip). */
   aiHint?: string;
   /** AI uses left today; null when there is no limit (the owner of the site). */
   aiLeft?: number | null;
   /** Due date of the next review reminder, or null when the post is not in the schedule. */
   reviewDueOn?: string | null;
-  /** Series that already exist, offered as suggestions. */
   seriesTitles?: string[];
   /** Published notes, so [[links]] in the preview can be checked. */
   noteIndex?: { id?: string; slug: string; title: string }[];
@@ -145,7 +140,7 @@ export function NoteEditor({
   const current = { title, slug, tags, content, series, order: seriesOrder };
   const dirty = snapshot(current) !== saved;
 
-  /* ───────────── draft: unsaved text is kept in this browser and offered back after a crash or a closed tab ───────────── */
+  // Unsaved text is kept in this browser and offered back after a crash or a closed tab.
   const storageKey = draftKey(initial?.id);
   const [draftOffer, setDraftOffer] = useState<NoteDraft | null>(null);
   // false until the stored draft has been looked at, and while an offer waits for an answer: nothing is written or removed then.
@@ -281,7 +276,6 @@ export function NoteEditor({
     });
   }
 
-  /* ───────────── restructure with AI ───────────── */
   async function applyAi(r: RestructureResult) {
     // A saved note: keep the text being replaced in its history first (the history only keeps one version per 5 minutes).
     if (id) {
@@ -309,11 +303,7 @@ export function NoteEditor({
     }
   }
 
-  /**
-   * Puts the text with its headings fixed into the editor. It is NOT done through the browser's editing command (as the small toolbar
-   * buttons are): the text has many lines, the browser then types it as dozens of separate edits, the controlled textarea is re-rendered in
-   * between and its undo history is lost, so Ctrl+Z could not be trusted. There is a button for it instead (`headingUndo`), like "Undo AI".
-   */
+  /** Not through the browser's editing command: many lines would arrive as dozens of edits and the undo history would be lost. `headingUndo` is the undo instead. */
   function applyHeadingFix(text: string) {
     setHeadingUndo({ before: content, after: text });
     setContent(text);
@@ -349,7 +339,6 @@ export function NoteEditor({
     setAiUndo(null);
   }
 
-  /* ───────────── history ───────────── */
   async function openHistory() {
     if (!id) return;
     setHistoryOpen(true);
@@ -380,7 +369,6 @@ export function NoteEditor({
     toast("Old version loaded into the editor. Click Save to apply it, or reload the page to discard.", "info");
   }
 
-  /* ───────────── images (paste, drop or button) ───────────── */
   function insertAtCursor(text: string) {
     const ta = taRef.current;
     const s = ta ? ta.selectionStart : Number.MAX_SAFE_INTEGER;
@@ -408,7 +396,6 @@ export function NoteEditor({
     }
   }
 
-  /* ───────────── .md import (paste, drop or file) ───────────── */
   function applyImport(text: string) {
     const doc = parseMarkdownFile(text);
     if (doc.title) {
@@ -453,7 +440,6 @@ export function NoteEditor({
     }
   }
 
-  /* ───────────── toolbar ───────────── */
   /**
    * Puts an edit into the textarea through the browser's own editing command, so Ctrl+Z still undoes it step by step. Only the part that
    * changed is replaced. If the browser refuses (or the textarea is hidden on a phone's Preview tab) the text is set directly instead.
@@ -537,12 +523,10 @@ export function NoteEditor({
     }
   }
 
-  /* ───────────── typing aids in the textarea ───────────── */
   const words = countWords(content);
   const wikiMatches = wiki ? filterNotes(noteIndex, wiki.query) : [];
   const wikiOpen = wiki !== null && wikiMatches.length > 0;
 
-  /** Opens, updates or closes the "[[" list from where the caret is now. */
   function syncWiki(ta: HTMLTextAreaElement) {
     const q = ta.selectionStart === ta.selectionEnd ? wikiQuery(ta.value, ta.selectionStart) : null;
     if (q && wikiDismissed.current === q.from) return setWiki(null);
@@ -618,7 +602,6 @@ export function NoteEditor({
 
   return (
     <div className="space-y-5" onKeyDown={onKeyDown}>
-      {/* Actions */}
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/admin" className={buttonClass({ variant: "ghost", size: "sm" })}>
           ← Posts
@@ -736,7 +719,6 @@ export function NoteEditor({
         </div>
       )}
 
-      {/* Details */}
       <div className="space-y-4">
         <p className="text-label text-fg-muted">
           <span aria-hidden className="text-danger-fg">
@@ -805,7 +787,6 @@ export function NoteEditor({
         </details>
       </div>
 
-      {/* Editor + preview */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Markdown formatting">
           {TOOLS.map((t) => (

@@ -1,7 +1,4 @@
-/**
- * The DevNotes mark: a Markdown "#" (heading sign). One colour (currentColor), line style like the cloud-cert-prep icons.
- * Put it in a circle; public/logo.svg is the same drawing on a navy tile (favicon and share card).
- */
+/** public/logo.svg is the same drawing on a navy tile (favicon and share card). */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true" focusable="false">

@@ -2,10 +2,7 @@ import { z } from "zod";
 import { callStructured, escapeTags, type Message, type Usage } from "@/lib/ai";
 import { MAX_TAGS, parseTags } from "@/lib/text";
 
-/**
- * "Suggest details": a title, tags and (when it clearly belongs to one) a series for a post that already has
- * its text. It changes nothing by itself: the editor shows the suggestions and the person ticks what to use.
- */
+/** Changes nothing by itself: the person ticks what to use. */
 
 /** Characters of the text sent. The head says what a post is about; sending all of a long one would only cost more. */
 export const SUGGEST_MAX_CHARS = 12_000;

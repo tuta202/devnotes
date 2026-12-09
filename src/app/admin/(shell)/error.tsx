@@ -4,11 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { Button, buttonClass } from "@/components/ui/button";
 
-/**
- * Error boundary of the admin area (list, editor, review). It sits inside the admin shell, so the menu stays and only the page
- * is replaced. `retry()` fetches the page again. Unsaved text in the editor is also kept in this browser as a draft
- * (see `note-editor.tsx`), so a crash does not have to cost a note.
- */
+/** `retry()` fetches the page again; unsaved editor text is also kept in this browser as a draft (see note-editor.tsx). */
 export default function AdminError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     console.error(error);

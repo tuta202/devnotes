@@ -156,7 +156,6 @@ function Breadcrumbs() {
   );
 }
 
-/** Search box in the top bar: it filters the post list by title. */
 function PostSearch() {
   const pathname = usePathname();
   const query = useSearchParams().get("q") ?? "";
@@ -178,10 +177,6 @@ function PostSearch() {
   );
 }
 
-/**
- * The layout of cloud-cert-prep: a floating rounded icon rail on the left, and on the right a top bar with search,
- * the light/dark button and the account avatar. On a phone the rail becomes a drawer behind the menu button.
- */
 export function AdminShell({ user, dueCount = 0, isOwner = false, children }: { user: { email: string }; dueCount?: number; /** the owner of the site: may add and manage people */ isOwner?: boolean; children: React.ReactNode }) {
   const pathname = usePathname();
   // The drawer is tied to the route it was opened on, so any navigation closes it.
@@ -193,7 +188,6 @@ export function AdminShell({ user, dueCount = 0, isOwner = false, children }: { 
     <ToastProvider>
       <div className="min-h-dvh bg-surface">
         <div className="flex min-h-dvh w-full lg:gap-8 lg:p-3">
-          {/* Floating, rounded icon rail (desktop) */}
           <aside data-focus-hide className="sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-[72px] shrink-0 self-start lg:block print:hidden">
             <div className="flex h-full flex-col items-center rounded-[22px] bg-sidebar py-5 shadow-xl shadow-slate-900/10">
               <Logo mark="size-5" />
@@ -204,7 +198,6 @@ export function AdminShell({ user, dueCount = 0, isOwner = false, children }: { 
             </div>
           </aside>
 
-          {/* Mobile drawer */}
           <Dialog open={drawer} onClose={() => setDrawer(false)} label="Navigation" variant="left">
             <div className="flex h-full min-h-dvh flex-col bg-sidebar p-4 text-sidebar-fg">
               <div className="mb-6 flex items-center justify-between">

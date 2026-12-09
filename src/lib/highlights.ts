@@ -92,7 +92,6 @@ const commonPrefix = (a: string, b: string) => {
   return n;
 };
 
-/** Where the highlighted quote is in the (current) text, or null when it is not there any more. */
 export function locateHighlight(text: string, h: Highlight): { start: number; end: number } | null {
   let best = -1;
   let bestScore = -1;
@@ -114,7 +113,6 @@ export function addHighlight(items: Highlight[], h: Highlight): Highlight[] {
 
 export const removeHighlights = (items: Highlight[], ids: string[]): Highlight[] => items.filter((h) => !ids.includes(h.id));
 
-/** The highlights of one article as Markdown quotes, ready to paste into a note. */
 export function highlightsToMarkdown(title: string, slug: string, items: Highlight[]): string {
   const quotes = items.map((h) => h.quote.split("\n").map((l) => `> ${l}`).join("\n")).join("\n\n");
   return `## ${title || slug}\n\n${quotes}\n`;

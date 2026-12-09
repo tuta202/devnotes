@@ -10,10 +10,7 @@ import type { Usage } from "@/lib/ai";
 
 export type SuggestPick = { title: boolean; tags: boolean; series: boolean };
 
-/**
- * "Suggest details": asks the AI for a title, tags and series from the post's text, shows them next to what the
- * post has now, and fills in only what the person ticks. The text is sent only when they click "Suggest".
- */
+/** Only fills in what the person ticks; the text is sent only on "Suggest". */
 export function SuggestDialog({
   open, onClose, content, title, tags, series, onApply,
 }: {

@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useState } from "react";
 
-/** The page's colour scheme as the reader sees it now (the chosen theme, or the device's when "System"). */
 function isDark(): boolean {
   const chosen = document.documentElement.getAttribute("data-theme");
   return chosen ? chosen === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;

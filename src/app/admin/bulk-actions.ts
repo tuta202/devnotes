@@ -14,7 +14,6 @@ export type BulkResult = { ok: true; count: number; skipped: number } | { ok: fa
 
 const refreshPages = () => revalidatePath("/", "layout");
 
-/** The ids of every post the list's current filters match (at most MAX_BULK), for "select all N". */
 export async function findMatchingNoteIds(input: { status?: string; tag?: string; q?: string; bookmarked?: boolean }): Promise<{ ok: true; ids: string[]; total: number } | { ok: false; error: string }> {
   const guard = await requireUser();
   if (!guard.ok) return guard;
@@ -69,10 +68,7 @@ export async function makeNotesPrivate(rawIds: string[]): Promise<BulkResult> {
   return { ok: true, count, skipped: ids.length - count };
 }
 
-/**
- * Bookmarks the chosen posts, or takes their bookmarks off. A post that is already as wanted is left alone (it keeps the time of its
- * first bookmark) and counts as skipped. Like a single bookmark this is not an edit, so no post's "updated" date changes.
- */
+/** A post already as wanted keeps the time of its first bookmark and counts as skipped. Not an edit: no "updated" date changes. */
 export async function bookmarkNotes(rawIds: string[], on: boolean): Promise<BulkResult> {
   const guard = await requireUser();
   if (!guard.ok) return guard;
@@ -95,10 +91,7 @@ export async function bookmarkNotes(rawIds: string[], on: boolean): Promise<Bulk
   return { ok: true, count, skipped: ids.length - count };
 }
 
-/**
- * Puts the chosen posts into the reminder schedule (first reminder tomorrow) or takes them out. A post that already has a schedule keeps
- * it when turning on (so its progress is not reset): it counts as skipped.
- */
+/** A post that already has a schedule keeps it (its progress is not reset) and counts as skipped. */
 export async function setNotesReview(rawIds: string[], enabled: boolean): Promise<BulkResult> {
   const guard = await requireUser();
   if (!guard.ok) return guard;

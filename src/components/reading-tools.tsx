@@ -10,11 +10,7 @@ const MIN = MIN_PROGRESS;
 
 const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/**
- * Reading aids for one article: a progress bar at the top of the window, a "back to top" button, and (for long
- * articles) the position where this device stopped last time, offered as "Continue reading".
- * `articleId` is the element whose height defines 0–100 %.
- */
+/** `articleId` is the element whose height defines 0–100 %. */
 export function ReadingTools({ slug, articleId }: { slug: string; articleId: string }) {
   const bar = useRef<HTMLDivElement>(null);
   const [showTop, setShowTop] = useState(false);

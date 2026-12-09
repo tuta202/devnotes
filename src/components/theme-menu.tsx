@@ -12,7 +12,6 @@ const OPTIONS: { mode: ThemeMode; label: string; icon: React.ReactNode }[] = [
   { mode: "system", label: "System", icon: <IconMonitor className="size-4" /> },
 ];
 
-/** A small button that opens a Light / Dark / System menu. */
 /** `placement="rail"` opens the menu to the right of a button on the left-hand rail. */
 export function ThemeMenu({ className, placement = "below" }: { className?: string; placement?: "below" | "rail" }) {
   const mode = useThemeMode();

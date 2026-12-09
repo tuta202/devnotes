@@ -6,11 +6,7 @@ import { QUIZ_KINDS, QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, outdated
 import { kindCounts } from "@/lib/quiz-kinds";
 import { wordCount } from "@/lib/restructure";
 
-/**
- * Where "Quiz me" keeps its questions and results (tables note_quiz_questions and note_quiz_attempts). Everything goes
- * through the administrator's own session: the tables can only be read by an admin, and are written only by two database
- * functions that check it again (replace_quiz_bank, record_quiz_attempt).
- */
+/** Through the administrator's own session: the tables are admin-only and written only by replace_quiz_bank and record_quiz_attempt, which check again. */
 
 /** What identifies a version of a note's text: when it differs from the bank's, the note was edited after the questions were written. */
 export const contentHash = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -67,7 +63,6 @@ export type BankView = {
 export type QuizOverview = {
   /** Questions saved for the note (0: none yet) */
   size: number;
-  /** The note was edited after they were written */
   stale: boolean;
   createdAt: string | null;
   questions: BankView[];
@@ -76,11 +71,9 @@ export type QuizOverview = {
   generating: boolean;
   /** What writing the questions would take, so the cost is known before the click: how many questions, in how many AI calls. */
   plan: { questions: number; calls: number; tooShort: boolean; tooLong: boolean };
-  /** For each kind: how many are saved, and what writing them would take (questions to keep, AI calls). */
   kinds: Record<QuizKind, { saved: number; questions: number; calls: number }>;
 };
 
-/** What the quiz panel shows before anything is clicked: the saved questions with how each went, whether they are out of date, the last result and what writing them would cost. */
 export async function quizOverview(noteId: string, noteText: string): Promise<QuizOverview> {
   const supabase = await createClient();
   const [bank, last] = await Promise.all([

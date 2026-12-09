@@ -1,4 +1,3 @@
-/** Client-side checks for the sign-in / sign-up form and a friendly wording for the errors the auth server returns. */
 export const MIN_PASSWORD = 8;
 /** bcrypt, which the auth server uses, only looks at the first 72 bytes. */
 export const MAX_PASSWORD_BYTES = 72;
@@ -27,7 +26,6 @@ export function passwordError(value: string, mode: Mode): string | null {
   return null;
 }
 
-/** The new password of someone who is already signed in: same rules as a new account, and it must differ from the current one. */
 export function newPasswordError(current: string, next: string): string | null {
   const rule = passwordError(next, "signup");
   if (rule) return rule;

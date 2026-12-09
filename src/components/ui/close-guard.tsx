@@ -3,10 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
-/**
- * Closing a dialog by accident (Esc, a click outside, the Close button) while something is still being worked on would throw the work
- * away. While `working` is true, a request to close asks first; the dialog stays open meanwhile. `leave` is the confirmed close.
- */
+/** While `working`, a request to close asks first and the dialog stays open; `leave` is the confirmed close. */
 export function useCloseGuard(working: boolean, onClose: () => void) {
   const [asked, setAsked] = useState(false);
   if (asked && !working) setAsked(false); // the work ended by itself: nothing to ask about any more (and the next run starts clean)
@@ -27,7 +24,6 @@ export function useCloseGuard(working: boolean, onClose: () => void) {
 
 export type CloseGuard = ReturnType<typeof useCloseGuard>;
 
-/** The question shown inside the dialog while a close is being confirmed. Renders nothing otherwise. */
 export function CloseWarning({ guard, children }: { guard: CloseGuard; children: React.ReactNode }) {
   if (!guard.asking) return null;
   return (

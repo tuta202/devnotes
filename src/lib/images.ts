@@ -1,6 +1,5 @@
 /** Images allowed in notes. Must match the `note-images` bucket (supabase/migrations/20261201000100_note_images.sql). SVG is excluded on purpose. */
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
-/** What the bucket accepts per file. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** What the editor accepts before compressing (a phone photo is often 6–12 MB); the compressed file must still fit MAX_IMAGE_BYTES. */
 export const MAX_INPUT_BYTES = 25 * 1024 * 1024;
@@ -18,7 +17,6 @@ export const isImageType = (t: string) => (IMAGE_TYPES as readonly string[]).inc
 export const extForType = (t: string) => EXT[t];
 export const typeForExt = (ext: string) => TYPE_BY_EXT[ext.toLowerCase().replace(/^\./, "")];
 
-/** Why a file cannot be uploaded, or null when it is fine. */
 export function imageProblem(file: { type: string; size: number; name?: string }, maxBytes: number = MAX_IMAGE_BYTES): string | null {
   if (!isImageType(file.type)) return "Only PNG, JPG, WebP or GIF images are accepted.";
   if (file.size > maxBytes) return `The image is too large (max ${maxBytes / 1024 / 1024} MB).`;
@@ -32,10 +30,7 @@ export function altFromFileName(name: string): string {
   return !base || /^(image|screenshot|paste|ảnh|img)[\s\d]*$/i.test(base) ? "image" : base;
 }
 
-/**
- * Whether an image should be re-encoded before upload, and at what size. GIFs are never touched (they may be animated).
- * Small images that already fit are kept as they are; anything else is scaled down to MAX_EDGE (never up) and re-encoded.
- */
+/** GIFs are never touched (they may be animated); images that already fit are kept; anything else is scaled down (never up) and re-encoded. */
 export function planImage(img: { type: string; size: number; width: number; height: number }): { compress: false } | { compress: true; width: number; height: number } {
   if (img.type === "image/gif") return { compress: false };
   const longest = Math.max(img.width, img.height);

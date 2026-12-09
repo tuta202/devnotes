@@ -1,13 +1,11 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-/* ───────────── Design tokens ─────────────
-   Soft grey canvas, a white app frame, ink (near-black) primary actions, a dark navy sidebar
-   and pastel tints for cards. Every colour in the UI comes from these variables. */
+/* Every colour in the UI comes from these variables. */
 :root {
   --canvas: #e9ecf1;
   --surface: #ffffff;
-  --surface-2: #f4f5f8; /* soft tiles, inputs, table rows */
+  --surface-2: #f4f5f8;
 
   --fg: #0f172a;
   --fg-muted: #475569; /* 7:1 on white */
@@ -16,14 +14,12 @@
   --border: #e5e7eb;
   --border-subtle: #eef0f3;
 
-  /* primary = ink */
   --brand: #0f172a;
   --brand-hover: #1e293b;
   --brand-subtle: #eef1f6;
   --brand-fg: #0f172a;
   --on-brand: #ffffff;
 
-  /* accent (focus ring, selection) */
   --accent: #3b82f6;
 
   /* dark navy sidebar, same in light and dark mode */
@@ -33,7 +29,6 @@
   --sidebar-hover: #1f2937;
   --sidebar-active: #2563eb;
 
-  /* pastel card tints */
   --tint-yellow: #fbf0c8;
   --tint-green: #dcf3d2;
   --tint-blue: #d9e7fb;
@@ -62,8 +57,7 @@
   color-scheme: light;
 }
 
-/* Dark palette. It applies when the person chose Dark (data-theme="dark" on <html>, set by the theme menu) and, when they
-   did not choose Light, whenever the device prefers dark. The two blocks below must stay identical. */
+/* Dark palette: when the person chose Dark, or did not choose Light and the device prefers dark. The two blocks below must stay identical. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --canvas: #070a12;
@@ -256,7 +250,6 @@
   dialog::backdrop { background: var(--overlay); animation: fade-in 150ms ease-out; }
 }
 
-/* Markdown content (questions, explanations) uses the same tokens. */
 .prose {
   --tw-prose-body: var(--fg);
   --tw-prose-headings: var(--fg);
@@ -286,7 +279,6 @@
 input[type="search"] { appearance: none; }
 input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; display: none; }
 
-/* Slim scrollbars that follow the theme. */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fg-subtle) 55%, transparent) transparent; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -305,7 +297,6 @@ input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webki
   :root:not([data-theme="light"]) .shiki, :root:not([data-theme="light"]) .shiki span { color: var(--shiki-dark); }
 }
 
-/* Reading typography for articles. */
 .prose :where(h2, h3, h4) { scroll-margin-top: 5.5rem; }
 .prose :where(pre) { font-size: 0.875rem; line-height: 1.6; }
 /* Article text size: 16px, times the reader's A− / A+ choice (--read-scale, set on <html>). Every size in .prose is relative, so one value scales it all. */
@@ -340,7 +331,6 @@ html[data-read-width="narrow"] #note-article { width: 100%; max-width: 44rem; ma
 /* Highlights the reader made (components/highlight-tools): painted with the CSS Custom Highlight API, the article's HTML is untouched. */
 ::highlight(note-highlight) { background-color: color-mix(in srgb, var(--warning) 38%, transparent); }
 
-/* Printing / "save as PDF": the article alone, black on white, with the address of every external link spelled out. */
 @media print {
   @page { margin: 16mm 14mm; }
   html, body { background: #fff !important; }

@@ -1,9 +1,5 @@
 import { cn } from "@/lib/cn";
 
-/**
- * The title of a page, with a short line of context beside it (it drops below the title when there is not enough room) and the page's
- * actions on the right. One row instead of a stack, so the content starts higher.
- */
 export function PageHeader({ title, description, actions, className }: { title: string; description?: string; actions?: React.ReactNode; className?: string }) {
   return (
     <header className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2", className)}>

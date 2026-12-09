@@ -12,13 +12,7 @@ import type { Highlight } from "@/lib/highlights";
 import { formatDate, readingMinutes } from "@/lib/text";
 import { extractToc } from "@/lib/toc";
 
-/**
- * The reading view of one note: contents, reading position, highlights, focus mode, print, text size. It is used by the page of a note
- * shared by link (/p/<token>, for anyone) and by the owner's own reading page (/admin/<id>/read, any status), so both read the same way.
- *
- * It must not read cookies or headers: the shared page is cached, and one cookie read would make it dynamic.
- * `md` is the content with the [[links]] already resolved by the caller (the two pages link differently).
- */
+/** Used by the shared page and the owner's reading page, so both read the same way. It must not read cookies or headers: the shared page is cached, and one read would make it dynamic. `md` comes with [[links]] already resolved by the caller. */
 export function NoteReader({
   storageKey,
   note,
@@ -43,7 +37,6 @@ export function NoteReader({
   tagHref?: (tag: string) => string;
   /** Keep the highlights in the database, for this note (the owner's page). Without it they stay in the reader's browser. */
   highlights?: { noteId: string; initial: Highlight[] };
-  /** Above the title, under the tags (the post's place in its series). */
   kicker?: ReactNode;
   /** Under the text, inside the article (the owner's page puts the series here). Hidden in focus mode and when printing by what it renders. */
   after?: ReactNode;

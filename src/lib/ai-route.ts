@@ -4,12 +4,7 @@ import { requireUser } from "@/lib/admin-guard";
 import { createClient } from "@/lib/supabase/server";
 import { getNoteById } from "@/lib/notes";
 
-/**
- * What every AI route does first and last, so the three of them (restructure, suggest, quiz) behave the same:
- * JSON only, the signed-in person's own session, a configured key, and one fixed sentence for each way the model can fail.
- * A use that really calls the model is counted against the person (aiSpend), in the database, against their daily allowance.
- * The model and its settings come from the environment (Vercel), so changing them never needs a code change.
- */
+/** Shared start and end of the AI routes: JSON only, the person's own session, a configured key, and a fixed sentence for each failure. A use that calls the model is counted in the database (aiSpend). */
 
 export const aiReply = (status: number, body: object) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 export const aiFail = (status: number, code: string, error: string) => aiReply(status, { ok: false, code, error });
@@ -35,10 +30,8 @@ export function aiSettings(apiKey: string, { light = false }: { light?: boolean 
   };
 }
 
-/** Is an AI key configured? */
 export const aiConfigured = () => Boolean(process.env.OPENAI_API_KEY);
 
-/** What a person may do with AI: whether the buttons are offered, and why not when they are not. */
 export type AiAccess = { enabled: boolean; reason: string | null; left: number | null };
 
 /**

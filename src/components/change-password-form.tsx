@@ -9,7 +9,7 @@ import { Field, Input } from "@/components/ui/input";
 import { MIN_PASSWORD } from "@/lib/auth-validation";
 import { changePassword, type ChangePasswordState } from "@/app/admin/(shell)/account/actions";
 
-/** Change your own password: current one first, then the new one twice. `required` = an admin set a temporary password. */
+/** `required`: an admin set a temporary password. */
 export function ChangePasswordForm({ required }: { required: boolean }) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState<ChangePasswordState, FormData>(changePassword, {});

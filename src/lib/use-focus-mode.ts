@@ -1,9 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/**
- * Focus mode: the page shows the article and nothing else (no site header, contents, series, related posts). It is a
- * data-focus attribute on <html> that the CSS reacts to, and it is not remembered: every article opens normally.
- */
+/** A data-focus attribute on <html> that the CSS reacts to; not remembered between articles. */
 const ATTR = "data-focus";
 const listeners = new Set<() => void>();
 

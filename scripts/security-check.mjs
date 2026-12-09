@@ -1,12 +1,4 @@
-// Black-box access-control test against the LOCAL Supabase stack: `npm run check:security`.
-//
-// It plays the people who can reach the API and checks that none of them gets at somebody else's notes:
-//   A  the owner of the site (a row in `admins`)         B  a second person with an account of their own        nobody  not signed in
-// Every attempt by B to read, change, delete or reach through to A's notes (history, review schedule, quiz, series, images), to publish,
-// to hand a note over or to take a slug that is already shared must fail. Run it after any change to a migration (RLS, grants, functions).
-//
-// Test accounts are created in the local database (Admin API with the local service key, which is never printed) and deleted at the end.
-// It refuses to run against anything but localhost, so it can never create accounts on the cloud project.
+// `npm run check:security`: black-box access test against the LOCAL stack. A (the owner), B (another person) and someone signed out: every attempt by B to reach A's notes, history, schedule, quiz, series or images, to publish, or to take a shared slug must fail. Run it after any change to RLS, grants or functions. It refuses anything but localhost.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -99,7 +91,6 @@ try {
   r = await a("POST", `/storage/v1/object/note-images/${legacy}`, { raw: PNG, headers: { "Content-Type": "image/png" } });
   check("A (the site owner) can still use the old date folders", r.status < 300, r);
 
-  // ---------------------------------------------------------------- B reads and writes A's notes
   console.log("== B (a second person) ==");
   r = await b("GET", `/rest/v1/notes?select=id&owner_id=eq.${A.uid}&status=neq.published`);
   check("B reads none of A's non-public notes", emptyOrDenied(r), r);

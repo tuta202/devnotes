@@ -26,8 +26,6 @@ const KIND_LONG: Record<QuizKind, { title: string; text: string; free: boolean }
 
 export const KindBadge = ({ kind }: { kind: QuizKind }) => <Badge tone={kind === "essay" ? "neutral" : "info"}>{KIND_NAME[kind]}</Badge>;
 
-/* ───────────── answers: how each kind is held and sent ───────────── */
-
 /** The empty answer of a question: "" for an open one, a JSON list for the others (the typed terms, or the numbers of the options ticked). */
 export const emptyAnswer = (q: AskedQuestion): string => (q.kind === "blank" ? JSON.stringify(Array.from({ length: q.blanks }, () => "")) : q.kind === "choice" ? "[]" : "");
 
@@ -40,14 +38,12 @@ const parseList = (raw: string): unknown[] => {
   }
 };
 
-/** Has something been typed or ticked? */
 export function isFilled(q: AskedQuestion, raw: string): boolean {
   if (q.kind === "essay") return raw.trim() !== "";
   const list = parseList(raw);
   return q.kind === "blank" ? list.some((v) => typeof v === "string" && v.trim() !== "") : list.length > 0;
 }
 
-/** What to show as "You: …" for an answer. */
 export function showAnswer(q: AskedQuestion, raw: string): string {
   if (!isFilled(q, raw)) return "(no answer)";
   if (q.kind === "essay") return raw;
@@ -55,8 +51,6 @@ export function showAnswer(q: AskedQuestion, raw: string): string {
   if (q.kind === "blank") return list.map((v) => (typeof v === "string" && v.trim() ? v : "—")).join(" | ");
   return list.map((i) => (typeof i === "number" ? q.options[i] : "")).filter(Boolean).join(" | ");
 }
-
-/* ───────────── the answer field of each kind ───────────── */
 
 export function AnswerField({ q, index, value, onChange, disabled }: { q: AskedQuestion; index: number; value: string; onChange: (v: string) => void; disabled: boolean }) {
   if (q.kind === "essay") {
@@ -110,9 +104,6 @@ export function AnswerField({ q, index, value, onChange, disabled }: { q: AskedQ
   );
 }
 
-/* ───────────── a checked answer: what was right and what was not ───────────── */
-
-/** The detail of a question the app checked: the sentence with the blanks filled in, or the options with what each one was. */
 export function CheckedDetail({ q, grade }: { q: AskedQuestion; grade: Grade }) {
   const d = grade.detail;
   if (!d) return null;
@@ -158,7 +149,6 @@ export function CheckedDetail({ q, grade }: { q: AskedQuestion; grade: Grade }) 
   );
 }
 
-/** For a question that was not answered right: the passage of the note it came from, and a link that opens the note at that section. */
 export function ReadPoint({ noteId, grade }: { noteId: string; grade: Grade }) {
   if (!grade.source) return null;
   const href = `/admin/${noteId}/read${grade.anchor ? `#${grade.anchor}` : ""}`;
@@ -173,14 +163,9 @@ export function ReadPoint({ noteId, grade }: { noteId: string; grade: Grade }) {
   );
 }
 
-/* ───────────── writing questions: which kinds ───────────── */
-
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/**
- * "Which kinds of question should the AI write?" Each ticked kind is its own set of AI calls (so one job at a time, one check at a time),
- * and writing a kind replaces only the questions of that kind. A kind that already has questions says so and asks before it replaces them.
- */
+/** Each ticked kind is its own set of AI calls and replaces only that kind's questions; a kind that already has questions asks first. */
 export function WritePicker({ overview, disabled, onWrite, initial = ["essay"], onCancel }: { overview: QuizOverview; disabled: boolean; onWrite: (kinds: QuizKind[], replace: boolean) => void; initial?: QuizKind[]; onCancel?: () => void }) {
   const [ticked, setTicked] = useState<Set<QuizKind>>(new Set(initial));
   const [confirming, setConfirming] = useState(false);

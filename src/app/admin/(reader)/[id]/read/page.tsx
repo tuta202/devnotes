@@ -15,7 +15,6 @@ import { resolveWikilinks } from "@/lib/wikilinks";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// One load for the title of the tab and for the page.
 const loadNote = cache(async (id: string) => (UUID.test(id) ? getNoteById(id) : null));
 
 export async function generateMetadata({ params }: PageProps<"/admin/[id]/read">): Promise<Metadata> {
@@ -24,10 +23,7 @@ export async function generateMetadata({ params }: PageProps<"/admin/[id]/read">
   return { title: note?.title ?? "Note not found" };
 }
 
-/**
- * Your own note, set up for reading, whatever its status. A private note has no shared page, so this is where it is read, in the same
- * frame and with the same tools (contents, highlights, focus mode, print) as a shared note. Somebody else's id is "not found".
- */
+/** A private note has no shared page, so it is read here, with the same tools as a shared note. Somebody else's id is "not found". */
 export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]/read">) {
   const { id } = await params;
   const [note, index, highlights] = await Promise.all([loadNote(id), listOwnNoteIndex(), getNoteHighlights(id).catch(() => [])]);
@@ -35,7 +31,6 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
   // A post of a series shows its place in it, with the posts before and after (they open for reading, the same way).
   const series = note.series_slug ? await getAdminSeries(note.series_slug).catch(() => null) : null;
 
-  // Your own [[links]] open the other note for reading, the same way.
   const md = resolveWikilinks(note.content_md, index);
   const shareToken = note.share_token;
   const shared = shareToken !== null;

@@ -4,14 +4,7 @@ import { useEffect, type RefObject } from "react";
 
 const ITEMS = '[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled]), [role="menuitemcheckbox"]:not([disabled])';
 
-/**
- * Keyboard and focus behaviour of a menu opened from a button (the WAI-ARIA "menu button" pattern), for the small menus of the app:
- * - when it opens, focus moves to its first item (so the keyboard user is inside it);
- * - ArrowDown / ArrowUp / Home / End move between the items (ArrowDown on the button goes to the first one);
- * - Escape closes it and puts focus back on the button; Tab closes it and carries on to the next control;
- * - a click anywhere outside closes it.
- * `root` wraps the button and the menu; the button is the one with aria-haspopup="menu".
- */
+/** The WAI-ARIA menu button pattern for the app's small menus. `root` wraps the button (aria-haspopup="menu") and the menu. */
 export function useMenu(open: boolean, close: () => void, root: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;

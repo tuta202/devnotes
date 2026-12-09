@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { deleteUser, type AccountActionState } from "@/app/admin/(shell)/users/[id]/actions";
 
-/** Permanent deletion, guarded by typing the account's email. The server checks it again. */
+/** Guarded by typing the account's email; the server checks it again. */
 export function DeleteUserForm({ userId, email }: { userId: string; email: string }) {
   const [state, formAction, pending] = useActionState<AccountActionState, FormData>(deleteUser, {});
   const [typed, setTyped] = useState("");

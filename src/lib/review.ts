@@ -1,10 +1,7 @@
-/** Review reminders: how long to wait before a note should be read again. Pure logic, no database. */
-
 /** Days to wait after each step: first reminder after 1 day, then 3, 7, 14, 30, 60 and finally every 120 days. */
 export const REVIEW_INTERVALS = [1, 3, 7, 14, 30, 60, 120] as const;
 const LAST_STEP = REVIEW_INTERVALS.length - 1;
 
-/** How the reader judged themselves after reading the note again. */
 export type ReviewGrade = "good" | "partial" | "forgot";
 export const REVIEW_GRADES: ReviewGrade[] = ["good", "partial", "forgot"];
 export const GRADE_LABEL: Record<ReviewGrade, string> = { good: "Remembered well", partial: "Vaguely", forgot: "Forgot" };
@@ -30,7 +27,6 @@ export function todayLocal(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
-/** The new step and due date after reviewing on `today`. */
 export function nextReview(step: number, grade: ReviewGrade, today: string): { step: number; dueOn: string } {
   const s = nextStep(step, grade);
   return { step: s, dueOn: addDays(today, REVIEW_INTERVALS[s]) };

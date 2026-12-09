@@ -7,7 +7,6 @@ import { IconArrowLeft } from "@/components/ui/icons";
 
 type NavigationLike = { currentEntry?: { index: number } | null; entries?: () => { url?: string | null }[] };
 
-/** True when the page before this one, in this tab, is the list of posts (any filter, search or page of it). */
 function cameFromList(): boolean {
   try {
     const nav = (window as unknown as { navigation?: NavigationLike }).navigation;
@@ -21,11 +20,7 @@ function cameFromList(): boolean {
   }
 }
 
-/**
- * "Posts" on the reading page. When you came from the list it goes back to that exact list (the tag, the search and the page you had,
- * and where you had scrolled to); otherwise (a new tab, a bookmark, from the editor) it opens the list. A browser without the
- * Navigation API always opens the list.
- */
+/** Goes back to the exact list you came from (filters, page and scroll); otherwise opens the list. Needs the Navigation API. */
 export function BackToPosts() {
   const router = useRouter();
   return (

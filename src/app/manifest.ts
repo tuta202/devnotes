@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 
-// Lets the site be installed on a phone or laptop and opened like an app. Reading offline is done by public/sw.js.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: SITE_NAME,

@@ -4,7 +4,6 @@ import { cn } from "@/lib/cn";
 import { TEXT_SCALES, stepTextScale } from "@/lib/text-size";
 import { setTextScale, useTextScale } from "@/lib/use-text-size";
 
-/** A− / A+ for the size of the article text. The choice is kept on this device and used for every article. */
 export function TextSizeControl({ className }: { className?: string }) {
   const scale = useTextScale();
   const btn =

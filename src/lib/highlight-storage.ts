@@ -20,7 +20,6 @@ export function storeHighlightDoc(slug: string, doc: HighlightDoc): boolean {
   }
 }
 
-/** Every article that has highlights on this device, newest highlight first. */
 export function listHighlightDocs(): { slug: string; doc: HighlightDoc }[] {
   const out: { slug: string; doc: HighlightDoc }[] = [];
   try {

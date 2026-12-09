@@ -8,11 +8,7 @@ import { SLUG_RE } from "@/lib/text";
 
 export type SaveOrderResult = { ok: true } | { ok: false; error: string };
 
-/**
- * Save the order of one series: `ids` lists ALL its posts, first to last. The database checks that the list is exactly the series (so a
- * page that was open while the series changed cannot scramble it) and writes only the posts that moved. A shared page says "part 2 of 5"
- * about its series, so the cached shared pages are refreshed too.
- */
+/** `ids` lists ALL posts of the series, first to last. The database checks the list is exactly the series, so a page that was open while it changed cannot scramble it. */
 export async function saveSeriesOrder(slug: string, ids: string[]): Promise<SaveOrderResult> {
   const guard = await requireUser();
   if (!guard.ok) return guard;
@@ -31,15 +27,9 @@ export async function saveSeriesOrder(slug: string, ids: string[]): Promise<Save
   return { ok: true };
 }
 
-/* ───────────── changing which series posts belong to (several at once, or the whole series) ───────────── */
-
 export type SeriesMoveResult = { ok: true; count: number; skipped: number; slug: string; title: string } | { ok: false; error: string };
 
-/**
- * Puts the chosen posts at the end of a series (made if it does not exist; its name is matched by slug, so "Learn K8s" and "learn k8s" are
- * one series). Posts already in it stay where they are. `order`: "given" keeps the order of `rawIds`; "oldest-first" puts the oldest post
- * first, which is how a series is usually read.
- */
+/** A name is matched by slug ("Learn K8s" and "learn k8s" are one series). Posts already in it stay where they are. `order: "oldest-first"` is how a series is usually read. */
 export async function moveNotesToSeries(rawIds: string[], name: string, order: "given" | "oldest-first"): Promise<SeriesMoveResult> {
   const guard = await requireUser();
   if (!guard.ok) return guard;
@@ -118,7 +108,7 @@ export async function removeNotesFromSeries(rawIds: string[]): Promise<{ ok: tru
   return { ok: true, count, skipped: ids.length - count };
 }
 
-/** A new name for a series: every post of it gets the new title and the slug that goes with it. A name that is another series' is refused (move the posts instead). */
+/** A name that is already another series' is refused (move the posts instead). */
 export async function renameSeries(slug: string, name: string): Promise<{ ok: true; slug: string; title: string } | { ok: false; error: string }> {
   const guard = await requireUser();
   if (!guard.ok) return guard;

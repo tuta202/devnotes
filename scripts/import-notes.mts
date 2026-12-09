@@ -1,15 +1,4 @@
-// Imports a folder of Markdown files as notes, uploading the images they reference from disk.
-//
-//   npm run import:notes -- <folder> --dry-run                 # show what would happen
-//   npm run import:notes -- <folder> [--status private|unlisted] [--owner someone@example.com]
-//
-// - Front matter (title, slug, tags, description, status/draft) is read like the editor does. Without it the file name gives the title.
-// - Every note belongs to someone: --owner names that person by e-mail; without it the notes go to the owner of the site (the one row in `admins`).
-// - Status: --status wins, then the front matter, then "private" ("published" in a file means private here: share a note by choice, later).
-// - Images written as ![alt](./img/a.png) are uploaded to the note-images bucket (named by content hash, so running it twice
-//   does not duplicate them) and the address in the note is replaced by the public URL. Missing files are reported and left as written.
-// - A note whose slug already exists in that person's notes is updated, so the import can be re-run after editing the files.
-// Needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (the service-role key bypasses every rule: use it from your own machine only).
+// `npm run import:notes -- <folder> [--dry-run] [--status private|unlisted] [--owner <e-mail>]`. Front matter is read like the editor does; notes go to --owner, else the site owner; local images are uploaded once (named by content hash); a slug that exists is updated, so it can run again. Uses the service-role key: your own machine only.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
@@ -64,7 +53,6 @@ if (files.length === 0) {
   process.exit(0);
 }
 
-// Whose notes these are: the person named with --owner, or else the owner of the site.
 let ownerId: string;
 if (ownerArg) {
   const { data: users, error } = await supabase.auth.admin.listUsers({ perPage: 1000 });
@@ -91,7 +79,7 @@ if (existingError) {
 const existingSlugs = new Set((existing ?? []).map((n) => n.slug as string));
 const batchSlugs = new Set<string>();
 
-const imageUrls = new Map<string, string>(); // absolute file → public URL (one upload per file)
+const imageUrls = new Map<string, string>();
 async function uploadImage(file: string): Promise<string | null> {
   const cached = imageUrls.get(file);
   if (cached) return cached;
@@ -146,7 +134,6 @@ for (const file of files) {
   }
   batchSlugs.add(slug);
 
-  // Local images: upload, then point the Markdown at the public URL.
   const urlByPath = new Map<string, string>();
   const missing: string[] = [];
   for (const local of findLocalImages(doc.body)) {

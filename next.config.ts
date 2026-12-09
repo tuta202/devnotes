@@ -1,6 +1,5 @@
 import type { NextConfig } from "next";
 
-// Cheap browser-side hardening: no framing (clickjacking), no MIME sniffing, no referrer leaks, no unused device APIs.
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },

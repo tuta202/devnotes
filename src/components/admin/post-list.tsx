@@ -29,19 +29,13 @@ type Props = {
   /** How many posts the list's filters match in all (they may run over several pages). */
   total: number;
   filters: { status?: string; tag?: string; q: string; bookmarked?: boolean };
-  /** The list's address for each tag shown on a row (the other filters stay in it). */
   tagHrefs: Record<string, string>;
-  /** Names of the series that exist, offered when posts are added to one. */
   seriesTitles: string[];
 };
 
 const box = "size-5 shrink-0 cursor-pointer rounded border-border accent-brand pointer-coarse:size-6";
 
-/**
- * The posts of one page of the list, each with a checkbox. Ticking some (or "select all") brings up actions for all of them at once:
- * tags, reminders, export, stop sharing, delete. Shift-click ticks a whole range. The selection is dropped when the filters or the page change (the
- * parent gives this a new key then), and "select all N" reaches posts on the other pages too.
- */
+/** The selection is dropped when the filters or the page change (the parent gives a new key), and "select all N" reaches posts on other pages too. */
 export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Props) {
   const router = useRouter();
   const { toast } = useToast();

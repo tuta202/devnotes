@@ -29,7 +29,6 @@ const PRESETS = [
 /** How many warnings are listed before "Show all N" (the whole list is one click away: a long list is a result worth reading, not hiding). */
 const FOLD_AFTER = 12;
 
-/** A list of "kind: text" warnings that shows the first few and opens to the whole list; a long list scrolls inside its own box. */
 function FoldedList({ items }: { items: { kind: string; text: string }[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, FOLD_AFTER);
@@ -53,10 +52,7 @@ function FoldedList({ items }: { items: { kind: string; text: string }[] }) {
 
 const KIND_LABEL: Record<NoteKind, string> = { unclear: "Unclear", contradiction: "Contradiction", missing: "Missing", merged: "Merged" };
 
-/**
- * "Restructure with AI": sends the note to the AI model on the click, shows the reorganised post next to the original,
- * says what to double-check, and only changes the editor when the person chooses "Use this version".
- */
+/** Changes the editor only when the person chooses "Use this version". */
 export function RestructureDialog({
   open, onClose, content, onApply,
 }: {

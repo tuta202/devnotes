@@ -1,12 +1,5 @@
-/**
- * The outline of a Markdown note: its headings, of EVERY level, in order. Pure logic (no DOM), so it can be tested on its own.
- *
- * It is not the table of contents of a post (toc.ts keeps only "##" and "###", which is what the reader shows). It exists to compare a raw
- * note with its restructured version: a raw note often has headings at the wrong level, and those are exactly the ones the contents list
- * leaves out or lines up badly, so here every level is listed and the problems are pointed out.
- */
+/** Every heading of every level (toc.ts keeps only ## and ###), to compare a raw note with its restructured version: wrong levels are exactly what the contents list hides. */
 export type OutlineItem = {
-  /** 1 to 6: the number of "#". */
   level: number;
   text: string;
   /** The heading is deeper than the one before it by more than one level (a "##" followed by a "####"). */
@@ -14,11 +7,9 @@ export type OutlineItem = {
 };
 
 export type OutlineStats = {
-  /** How many headings. */
   count: number;
   /** Headings written with a single "#": a post has its own title, so a "#" inside the text is usually a mistake. */
   h1: number;
-  /** Headings that skip a level (see OutlineItem.skips). */
   skips: number;
 };
 
@@ -35,11 +26,7 @@ function plain(raw: string): string {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1).trimEnd()}…` : text;
 }
 
-/**
- * Every ATX heading ("# Title" … "###### Title") outside code blocks, in order. A "#" with no space after it ("#hashtag"), seven or more
- * "#", and a line inside a fenced block are not headings. A heading is flagged when it is more than one level deeper than the one before;
- * the first heading is never flagged (a note may start at any level).
- */
+/** "#hashtag", seven or more "#", and lines inside a fenced block are not headings. The first heading is never flagged. */
 export function extractOutline(md: string): OutlineItem[] {
   const items: OutlineItem[] = [];
   let fence: { ch: string; len: number } | null = null;
@@ -69,7 +56,6 @@ export function outlineStats(items: OutlineItem[]): OutlineStats {
   return { count: items.length, h1: items.filter((i) => i.level === 1).length, skips: items.filter((i) => i.skips).length };
 }
 
-/** What is wrong with an outline, in words for the person; an empty list when the levels are in order. */
 export function outlineProblems(s: OutlineStats): string[] {
   const out: string[] = [];
   if (s.skips > 0) out.push(`${s.skips} ${s.skips === 1 ? "heading skips" : "headings skip"} a level`);

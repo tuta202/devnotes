@@ -5,13 +5,7 @@ import { AiError, callStructured, escapeTags, type AiErrorCode, type Message, ty
 export { AI_ERROR_TEXT, AiError } from "@/lib/ai";
 export type { AiErrorCode, Message, Usage } from "@/lib/ai";
 
-/**
- * "Restructure with AI": turn a raw, pasted note into a well-organised post. It only reorganises the TEXT: the title, summary,
- * tags and series are the job of "Suggest details" (suggest.ts), which works better on the finished text and on a lighter
- * model, and keeps this call small and focused. This file holds everything that does not
- * depend on the environment (the prompt, the shape of the answer, the checks on it, the call to the API), so it can be
- * tested without a network. The route that reads the API key and checks who is asking is src/app/admin/ai/restructure/route.ts.
- */
+/** Only reorganises the TEXT: title, tags and series are "Suggest details" (suggest.ts). No environment here, so it is tested without a network; the route is src/app/admin/ai/restructure/route.ts. */
 
 /** Longest note accepted (characters). A longer one is refused rather than cut, so nothing is silently left out. */
 export const MAX_INPUT_CHARS = 60_000;
@@ -41,7 +35,6 @@ export const resultSchema = z.object({
 });
 export type RestructureResult = z.infer<typeof resultSchema>;
 
-/** The same shape as a JSON Schema, for the API's "structured output" (strict: every field required, nothing extra). */
 export const RESULT_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -89,8 +82,6 @@ export function buildMessages({ content, instruction, part }: { content: string;
     { role: "user", content: parts.join("\n") },
   ];
 }
-
-/* ───────────── what must survive ───────────── */
 
 export type Missing = { kind: "code" | "inline code" | "link" | "image" | "wiki link" | "number"; text: string };
 
@@ -175,8 +166,6 @@ export function missingFrom(source: string, output: string): Missing[] {
   const seen = new Set<string>();
   return found.filter((f) => (seen.has(`${f.kind}\u0000${f.text}`) ? false : seen.add(`${f.kind}\u0000${f.text}`)));
 }
-
-/* ───────────── what the result has that the original does not ───────────── */
 
 export type Added = { kind: "code" | "inline code" | "link" | "image" | "wiki link" | "number" | "term"; text: string };
 
@@ -283,20 +272,14 @@ export function shrunkTo(before: number, after: number): number | null {
   return share < SHRINK_BELOW ? share : null;
 }
 
-/** Words of the plain text, for a rough "how much shorter is it" figure. */
 export const wordCount = (md: string) => (md.match(/[\p{L}\p{N}]+/gu) ?? []).length;
 
-/* ───────────── cleaning the answer ───────────── */
-
-/** The answer shaped to what the editor accepts: line endings and the ends trimmed, the notes cut to a sensible size. */
 export function cleanResult(r: RestructureResult): RestructureResult {
   return {
     content_md: r.content_md.replace(/\r\n/g, "\n").trim(),
     notes: r.notes.map((n) => ({ kind: n.kind, text: squash(n.text).slice(0, 400) })).filter((n) => n.text !== "").slice(0, MAX_NOTES),
   };
 }
-
-/* ───────────── the API call ───────────── */
 
 /**
  * Room the answer needs: the whole note again (a character is about half a token in Vietnamese, the worst case; JSON escaping adds a little)
@@ -312,20 +295,16 @@ export type CallOptions = {
   reasoningEffort?: string;
   promptCache?: "explicit" | "auto";
   messages: Message[];
-  /** Ceiling for the answer, see restructureMaxTokens. */
   maxCompletionTokens?: number;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 };
 
-/** Ask the model for the restructured note. Throws AiError. */
 export async function callRestructure(o: CallOptions): Promise<{ result: RestructureResult; usage: Usage }> {
   const { data, usage } = await callStructured({ ...o, schemaName: "restructured_note", jsonSchema: RESULT_JSON_SCHEMA, schema: resultSchema });
   if (data.content_md.trim() === "") throw new AiError("bad_output", "empty content");
   return { result: cleanResult(data), usage };
 }
-
-/* ───────────── long notes: restructured in parts ───────────── */
 
 const FENCE_LINE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
 /** Any heading, of any level: the headings of a raw note are often at the wrong level, so a cut may be made at all of them. */
@@ -410,12 +389,7 @@ const RETRYABLE: readonly AiErrorCode[] = ["upstream", "bad_output"];
 
 export type PartsOptions = Omit<CallOptions, "messages" | "maxCompletionTokens"> & { content: string; instruction?: string; concurrency?: number };
 
-/**
- * Restructures a whole note: in one call when it is short (exactly as before), otherwise part by part, a few at a time, joined in order.
- * Every part is asked for the same way and each is tried once more after a failure that can pass. It is all or nothing: when a part still
- * fails, the parts in flight are stopped and the error is thrown, with in `usage` what every call that was answered cost (the money is spent
- * either way), so the caller can count it. Returns how many parts there were.
- */
+/** One call when short, otherwise parts a few at a time, joined in order; each part is retried once on a failure that can pass. All or nothing: when a part still fails the others are stopped, and the error carries in `usage` what the answered calls cost. */
 export async function restructureNote(o: PartsOptions): Promise<{ result: RestructureResult; usage: Usage; parts: number }> {
   const { content, instruction, concurrency = PART_CONCURRENCY, signal: parent, ...call } = o;
   const pieces = splitForRestructure(content);

@@ -11,7 +11,6 @@ import { makeExcerpt, slugify } from "@/lib/text";
 
 export type SaveResult = { ok: true; id: string; slug: string; updated_at: string } | { ok: false; error: string };
 
-/** Saved notes change what the public pages show, so their cached copies are refreshed. */
 function refreshPublicPages() {
   revalidatePath("/", "layout");
 }
@@ -73,14 +72,9 @@ export async function deleteNote(id: string): Promise<{ ok: true } | { ok: false
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/* ───────────── sharing by link ───────────── */
-
 export type ShareResult = { ok: true; token: string | null } | { ok: false; error: string };
 
-/**
- * Makes the post readable by anybody who has its link, and returns the link's secret. The database makes the secret (and keeps it
- * while the post stays shared), so asking again for a post that is already shared returns the same link.
- */
+/** The database makes the secret and keeps it while the post stays shared, so sharing again returns the same link. */
 export async function shareNote(noteId: string): Promise<ShareResult> {
   const guard = await requireUser();
   if (!guard.ok) return guard;
@@ -125,7 +119,6 @@ export async function renewShareLink(noteId: string): Promise<ShareResult> {
   return { ok: true, token: data };
 }
 
-/** Earlier versions of a note (the editor's history). */
 export async function loadRevisions(noteId: string): Promise<{ ok: true; revisions: RevisionRow[] } | { ok: false; error: string }> {
   const guard = await requireUser();
   if (!guard.ok) return guard;
@@ -149,9 +142,6 @@ export async function loadRevision(id: string): Promise<{ ok: true; revision: Re
   }
 }
 
-/* ───────────── review reminders ───────────── */
-
-/** Puts a note into the reminder schedule (first reminder tomorrow) or takes it out. */
 export async function setReviewEnabled(noteId: string, enabled: boolean): Promise<{ ok: true; dueOn: string | null } | { ok: false; error: string }> {
   const guard = await requireUser();
   if (!guard.ok) return guard;
@@ -179,7 +169,6 @@ export async function setReviewEnabled(noteId: string, enabled: boolean): Promis
   return { ok: true, dueOn };
 }
 
-/** Form action behind the three buttons on the review page: records the self-assessment, then moves to the next due note. */
 export async function gradeReview(formData: FormData) {
   const guard = await requireUser();
   if (!guard.ok) redirect("/login");
@@ -204,10 +193,7 @@ export async function gradeReview(formData: FormData) {
   redirect(nextId ? `/admin/review/${nextId}` : "/admin/review?done=1");
 }
 
-/**
- * Keeps the note's current saved text in its history before "Restructure with AI" replaces it in the editor, so the text
- * being replaced can always be restored (the history otherwise keeps one version per 5 minutes). Admin only.
- */
+/** Keeps the saved text in the history before "Restructure with AI" replaces it in the editor (the history otherwise keeps one version per 5 minutes). */
 export async function snapshotNote(noteId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const guard = await requireUser();
   if (!guard.ok) return guard;

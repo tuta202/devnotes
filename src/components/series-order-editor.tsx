@@ -26,12 +26,9 @@ function Grip({ className }: { className?: string }) {
   );
 }
 
-type Props = { slug: string; posts: SeriesPost[]; /** Names of the other series, offered when posts are moved. */ otherTitles: string[] };
+type Props = { slug: string; posts: SeriesPost[]; otherTitles: string[] };
 
-/**
- * The posts of one series, one row each. A row is moved by dragging it or with its up / down buttons (which also work from the keyboard and on
- * a phone, where dragging is awkward); nothing is written until "Save order", which sends the whole list in one request.
- */
+/** Nothing is written until "Save order", which sends the whole list in one request. The up / down buttons work from the keyboard and on a phone, where dragging is awkward. */
 export function SeriesOrderEditor({ slug, posts, otherTitles }: Props) {
   const router = useRouter();
   const { toast } = useToast();
@@ -67,7 +64,6 @@ export function SeriesOrderEditor({ slug, posts, otherTitles }: Props) {
     }
   }, [items]);
 
-  // Leaving with unsaved changes asks first.
   useLeaveWarning(dirty, "The new order is not saved. Leave this page and lose it?");
 
   const move = (from: number, to: number, focusKey?: string) => {

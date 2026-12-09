@@ -7,10 +7,7 @@ import type { TocItem } from "@/lib/toc";
 /** Distance from the top of the window (sticky header included) at which a heading counts as "being read". */
 const OFFSET = 110;
 
-/**
- * Table of contents that highlights the section being read. The same list is used in the sidebar (`follow`: the
- * sidebar scrolls so the active entry stays visible) and in the collapsed mobile block.
- */
+/** `follow`: the sidebar scrolls so the active entry stays visible. */
 export function TocNav({ items, follow = false }: { items: TocItem[]; follow?: boolean }) {
   const [active, setActive] = useState<string | null>(null);
   const box = useRef<HTMLOListElement>(null);

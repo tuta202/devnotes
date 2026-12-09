@@ -5,7 +5,6 @@ import { useFormStatus } from "react-dom";
 import { cn } from "@/lib/cn";
 import type { ReviewGrade } from "@/lib/review";
 
-/** What the last quiz on this page suggests for the review buttons: the grade and the score behind it. */
 export type QuizSuggestion = { grade: ReviewGrade; points: number; total: number };
 
 type Ctx = { suggestion: QuizSuggestion | null; setSuggestion: (s: QuizSuggestion | null) => void };
@@ -30,10 +29,7 @@ const noop = () => {};
 
 export type GradeChoice = { grade: ReviewGrade; label: string; again: string; className: string };
 
-/**
- * The three "How well did you remember it?" buttons. They submit the form around them (the server action is the form's);
- * the one the quiz suggests is outlined and says so. The person can still press any of them.
- */
+/** They submit the form around them; the one the quiz suggests is outlined, and any of them can still be pressed. */
 export function GradeButtons({ choices }: { choices: GradeChoice[] }) {
   const suggestion = useContext(QuizSuggestionContext)?.suggestion ?? null;
   // Once one is pressed the others are off until the server answers: a second press would move the schedule a second step.

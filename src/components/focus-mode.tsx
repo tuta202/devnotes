@@ -4,10 +4,7 @@ import { useEffect } from "react";
 import { IconClose } from "@/components/ui/icons";
 import { setFocusMode, toggleFocusMode, useFocusMode } from "@/lib/use-focus-mode";
 
-/**
- * Keyboard (F toggles, Esc leaves) and the way out for focus mode, which hides everything but the article (see globals.css).
- * Rendered by the article page, so leaving the page always leaves focus mode too.
- */
+/** Rendered by the article page, so leaving the page always leaves focus mode too. */
 export function FocusMode() {
   const on = useFocusMode();
 

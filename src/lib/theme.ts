@@ -1,11 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { THEME_KEY } from "@/lib/theme-init";
 
-/**
- * Light, dark, or follow the device. The choice is remembered in this browser (localStorage "theme"); "system" is
- * stored as nothing at all. It is applied as `data-theme` on <html>, which globals.css reads; without the attribute the
- * device setting (prefers-color-scheme) decides.
- */
+/** "system" is stored as nothing. The choice is applied as `data-theme` on <html>; without it, prefers-color-scheme decides. */
 export type ThemeMode = "light" | "dark" | "system";
 
 const KEY = THEME_KEY;

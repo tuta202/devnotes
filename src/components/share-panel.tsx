@@ -13,11 +13,7 @@ const noSubscription = () => () => {};
 /** The address of this site as the browser sees it ("" while the page is rendered on the server). */
 const useOrigin = () => useSyncExternalStore(noSubscription, () => window.location.origin, () => "");
 
-/**
- * Sharing a post by link. Like the reminder switch it acts at once, not with Save: the link is made (or taken away) by the database, so
- * what is on this page is what the database holds. The secret in the link is not a title or a slug: nobody can guess it, and a new one
- * can be made whenever the old one should stop working.
- */
+/** Acts at once, not with Save: the database makes or removes the link. The secret is not a title or slug: nobody can guess it, and a new one can be made at any time. */
 export function SharePanel({ noteId, token, onToken }: { noteId?: string; token: string | null; onToken: (token: string | null) => void }) {
   const { toast } = useToast();
   const origin = useOrigin();

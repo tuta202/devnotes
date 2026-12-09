@@ -7,10 +7,7 @@ export type HighlightResult = { ok: true } | { ok: false; error: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Keeps highlights made on the reading page of one of your own notes, so they are there on every device. The database decides whose note
- * it is and refuses anybody else's; what is checked here is only that the highlights are well formed (the same rules the database applies).
- */
+/** The database decides whose note it is; only the shape of the highlights is checked here (with the same rules). */
 export async function saveHighlights(noteId: string, items: Highlight[]): Promise<HighlightResult> {
   const guard = await requireUser();
   if (!guard.ok) return guard;

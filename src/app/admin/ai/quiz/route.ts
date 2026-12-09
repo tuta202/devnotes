@@ -14,16 +14,7 @@ const bodySchema = z.object({
   question_ids: z.array(z.string().regex(UUID)).min(1).max(QUIZ_MAX_ITEMS).optional(),
 });
 
-/**
- * POST { note_id, question_ids? | count?, random? } -> the questions of one quiz, taken from the saved ones. No AI is called, no key is
- * needed and nothing is written: starting a quiz is free.
- *  - `question_ids`: exactly those questions (the person ticked them);
- *  - otherwise `count` of them (default 5), of the `kinds` asked for (default: all): at random when `random` is true, else the ones that most need asking first
- *    (never asked, then went badly, then partly right, then right). Questions whose passage of the note has changed since they were
- *    written are left out of these automatic choices (they are still there to tick), and each question says whether it is out of date.
- * Only the questions go back: the right answers appear after the person has answered. For a fill-in-the-blank question that is the sentence
- * and the number of blanks, for a multiple-choice one the texts of the options, never which are right.
- */
+/** Free: no AI, no key, nothing written. By default the questions that most need asking come first (never asked, then wrong, then partly right); questions whose passage changed are left out of automatic choices. The right answers are never sent here. */
 export async function POST(request: Request) {
   const g = await aiGuard(request, { needsKey: false });
   if (!g.ok) return g.response;

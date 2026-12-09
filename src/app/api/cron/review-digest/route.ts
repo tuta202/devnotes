@@ -5,11 +5,7 @@ import { buildDigest, groupByPerson, recipientFor, type PersonDue } from "@/lib/
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { createPublicClient } from "@/lib/supabase/public";
 
-/**
- * Called once a day by Vercel Cron (vercel.json). Finds the notes due for re-reading and sends ONE e-mail per person who asked for it (the
- * owner of the site always has), each listing only that person's own notes, through Resend. Protected by CRON_SECRET; `?dry=1` does everything
- * except sending. Nobody gets an e-mail when nothing of theirs is due; one person's failure does not stop the others.
- */
+/** Vercel Cron, once a day (vercel.json). One e-mail per person with notes due, through Resend. Protected by CRON_SECRET; `?dry=1` does everything but send. One person's failure does not stop the others. */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!isCronAuthorized(request.headers.get("authorization"), secret)) return new Response("Unauthorized", { status: 401 });

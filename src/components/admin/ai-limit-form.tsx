@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { setAiLimit, type AccountActionState } from "@/app/admin/(shell)/users/[id]/actions";
 
-/** The owner chooses how many AI uses per day this person has. 0 turns AI off for them. */
+/** 0 turns AI off for this person. */
 export function AiLimitForm({ userId, limit }: { userId: string; limit: number }) {
   const [state, formAction, pending] = useActionState<AccountActionState, FormData>(setAiLimit, {});
 

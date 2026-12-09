@@ -11,11 +11,7 @@ const bodySchema = z.object({
   items: z.array(z.object({ question_id: z.string().regex(UUID), answer: z.string().max(MAX_ANSWER_CHARS), verdict: z.enum(VERDICTS).optional() })).min(1).max(QUIZ_MAX_ITEMS),
 });
 
-/**
- * POST { note_id, items: [{ question_id, answer, verdict? }] } -> records a quiz the person marked themselves after seeing the saved
- * answers (the open questions), together with the ones the app checks by itself. Free: no AI is called. The questions come from the saved
- * bank (the browser sends ids only).
- */
+/** Records a quiz the person marked themselves after seeing the saved answers. Free: no AI. Questions come from the saved bank (ids only). */
 export async function POST(request: Request) {
   const g = await aiGuard(request, { needsKey: false });
   if (!g.ok) return g.response;

@@ -14,16 +14,7 @@ const bodySchema = z.object({
   items: z.array(z.object({ question_id: z.string().regex(UUID), answer: z.string().max(MAX_ANSWER_CHARS) })).min(1).max(QUIZ_MAX_ITEMS),
 });
 
-/**
- * POST { note_id, items: [{ question_id, answer }] } -> a grade for each answer, plus the right answers, a score and which reminder answer
- * it looks like; the quiz is recorded. The open questions are checked by the AI; fill-in-the-blank and multiple-choice questions are
- * checked by the app itself (free, no AI). For those two the `answer` is a JSON list (the typed terms, or the numbers of the options
- * ticked). The questions, their expected answers and the passage of the note each was written from are read from the saved bank (the
- * browser sends only ids): they are the only source of truth for the grading, and the whole note is never sent. A question saved before
- * passages were kept is checked against the note (all of it if short, else the parts that fit the question), read again from the
- * database. A quiz with no open question answered takes no AI use. A question that was not answered right comes back with the passage
- * it was written from, so the note can be opened there.
- */
+/** Open questions are graded by the AI; fill-in-the-blank and multiple choice by the app (free). Questions, expected answers and passages come from the saved bank (the browser sends ids only), and the whole note is never sent. A quiz with no open answer takes no AI use. */
 export async function POST(request: Request) {
   // The key is only needed when something is really sent to the model (a quiz with no open answer is checked without it).
   const g = await aiGuard(request, { needsKey: false });

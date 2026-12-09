@@ -6,7 +6,7 @@ import { setReviewEnabled } from "@/app/admin/actions";
 import { useToast } from "@/components/ui/toast";
 import { formatDate } from "@/lib/text";
 
-/** "Remind me to read this again": puts the post into the review schedule (or takes it out). It acts at once, not with Save. */
+/** Acts at once, not with Save. */
 export function ReviewToggle({ noteId, initialDueOn }: { noteId?: string; initialDueOn: string | null }) {
   const { toast } = useToast();
   const [dueOn, setDueOn] = useState<string | null>(initialDueOn);

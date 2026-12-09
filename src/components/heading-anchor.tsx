@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { IconCheck } from "@/components/ui/icons";
 
-/** The "#" that appears next to a heading: it jumps to the section and copies the link to it. */
 export function HeadingAnchor({ id }: { id: string }) {
   const [done, setDone] = useState(false);
   async function copy() {

@@ -1,22 +1,4 @@
-// Backup of your notes: `npm run backup` (needs .env.local with the project URL and the service-role key).
-//
-//   npm run backup                       writes backups/devnotes-<date-time>/
-//   npm run backup -- --images           also downloads the pictures of the note-images bucket
-//   npm run backup -- --out <folder>     writes there instead (the folder is created)
-//
-// What you get:
-//   notes-md/<slug>.md           every note, PRIVATE and unlisted ones included, as a Markdown file with front matter. Readable anywhere
-//                                (Obsidian, Hugo, Astro) and importable again with `npm run import:notes -- <folder>`
-//   <table>.jsonl.gz             one compressed file per table (notes, their history, review schedule, admins), one JSON row per line:
-//                                the exact rows, so nothing the .md files cannot hold (history, schedule) is lost
-//   auth-users.jsonl.gz          the account (id, e-mail, dates)
-//   images/                      with --images: the files of the bucket, same paths
-//   manifest.json                row counts and whether every part succeeded
-//
-// It reads through the API with the service-role key, which bypasses every rule: run it from your own machine only and keep the result
-// private. `/backups/` is ignored by git. Not included: the password (the API never gives it out), the database objects (they are in
-// supabase/migrations) and `private_config` (it holds the hash of the review e-mail secret; set it again after a restore).
-// A full restore of the database needs pg_dump or Supabase's own backups (see docs/operations.md).
+// `npm run backup [-- --images] [-- --out <folder>]`: every note as Markdown (importable again with import:notes) plus every table as gzipped JSON lines. Uses the service-role key, which bypasses every rule: run it on your own machine and keep the result private. Not included: the password, the schema and `private_config` (set the review e-mail secret again after a restore).
 import { createWriteStream, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { dirname, join, resolve } from "node:path";
@@ -154,7 +136,6 @@ async function dumpMarkdown(client: SupabaseClient, expected: number): Promise<R
   }
 }
 
-/** Paths of every file in the bucket (folders are walked). */
 async function listBucket(client: SupabaseClient, prefix = ""): Promise<string[]> {
   const found: string[] = [];
   for (let offset = 0; ; ) {

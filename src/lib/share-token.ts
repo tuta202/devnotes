@@ -6,5 +6,4 @@ export const SHARE_TOKEN_RE = /^[0-9a-f]{32}$/;
 
 export const isShareToken = (value: string): boolean => SHARE_TOKEN_RE.test(value);
 
-/** The address to give to somebody: `origin` is the site's own address (no trailing slash needed). */
 export const shareUrl = (origin: string, token: string): string => `${origin.replace(/\/+$/, "")}/p/${token}`;

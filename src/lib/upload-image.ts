@@ -4,10 +4,7 @@ import { IMAGE_BUCKET, MAX_INPUT_BYTES, extForType, imageProblem } from "@/lib/i
 
 export type UploadResult = { ok: true; url: string; before: number; after: number } | { ok: false; error: string };
 
-/**
- * Compresses one image (see compressImage), uploads it to the public bucket (the person's own session is what allows it) and
- * returns its public URL with the size before and after.
- */
+/** The person's own session is what allows the upload to the public bucket. */
 export async function uploadNoteImage(original: File): Promise<UploadResult> {
   const problem = imageProblem(original, MAX_INPUT_BYTES);
   if (problem) return { ok: false, error: problem };

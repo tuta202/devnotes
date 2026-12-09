@@ -3,11 +3,7 @@ import { LogoMark } from "@/components/logo-mark";
 import { ThemeMenu } from "@/components/theme-menu";
 import { SITE_NAME } from "@/lib/site";
 
-/**
- * The frame around a note that is being read: a slim top bar (the name, light/dark, one action) and a wide centred column. A note shared
- * by link (/p/<token>) and your own reading page (/admin/<id>/read) both sit in it, so the two look and behave the same.
- * It reads no cookies: the shared page is cached.
- */
+/** Used by the shared page and your own reading page, so they look the same. It reads no cookies: the shared page is cached. */
 export function ReaderFrame({ home, action, children }: { home: string; action: React.ReactNode; children: React.ReactNode }) {
   return (
     <>

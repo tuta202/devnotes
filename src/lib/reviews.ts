@@ -20,7 +20,6 @@ export async function countDueReviews(today: string): Promise<number> {
   return error ? 0 : (count ?? 0);
 }
 
-/** Every note in the schedule, soonest first. */
 export async function listReviews(): Promise<ReviewRow[]> {
   const supabase = await createClient();
   const { data, error } = await supabase.from("note_reviews").select(COLUMNS).order("due_on", { ascending: true }).limit(500);

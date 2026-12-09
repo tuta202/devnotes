@@ -5,11 +5,7 @@ import type { SeriesPost } from "@/lib/series-order";
 
 const step = "group flex min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-surface p-3 transition-colors hover:bg-surface-2";
 
-/**
- * Under a post of one of your series, on your own reading page: where it stands in the series, the posts before and after it, and the whole
- * list. Only the owner sees it: a shared page says only "part 2 of 5 in <series>" (the other posts have links of their own, which a visitor of one
- * post must not learn).
- */
+/** Only the owner sees it: the other posts have links of their own, which a visitor of one post must not learn. */
 export function SeriesNav({ slug, title, posts, currentId }: { slug: string; title: string; posts: SeriesPost[]; currentId: string }) {
   const index = posts.findIndex((p) => p.id === currentId);
   if (index < 0) return null;

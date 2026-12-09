@@ -14,7 +14,6 @@ import { MAX_TAG_LENGTH } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Posts" };
 
-/** Tags shown as filters before the rest are folded away. */
 const TAGS_SHOWN = 14;
 
 function pick(v: string | string[] | undefined) {
@@ -23,7 +22,6 @@ function pick(v: string | string[] | undefined) {
 
 type Filters = { status?: NoteStatus; tag?: string; q: string; bookmarked: boolean };
 
-/** The list's address for some filters and a page: every filter that is set stays in it. */
 function listHref({ status, tag, q, bookmarked }: Filters, page = 1) {
   const p = new URLSearchParams();
   if (bookmarked) p.set(BOOKMARKED_PARAM, "1");

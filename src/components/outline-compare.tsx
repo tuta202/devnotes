@@ -38,11 +38,7 @@ function Column({ title, items }: { title: string; items: OutlineItem[] }) {
   );
 }
 
-/**
- * The headings of the original note next to those of the restructured one, every level shown as written (indented by level) with the
- * ones that skip a level or use a single "#" marked. A raw note's headings are often at the wrong level, and the contents list of a post
- * (which shows only "##" and "###") hides exactly that: this is where to see it was put right.
- */
+/** Every heading as written, indented by its real level, so a skipped level or a single "#" shows (the contents list hides exactly that). */
 export function OutlineCompare({ before, after, labels = ["Original", "Restructured"] }: { before: string; after: string; labels?: [string, string] }) {
   const a = useMemo(() => extractOutline(before), [before]);
   const b = useMemo(() => extractOutline(after), [after]);

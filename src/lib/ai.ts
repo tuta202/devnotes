@@ -1,10 +1,6 @@
 import type { z } from "zod";
 
-/**
- * The part every AI feature shares: one call to the model that must answer with JSON of a given shape, and the errors it
- * can end in. It reads no environment (the key and the model come in as arguments), so it can be tested without a network.
- * The features that use it: restructure.ts ("Restructure with AI"), suggest.ts (title, summary, tags) and quiz.ts ("Quiz me").
- */
+/** One structured JSON call to the model and its errors. Reads no environment, so it can be tested without a network. */
 
 export type Message = { role: "system" | "user"; content: string };
 /** `cached` / `written`: prompt tokens read from / written to the provider's prompt cache. Present only when the API reports them (see cacheOf). */
@@ -31,7 +27,6 @@ export class AiError extends Error {
   }
 }
 
-/** Tokens a failed call was already charged for (0 when it never got an answer). */
 export const tokensSpentBy = (e: unknown) => (e instanceof AiError ? (e.usage?.total ?? 0) : 0);
 
 /** One sentence per failure, for the person; never the API's own text (it may echo the request). */
@@ -70,14 +65,12 @@ export type StructuredCall<T> = {
   /** Name of the answer's shape, and the same shape as a strict JSON Schema (every field required, nothing extra). */
   schemaName: string;
   jsonSchema: object;
-  /** Checks what came back; anything that does not fit is a "bad_output". */
   schema: z.ZodType<T>;
   maxCompletionTokens?: number;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 };
 
-/** Ask the model for JSON of a given shape (OpenAI Chat Completions with a strict JSON schema). Throws AiError. */
 export async function callStructured<T>(o: StructuredCall<T>): Promise<{ data: T; usage: Usage }> {
   const doFetch = o.fetchImpl ?? fetch;
   const body: Record<string, unknown> = {

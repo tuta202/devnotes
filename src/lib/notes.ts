@@ -45,7 +45,6 @@ export type AdminNoteRow = {
 
 export type AdminNote = AdminNoteRow & { content_md: string; excerpt: string };
 
-/** One series of the signed-in person with its size (admin_series_summary). */
 export type AdminSeriesSummary = { series_slug: string; series_title: string; note_count: number; last_updated: string };
 
 function fail(what: string, message: string): never {
@@ -67,7 +66,7 @@ export const getSharedNote = cache(async (token: string): Promise<SharedNote | n
   return row ?? null;
 });
 
-/* ───────────── admin (the signed-in person's own notes: row level security shows nothing else) ───────────── */
+/* The signed-in person's own notes: RLS shows nothing else. */
 
 /** The signed-in person's id. Their notes are asked for by owner as well as by RLS: belt and braces, and it keeps every query honest about whose notes it means. */
 async function ownerOrFail(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string> {
@@ -76,17 +75,11 @@ async function ownerOrFail(supabase: Awaited<ReturnType<typeof createClient>>): 
   return id;
 }
 
-/** Notes shown on a page of the admin list. */
 export const ADMIN_NOTES_PER_PAGE = 20;
 
-/** The longest search the list accepts. */
 export const MAX_SEARCH_LENGTH = 100;
 
-/**
- * One page of the signed-in person's notes, with how many match in all. Without `q`: newest edit first. With `q`: the notes whose title,
- * slug or text match it (accents do not matter), best match first, each with the passage that matched. `status`, `tag` and `bookmarked`
- * narrow either. Bookmarked posts without a search come most recently bookmarked first (it is a saved list); with a search, best match first.
- */
+/** Without `q`: newest edit first. With `q`: title, slug or text match (accents do not matter), best match first. Bookmarked without a search: most recently bookmarked first. */
 export async function listAllNotes({ status, tag, q, bookmarked, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; tag?: string; q?: string; bookmarked?: boolean; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
@@ -115,10 +108,6 @@ export async function listAllNotes({ status, tag, q, bookmarked, page = 1, pageS
   return { rows: data as AdminNoteRow[], total: count ?? 0 };
 }
 
-/**
- * The ids of every note the same filters match (at most `limit`), with how many match in all: what "select all" in the list needs when
- * the matches run over several pages.
- */
 export async function listMatchingNoteIds({ status, tag, q, bookmarked }: { status?: NoteStatus; tag?: string; q?: string; bookmarked?: boolean }, limit: number): Promise<{ ids: string[]; total: number }> {
   // The search function hands out at most 100 rows at a time, so ask for pages of 100.
   const pageSize = 100;
@@ -133,7 +122,6 @@ export async function listMatchingNoteIds({ status, tag, q, bookmarked }: { stat
   return { ids: ids.slice(0, limit), total };
 }
 
-/** How many notes there are in each status (the numbers on the filter chips). Counts only: no rows are read. */
 export async function countNotesByStatus(): Promise<Record<NoteStatus | "all", number>> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
@@ -147,7 +135,6 @@ export async function countNotesByStatus(): Promise<Record<NoteStatus | "all", n
   return { all: all.count ?? 0, ...(Object.fromEntries(NOTE_STATUSES.map((s, i) => [s, rest[i].count ?? 0])) as Record<NoteStatus, number>) };
 }
 
-/** How many of the signed-in person's posts are bookmarked (the number on the "Bookmarked" chip). A count only: no rows are read. */
 export async function countBookmarkedNotes(): Promise<number> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
@@ -164,7 +151,6 @@ export async function getNoteById(id: string): Promise<AdminNote | null> {
   return data as AdminNote | null;
 }
 
-/** The highlights the signed-in person has made in one of their notes (any device); none for a note that is not theirs. */
 export async function getNoteHighlights(noteId: string): Promise<Highlight[]> {
   const supabase = await createClient();
   const { data, error } = await supabase.from("note_highlights").select("items").eq("note_id", noteId).maybeSingle();
@@ -172,7 +158,6 @@ export async function getNoteHighlights(noteId: string): Promise<Highlight[]> {
   return parseHighlightDoc(JSON.stringify({ items: data?.items ?? [] })).items;
 }
 
-/** The tags the signed-in person uses, with how many notes carry each, most used first. Read from their own notes, any status. */
 export async function listOwnTagCounts(): Promise<{ tag: string; count: number }[]> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
@@ -183,12 +168,10 @@ export async function listOwnTagCounts(): Promise<{ tag: string; count: number }
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, count }));
 }
 
-/** The names of those tags (for the editor's suggestions). */
 export async function listOwnTags(): Promise<string[]> {
   return (await listOwnTagCounts()).map((t) => t.tag);
 }
 
-/** Slug, title and id of every note of the signed-in person: what [[wiki links]] are matched against. */
 export async function listOwnNoteIndex(): Promise<{ id: string; slug: string; title: string }[]> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
@@ -196,8 +179,6 @@ export async function listOwnNoteIndex(): Promise<{ id: string; slug: string; ti
   if (error) fail("Could not load notes", error.message);
   return data as { id: string; slug: string; title: string }[];
 }
-
-/* ───────────── admin only ───────────── */
 
 /** Every series, whatever the status of its posts, most recently edited first. One row per series: the database does the counting. */
 export async function listAdminSeries(): Promise<AdminSeriesSummary[]> {
@@ -210,15 +191,11 @@ export async function listAdminSeries(): Promise<AdminSeriesSummary[]> {
   }));
 }
 
-/** Titles of the series that already exist (for the editor's suggestions): one row per series, not one per post. */
 export async function listSeriesTitles(): Promise<string[]> {
   return (await listAdminSeries()).map((s) => s.series_title).sort((a, b) => a.localeCompare(b, "vi"));
 }
 
-/**
- * The posts of one series in the order readers get them (position, then publication date, then slug: the order of get_series),
- * but with every status, and without their text: only what the ordering page shows. Null when there is no such series.
- */
+/** The order readers get (position, then publication date, then slug, as get_series), but every status and no text. */
 export async function getAdminSeries(slug: string): Promise<{ title: string; posts: SeriesPost[] } | null> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);

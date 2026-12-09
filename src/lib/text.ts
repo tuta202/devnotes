@@ -46,7 +46,6 @@ export function parseTags(input: string | string[]): string[] {
   return out.slice(0, MAX_TAGS);
 }
 
-/** Markdown with the formatting removed, so it can be used as plain text (excerpt, word count). */
 export function stripMarkdown(md: string): string {
   return md
     .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")

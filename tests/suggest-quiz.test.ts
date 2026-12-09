@@ -230,8 +230,6 @@ describe("quiz grading", () => {
   });
 });
 
-/* ───────────── long notes ───────────── */
-
 const section = (n: number, chars: number) => `## Section ${n}\n\n${"word ".repeat(Math.ceil(chars / 5)).trim()}`;
 
 describe("splitIntoGroups", () => {
@@ -453,8 +451,6 @@ describe("callQuestionGroups", () => {
   });
 });
 
-/* ───────────── choosing the questions of one quiz ───────────── */
-
 describe("a quiz of a few questions suggests nothing", () => {
   const grade = (v: Verdict[]): Grade[] => v.map((verdict) => ({ verdict, feedback: "", reference: "r" }));
   it("needs at least MIN_QUESTIONS_TO_SUGGEST questions before it says how well the note is remembered", () => {
@@ -507,8 +503,6 @@ describe("pickRandom", () => {
     expect(bank.map((x) => x.id)).toEqual(Array.from({ length: 10 }, (_, i) => `q${i}`));
   });
 });
-
-/* ───────────── the passage a question comes from ───────────── */
 
 describe("labelBlocks and sourceFor", () => {
   const group = "## Bridge\n\nBridge is the default network.\n\nIt has no DNS.\n\n## Host\n\nHost shares the stack.\n\n```sh\ndocker run --network host x\n\n## not a heading\n```";
@@ -595,8 +589,6 @@ describe("callQuestionGroups stores the passages", () => {
     expect(typeof r.questions[1].source).toBe("string");
   });
 });
-
-/* ───────────── has the text of a question changed? ───────────── */
 
 describe("outdatedFlags", () => {
   const note = "## Bridge\n\nBridge is the default network.\n\nIt has no DNS between containers.\n\n## Host\n\nHost shares the stack of the machine.\n\n```sh\ndocker run --network host x\n\ndocker ps\n```";

@@ -1,13 +1,4 @@
-// `npm run check:ui-sync`: cloud-cert-prep and devnotes share a small UI kit that is COPIED between the two repositories.
-// This script compares the shared files (and the design tokens in globals.css) with the sibling repository and fails when
-// they differ, so a change made on one side is not forgotten on the other.
-//
-//   npm run check:ui-sync                       compares with ../devnotes (or ../cloud-cert-prep from devnotes)
-//   npm run check:ui-sync -- --other <folder>   compares with another folder
-//
-// This file is itself a shared file: keep the two copies identical. When the sibling folder is missing (for example in CI,
-// which checks out one repository only) the check is skipped with a note and exits 0.
-//
+// Compares the UI kit copied between cloud-cert-prep and devnotes (and the design tokens in globals.css) with the sibling repository. This file is shared too: keep both copies identical. Skipped when the sibling folder is missing (CI).
 // Not in the list on purpose, because the two apps really differ: tint.ts (colours by vendor / by tag), zoom-image.tsx,
 // sign-in-form.tsx, theme-menu.tsx (devnotes can open the menu to the side of the rail), and the components that only one app uses.
 import { existsSync, readFileSync } from "node:fs";
@@ -56,7 +47,6 @@ for (const file of SHARED) {
   else if (a !== b) problems.push(`${file}: differs  (diff ${join(here, file)} ${join(other, file)})`);
 }
 
-/** The custom properties (`--name: value;`) declared in a stylesheet, as a sorted list without duplicates. */
 const tokens = (css) => [...new Set((css ?? "").match(/^\s*--[\w-]+\s*:[^;{}]+;/gm)?.map((l) => l.trim().replace(/\s+/g, " ")) ?? [])].sort();
 const ta = tokens(read(here, TOKEN_FILE));
 const tb = tokens(read(other, TOKEN_FILE));

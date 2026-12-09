@@ -5,7 +5,6 @@ import Link from "next/link";
 import { IconSignOut } from "@/components/ui/icons";
 import { useMenu } from "@/components/use-menu";
 
-/** Round avatar (first letter of the email) in the top bar; opens a small menu with the email and Sign out. */
 export function AccountMenu({ email }: { email: string }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);

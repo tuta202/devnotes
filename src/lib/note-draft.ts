@@ -1,10 +1,4 @@
-/**
- * Drafts of the post editor, kept in this browser (localStorage) while the text has not been saved. A crash, a closed tab or a lost
- * connection then does not cost the text. The draft is only ever OFFERED back ("Restore draft"): it is never applied on its own,
- * because the note on the server may have changed since (another device, a restored version).
- *
- * Pure functions plus a few storage helpers that take the storage as a parameter, so they can be tested without a browser.
- */
+/** A draft is only ever OFFERED back, never applied on its own: the note on the server may have changed since. The storage is passed in, so this is tested without a browser. */
 import { parseTags } from "@/lib/text";
 
 /** The fields of the editor, exactly as the form holds them (tags as typed, order as text). */
@@ -12,13 +6,11 @@ export type DraftFields = { title: string; slug: string; tags: string; content: 
 
 export type NoteDraft = { v: 1; savedAt: number; fields: DraftFields };
 
-/** A draft older than this is dropped instead of offered. */
 export const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 /** The database refuses longer content, so a draft of more than this could never be saved anyway. */
 const MAX_CONTENT = 200_000;
 const KEY_PREFIX = "devnotes:draft:";
 
-/** One draft per existing note, and one for the post that has not been created yet. */
 export const draftKey = (noteId?: string) => `${KEY_PREFIX}${noteId ?? "new"}`;
 
 /** What the editor compares to know whether anything changed: tags and numbers are normalised the way a save would. */
@@ -64,7 +56,6 @@ export function browserStore(): Store | null {
   }
 }
 
-/** Reads a draft; any storage problem is the same as having none. */
 export function readDraft(key: string, now: number, store: Store | null = browserStore()): NoteDraft | null {
   try {
     return parseDraft(store?.getItem(key), now);

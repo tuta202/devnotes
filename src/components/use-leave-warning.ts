@@ -2,14 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-/**
- * While `active`, leaving the page asks first. Closing the tab or reloading is covered by the browser's own question; a click on a link
- * inside the app is not (the page does not reload, so the browser never asks), so it is asked here. So is the browser's back / forward
- * button when it only steps between pages of this app: the Navigation API lets us cancel that step. A browser without that API does not
- * ask for the back button (everything else above still works); stepping back to a page of another site is the browser's own question.
- *
- * `active` is a boolean, or a function that is asked at the moment of leaving (for work kept in a ref, which does not re-render).
- */
+/** While `active`, leaving the page asks first. The browser asks on close and reload; in-app links are asked here, and back / forward inside the app through the Navigation API (browsers without it do not ask). `active` may be a function, asked at the moment of leaving (for work kept in a ref). */
 export function useLeaveWarning(active: boolean | (() => boolean), message: string) {
   const latest = useRef(active);
   useEffect(() => {

@@ -24,7 +24,6 @@ type Piece = { node: Text; text: string; block: Element | null };
 type Painted = { id: string; range: Range };
 type Floating = { kind: "add"; top: number; left: number; start: number; end: number } | { kind: "remove"; top: number; left: number; ids: string[] };
 
-/** The article body's text nodes, in order, without the parts that are not plain text. */
 function collectPieces(root: Element): Piece[] {
   const out: Piece[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -37,7 +36,6 @@ function collectPieces(root: Element): Piece[] {
   return out;
 }
 
-/** Which part of a text node a range covers, or null when it covers none of it. */
 function coveredPart(range: Range, node: Text): [number, number] | null {
   const len = node.length;
   const a = range.comparePoint(node, 0); // -1: this node starts before the range does
@@ -52,17 +50,7 @@ const supported = () => typeof CSS !== "undefined" && "highlights" in CSS && typ
 
 const coarsePointer = () => window.matchMedia("(pointer: coarse)").matches;
 
-/**
- * Select text in an article and press "Highlight": it is marked and stays marked the next time the article is opened; click a mark to
- * remove it. Marks are painted with the CSS Custom Highlight API, so the article's own HTML is not touched. Browsers without that API
- * simply show no marks.
- *
- * Where the highlights are kept depends on `sync`:
- *  - without it (the page of a note shared by link) they live in this browser only: a visitor's highlights are the visitor's;
- *  - with it (your own reading page) they are kept in the database, so they are the same on every device. They are shown at once and
- *    saved in the background; when a save fails the highlight goes away again and you are told. Highlights made in this browser before
- *    this existed are moved to the database the first time the note is read here.
- */
+/** Painted with the CSS Custom Highlight API, so the article's HTML is not touched. Without `sync` (shared page) highlights live in this browser; with it they are kept in the database and saved in the background (a failed save removes the mark and says so). */
 export function HighlightTools({ slug, title, articleId, sync }: { slug: string; title: string; articleId: string; sync?: { noteId: string; initial: Highlight[] } }) {
   const { toast } = useToast();
   const noteId = sync?.noteId;
@@ -107,7 +95,6 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       else CSS.highlights.delete(NAME);
     }
 
-    /** The current selection inside the article as offsets into its joined text, or null. */
     function selectionOffsets(): { start: number; end: number; rect: DOMRect } | null {
       const sel = window.getSelection();
       if (!sel || sel.rangeCount === 0 || sel.isCollapsed || !root) return null;

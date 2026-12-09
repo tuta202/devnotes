@@ -1,4 +1,3 @@
-/** Most posts one bulk action (delete, make private, export) may touch. */
 export const MAX_BULK = 500;
 /** Ids sent to the database in one request: a long `in (...)` list would make the address too long. */
 export const BULK_CHUNK = 50;

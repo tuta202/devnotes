@@ -4,7 +4,6 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Dialog } from "@/components/ui/dialog";
 
-/** An image in a note: click to see it large (Esc, a click outside or the button closes it). */
 export function ZoomImage({ src, alt }: { src: string; alt: string }) {
   const [open, setOpen] = useState(false);
   return (

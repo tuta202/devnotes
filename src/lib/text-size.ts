@@ -11,7 +11,6 @@ export function parseTextScale(raw: string | null | undefined): number {
   return (TEXT_SCALES as readonly number[]).includes(n) ? n : DEFAULT_TEXT_SCALE;
 }
 
-/** The scale one step away, or the same one at either end. */
 export function stepTextScale(current: number, direction: -1 | 1): number {
   const i = (TEXT_SCALES as readonly number[]).indexOf(current);
   const from = i === -1 ? TEXT_SCALES.indexOf(DEFAULT_TEXT_SCALE) : i;

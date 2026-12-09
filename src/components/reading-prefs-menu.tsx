@@ -11,7 +11,6 @@ const GROUPS: { key: keyof ReadPrefs; label: string; options: readonly string[];
   { key: "leading", label: "Line spacing", options: LEADINGS, names: { normal: "Normal", relaxed: "Relaxed" } },
 ];
 
-/** "Aa" button with a small panel: font, column width and line spacing of the article. Kept on this device (text size has its own A− / A+). */
 export function ReadingPrefsMenu({ className }: { className?: string }) {
   const prefs = useReadPrefs();
   const [open, setOpen] = useState(false);

@@ -32,7 +32,6 @@ export function buildDigest(due: DueNote[], siteUrl: string, today: string): { s
   return { subject, html, text };
 }
 
-/** One row of review_digest_people: a note that is due, with the person it belongs to. */
 export type PersonDue = { user_id: string; email: string; is_owner: boolean; note_id: string; title: string; due_on: string };
 
 export type PersonDigest = { userId: string; email: string; isOwner: boolean; due: DueNote[] };

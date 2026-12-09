@@ -3,11 +3,7 @@ import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { pageWindow } from "@/lib/paging";
 
-/**
- * Previous / Next and the page numbers around the current one (first and last always), with "Page X of Y".
- * Plain links (no client code), so pages stay server components and the browser's back button walks through them.
- * Renders nothing when there is only one page.
- */
+/** Plain links (no client code): pages stay server components and the back button walks through them. Renders nothing for a single page. */
 export function Pagination({ page, pages, total, unit, label, href }: { page: number; pages: number; total: number; /** what is counted, plural ("posts"); without it the count reads "N in total" */ unit?: string; label: string; href: (page: number) => string }) {
   if (pages <= 1) return null;
   const step = buttonClass({ variant: "secondary", size: "sm" });

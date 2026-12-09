@@ -7,13 +7,7 @@ import { IconBookmark } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 
-/**
- * Bookmark toggle of one post. The mark flips at once and the save runs in the background: when it fails the mark goes back by itself
- * (the optimistic value only lives while the action runs, then the value the page was rendered with comes back) and a message says why.
- * After a successful save the page is rendered again by the server action, so `bookmarked` arrives as the new value.
- *
- * `label` shows a word next to the icon (the reading page); without it the button is an icon only (the rows of the list).
- */
+/** The mark flips at once; when the save fails it goes back by itself (the optimistic value only lives while the action runs). */
 export function BookmarkButton({ noteId, title, bookmarked, label = false, className }: { noteId: string; title: string; bookmarked: boolean; label?: boolean; className?: string }) {
   const { toast } = useToast();
   const [on, setOn] = useOptimistic(bookmarked);

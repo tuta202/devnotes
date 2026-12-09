@@ -26,17 +26,7 @@ const KIND_LABEL: Record<QuizKind, string> = { essay: "open", blank: "fill-in-th
 class Kept extends Error {}
 const failText = (e: unknown) => AI_ERROR_TEXT[e instanceof AiError ? e.code : "upstream"];
 
-/**
- * POST { note_id, kinds?, replace? } -> the AI writes the questions of that note, one set per kind asked for, and they are saved (the only
- * place a quiz calls the model to write). The kinds are open questions (the AI checks them later), fill-in-the-blank ones and multiple-choice
- * ones (the app checks those itself). Each kind is its own calls, its own checks and its own save: a kind that fails leaves the others
- * as they are, and writing one kind never touches the saved questions of another. It never replaces what is saved by accident: when a
- * kind already has questions, `replace: true` must be sent, which is what the panel's confirmation sends. A long note is written in
- * several calls, one per group of "##" sections, so every part gets questions. A new set that is much smaller than what is saved is
- * refused (the saved questions, with their history, stay). The note is read from the database with the person's own session, never
- * taken from the request. Before an open or multiple-choice question is saved, the light model (OPENAI_LIGHT_MODEL) checks its answer
- * against the passage of the note it comes from, and a question whose answer it cannot confirm is left out (`unconfirmed`, see quiz-check.ts).
- */
+/** Each kind is its own calls, checks and save: a failed kind leaves the others alone. Saved questions are replaced only with `replace: true` (the panel's confirmation), and a much smaller new set is refused. The note is read with the person's own session, never taken from the request. The light model checks each open or multiple-choice answer against its passage; unconfirmed ones are left out (quiz-check.ts). */
 export async function POST(request: Request) {
   const g = await aiGuard(request);
   if (!g.ok) return g.response;

@@ -29,10 +29,7 @@ export function findNote(target: string, index: NoteRef[]): NoteRef | undefined 
   return index.find((n) => n.slug === slugify(target, 100)) ?? index.find((n) => matchesNote(target, n));
 }
 
-/**
- * Turns [[…]] into Markdown links to the notes in `index` (by default to the reading page of your own note, which needs its `id`). A link that matches no note becomes plain text
- * (readers never see brackets), or stays as typed with `keepUnresolved` (the editor preview shows what still needs fixing).
- */
+/** A link that matches no note becomes plain text, or stays as typed with `keepUnresolved` (the editor preview shows what still needs fixing). */
 export function resolveWikilinks(md: string, index: NoteRef[], { keepUnresolved = false, href = (n) => (n.id ? `/admin/${n.id}/read` : "") }: { keepUnresolved?: boolean; href?: (note: NoteRef) => string } = {}): string {
   return outsideCode(md, (text) =>
     text.replace(WIKI, (whole, rawTarget: string, rawLabel?: string) => {
@@ -46,7 +43,6 @@ export function resolveWikilinks(md: string, index: NoteRef[], { keepUnresolved 
   );
 }
 
-/** Does this Markdown contain a [[…]] link that points at `note`? */
 export function linksTo(md: string, note: NoteRef): boolean {
   return extractWikilinks(md).some((l) => matchesNote(l.target, note));
 }

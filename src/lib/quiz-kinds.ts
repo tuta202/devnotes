@@ -20,32 +20,17 @@ import {
   type StoredQuestion,
 } from "@/lib/quiz";
 
-/**
- * The two kinds of question the app checks by itself (no AI, no tokens, instant):
- *
- *   blank    a sentence copied from the note with its key term(s) hidden. The model only POINTS (a passage number and the exact words to
- *            hide); the app finds those words in the passage, builds the sentence with the blanks itself, and drops anything it cannot
- *            find word for word. So the answer of a blank question is always text of the note, never something the model made up.
- *   choice   four options, one or two of them right. The right ones must be backed by the passage the question comes from; the wrong ones
- *            are written as tempting near-misses and must not be sentences of the note (those would be true).
- *
- * Everything here is pure: the calls to the model take a `fetchImpl`, and what comes back is checked by plain code that can be tested.
- */
+/** The kinds the app checks itself (no AI, no tokens). blank: the model only POINTS at words to hide; the app builds the sentence and drops anything not found word for word, so the answer is always the note's own text. choice: four options, one or two right; right ones must be backed by the passage, wrong ones must not be sentences of the note (they would be true). Calls take a `fetchImpl`, so this is tested without a network. */
 
 /** The marker for a hidden term in the sentence of a blank question (the database counts these too). */
 export const BLANK_MARK = "_____";
 
-/* ───────────── sizes ───────────── */
-
-/** About one blank question per 80 words (4 to 30), one choice question per 140 words (4 to 20). */
 export const KIND_SIZING: Record<"blank" | "choice", Sizing> = { blank: { per: 80, min: 4, max: 30 }, choice: { per: 140, min: 4, max: 20 } };
 /** The model is asked for more blank items than are wanted, then only the best-ranked ones that pass every check are kept. */
 export const OVERASK: Record<"blank" | "choice", number> = { blank: 1.5, choice: 1.2 };
 
 export const kindCounts = (kind: "blank" | "choice", words: number[]): number[] => allocateQuestions(words, KIND_SIZING[kind]);
 export const askedFor = (kind: "blank" | "choice", wanted: number) => Math.ceil(wanted * OVERASK[kind]);
-
-/* ───────────── text helpers ───────────── */
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -109,8 +94,6 @@ export function answerMatches(given: string, expected: string): boolean {
   const ec = e.replace(/ /g, "");
   return ec.length >= 6 && withinEdits(ac, ec, ec.length >= 12 ? 2 : 1);
 }
-
-/* ───────────── blank questions: what the model is asked, and what is kept ───────────── */
 
 export const blankSchema = z.object({ items: z.array(z.object({ source: z.number().int(), quote: z.string(), hide: z.array(z.string()), why: z.string(), score: z.number().int(), topic: z.string() })) });
 export type BlankItem = z.infer<typeof blankSchema>["items"][number];
@@ -268,8 +251,6 @@ export function processBlank(items: BlankItem[], labeled: Labeled, max: number):
   return { questions, kept: questions.length, dropped: items.length - candidates.length, surplus: candidates.length - questions.length };
 }
 
-/* ───────────── choice questions ───────────── */
-
 export const choiceSchema = z.object({
   items: z.array(
     z.object({
@@ -413,16 +394,7 @@ export function processChoice(items: ChoiceItem[], labeled: Labeled, max: number
   return { questions, kept: questions.length, dropped: items.length - passed.length, surplus: passed.length - questions.length };
 }
 
-/* ───────────── writing a kind: one call per group of the note ───────────── */
-
-/**
- * Writes the questions of ONE kind for a long note: one call per group (a few at a time). A group that gives nothing usable is not an
- * error (its part of the note just has no question of this kind); only when no group gives anything the caller is told, by an empty list.
- * A group whose call fails (twice) is counted in `missed` and the others are kept; when every call fails the error is thrown.
- * What the model wrote and was not saved is told in three counts, so the person is not left to wonder: `dropped` failed the app's own
- * checks, `leftOut` failed the AI check of the answer (choice only), and `surplus` passed every check but was not needed (more are asked
- * for than are kept). Bad items are always removed before the surplus is cut.
- */
+/** One call per group of the note, a few at a time. A group that fails twice is counted in `missed`; only when every call fails is the error thrown. Bad items are removed before the surplus is cut. */
 export async function callKindGroups(
   o: Call & {
     kind: "blank" | "choice";
@@ -434,7 +406,7 @@ export async function callKindGroups(
     /** model that checks the options marked right against their passage (choice only: a blank's answer is text of the note); none = not checked */
     checkModel?: string;
   },
-): Promise<{ questions: StoredQuestion[]; usage: Usage; dropped: number; surplus: number; missed: number; /** questions the check left out, in the order of the note */ leftOut: LeftOut[] }> {
+): Promise<{ questions: StoredQuestion[]; usage: Usage; dropped: number; surplus: number; missed: number; leftOut: LeftOut[] }> {
   const { kind, title, groups, counts, concurrency, signal, meter, checkModel, ...call } = o;
   let dropped = 0;
   let surplus = 0;
@@ -470,8 +442,6 @@ export async function callKindGroups(
   });
   return { questions: r.items, usage: r.usage, dropped, surplus, missed: r.missed.length, leftOut: leftOut.flat() };
 }
-
-/* ───────────── checking an answer (by the app, no AI) ───────────── */
 
 export const isCoded = (kind: QuizKind): kind is "blank" | "choice" => kind === "blank" || kind === "choice";
 
@@ -509,7 +479,6 @@ export function decodeAnswer(q: Pick<BankQuestion, "kind" | "data">, raw: string
   return [];
 }
 
-/** The answer as text, for the record of a quiz (the typed terms, or the texts of the options ticked). */
 export function describeAnswer(q: Pick<BankQuestion, "kind" | "data">, raw: string): string {
   const given = decodeAnswer(q, raw);
   if (q.kind === "blank") return (given as string[]).map((g) => g.trim()).join(" | ");
@@ -520,7 +489,6 @@ export function describeAnswer(q: Pick<BankQuestion, "kind" | "data">, raw: stri
   return raw;
 }
 
-/** Is there an answer at all? (An open question: any text; the others: something typed or ticked.) */
 export function isAnswered(q: Pick<BankQuestion, "kind" | "data">, raw: string): boolean {
   if (q.kind === "essay") return raw.trim() !== "";
   const given = decodeAnswer(q, raw);
@@ -559,8 +527,6 @@ export function gradeByCode(q: Pick<BankQuestion, "kind" | "data" | "reference">
   return null;
 }
 
-/* ───────────── what the browser may see before the answer ───────────── */
-
 /** A question as the quiz shows it: for a blank question the sentence and how many blanks; for a choice question the options' texts (never which are right). */
 export type PublicQuestion =
   | { id: string; kind: "essay"; question: string; topic: string }
@@ -576,8 +542,6 @@ export function publicQuestion(q: Pick<BankQuestion, "id" | "kind" | "data" | "q
   return { id: q.id, kind: "essay", question: q.question, topic: q.topic };
 }
 
-/* ───────────── "Read this part": where in the note a question came from ───────────── */
-
 /**
  * The id of the heading a question's passage is under, so the note can be opened right there; null when the passage is not under a "##"
  * heading (or that heading is no longer in the note). The id is the one the reading page gives that heading. When two headings read
@@ -591,7 +555,6 @@ export function anchorFor(source: string, noteMd: string): string | null {
   return extractToc(noteMd).find((t) => t.level === 2 && t.text === text)?.id ?? null;
 }
 
-/** For a question that was not answered right, where to read about it: its passage of the note and the heading it is under. */
 export function withReadPoint(grade: Grade, q: { source: string }, noteMd: string): Grade {
   if (grade.verdict === "correct" || !q.source.trim()) return grade;
   return { ...grade, source: q.source, anchor: anchorFor(q.source, noteMd) };

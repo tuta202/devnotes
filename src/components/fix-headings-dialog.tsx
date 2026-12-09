@@ -6,11 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { fixHeadingLevels } from "@/lib/heading-levels";
 
-/**
- * "Fix heading levels": shows the headings of the note before and after they are put at consistent levels, and changes the editor only when
- * the person chooses "Apply". It is plain code (no AI, no allowance, works without a key). Only the "#"s of the headings change; the text is
- * the same, and an “Undo heading fix” button puts the old levels back.
- */
+/** Plain code (no AI, no allowance). Only the "#"s change, and "Undo heading fix" puts the old levels back. */
 export function FixHeadingsDialog({ open, onClose, content, onApply }: { open: boolean; onClose: () => void; content: string; onApply: (text: string) => void }) {
   const fix = useMemo(() => (open ? fixHeadingLevels(content) : null), [open, content]);
 
