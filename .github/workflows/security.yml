@@ -44,7 +44,7 @@ jobs:
       - name: Set up the Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.5.0
 
       - name: Start a local Supabase (applies every migration)
         # Only what the test needs: database, auth, API and storage.
