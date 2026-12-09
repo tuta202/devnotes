@@ -1,60 +1,9 @@
 // `npm run check:security`: black-box access test against the LOCAL stack. A (the owner), B (another person) and someone signed out: every attempt by B to reach A's notes, history, schedule, quiz, series or images, to publish, or to take a shared slug must fail. Run it after any change to RLS, grants or functions. It refuses anything but localhost.
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { localStack } from "./lib/check-kit.mjs";
 
-const env = Object.fromEntries(
-  readFileSync(new URL("../.env.local", import.meta.url), "utf8")
-    .split("\n").filter((l) => l.includes("="))
-    .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]),
-);
-const URL_ = env.NEXT_PUBLIC_SUPABASE_URL;
-const KEY = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const SERVICE_KEY = env.SUPABASE_SERVICE_ROLE_KEY;
-if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(URL_ ?? "")) {
-  console.error(`Refusing to run: NEXT_PUBLIC_SUPABASE_URL is "${URL_}", not a local Supabase.`);
-  process.exit(2);
-}
-if (!KEY || !SERVICE_KEY) {
-  console.error("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and SUPABASE_SERVICE_ROLE_KEY (local) are needed in .env.local.");
-  process.exit(2);
-}
-const DB_CONTAINER = process.env.SUPABASE_DB_CONTAINER ?? "supabase_db_devnotes";
-const sql = (s) => execFileSync("docker", ["exec", "-i", DB_CONTAINER, "psql", "-U", "postgres", "-d", "postgres", "-At", "-F", " ", "-c", s]).toString().trim();
-
-async function call(method, path, { token, body, headers = {}, raw } = {}) {
-  const r = await fetch(`${URL_}${path}`, {
-    method,
-    // A content type only when there is a body: the Storage API rejects "application/json" with an empty body (which would make a refused delete look refused).
-    headers: { apikey: KEY, Authorization: `Bearer ${token ?? KEY}`, ...(body ? { "Content-Type": "application/json" } : {}), ...headers },
-    body: raw ?? (body ? JSON.stringify(body) : undefined),
-  });
-  const text = await r.text();
-  let json;
-  try { json = JSON.parse(text); } catch { json = text; }
-  return { status: r.status, json };
-}
-const short = (x) => (JSON.stringify(x) ?? "").slice(0, 160);
-const denied = (r) => r.status >= 400;
-const emptyOrDenied = (r) => r.status >= 400 || (Array.isArray(r.json) && r.json.length === 0);
-let failed = 0;
-function check(name, ok, detail) {
-  if (!ok) failed++;
-  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  <-- ${short(detail)}`}`);
-}
+const { serviceKey: SERVICE_KEY, sql, call, denied, emptyOrDenied, check, signUp, dropUsers, done } = localStack("supabase_db_devnotes");
 const REP = { Prefer: "return=representation" };
-// A 1x1 PNG, enough for the bucket (it only accepts images).
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-
-// Self sign-up is switched off, so test accounts are made the way a server would: through the Admin API.
-async function signUp(prefix) {
-  const email = `${prefix}-${Date.now()}@example.test`;
-  const password = "Test-pass-12345";
-  const made = await call("POST", "/auth/v1/admin/users", { token: SERVICE_KEY, body: { email, password, email_confirm: true } });
-  if (!made.json.id) throw new Error(`could not create test account: ${short(made)}`);
-  const login = await call("POST", "/auth/v1/token?grant_type=password", { body: { email, password } });
-  if (!login.json.access_token) throw new Error(`test account could not sign in: ${short(login)}`);
-  return { token: login.json.access_token, refresh: login.json.refresh_token, uid: made.json.id, email };
-}
 
 const created = [];
 const objects = [];
@@ -532,10 +481,7 @@ try {
   for (const path of objects) {
     try { await call("DELETE", `/storage/v1/object/note-images/${path}`, { token: SERVICE_KEY }); } catch { /* best effort */ }
   }
-  for (const id of created) {
-    try { sql(`delete from auth.users where id='${id}'`); } catch { /* best effort */ }
-  }
+  dropUsers(created);
 }
 
-console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) FAILED.`);
-process.exit(failed === 0 ? 0 : 1);
+done();

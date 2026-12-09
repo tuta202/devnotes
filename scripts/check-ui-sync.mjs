@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const SHARED = [
   "scripts/check-ui-sync.mjs",
+  "scripts/lib/backup-kit.mts",
+  "scripts/lib/check-kit.mjs",
   "src/components/ui/badge.tsx",
   "src/components/ui/button.tsx",
   "src/components/ui/card.tsx",
