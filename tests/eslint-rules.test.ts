@@ -52,3 +52,8 @@ tester.run("form-through-use-submit", rule("form-through-use-submit"), {
     },
   ],
 });
+
+tester.run("form-post-fallback", rule("form-post-fallback"), {
+  valid: ['const a = <form method="post" onSubmit={submit} />;', "const a = <form action={save} />;", "const a = <form onSubmit={submit} action={save} />;"],
+  invalid: [{ code: "const a = <form onSubmit={submit} className=\"x\" />;", errors: [{ messageId: "post" }] }],
+});

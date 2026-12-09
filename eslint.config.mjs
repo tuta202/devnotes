@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
       "local/disable-needs-reason": "error",
       "local/no-zero-timeout": "error",
       "local/tailwind-literal": "error",
+      "local/form-post-fallback": "error",
     },
   },
   globalIgnores([

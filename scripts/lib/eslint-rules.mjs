@@ -106,11 +106,31 @@ const formThroughUseSubmit = {
   },
 };
 
+const formPostFallback = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      post: "A form sent by onSubmit needs method=\"post\": if it is submitted before the page's script has loaded, the browser sends it itself, and without it every field (a password too) ends up in the address bar.",
+    },
+  },
+  create(context) {
+    return {
+      JSXOpeningElement(node) {
+        if (node.name.type !== "JSXIdentifier" || node.name.name !== "form") return;
+        const has = (name) => node.attributes.some((a) => a.type === "JSXSpreadAttribute" || a.name?.name === name);
+        if (has("onSubmit") && !has("action") && !has("method")) context.report({ node, messageId: "post" });
+      },
+    };
+  },
+};
+
 export const localRules = {
   rules: {
     "disable-needs-reason": disableNeedsReason,
     "no-zero-timeout": noZeroTimeout,
     "tailwind-literal": tailwindLiteral,
     "form-through-use-submit": formThroughUseSubmit,
+    "form-post-fallback": formPostFallback,
   },
 };

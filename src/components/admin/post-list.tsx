@@ -324,7 +324,7 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
       </ul>
 
       <Dialog open={tagsOpen} onClose={() => setTagsOpen(false)} label="Change tags">
-        <form
+        <form method="post"
           className="space-y-4 p-6"
           onSubmit={(e) => {
             e.preventDefault();

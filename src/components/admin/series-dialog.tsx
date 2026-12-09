@@ -22,7 +22,7 @@ export function SeriesDialog({ open, onClose, count, titles, pending, onMove, on
   const posts = `${count} ${count === 1 ? "post" : "posts"}`;
   return (
     <Dialog open={open} onClose={onClose} label="Change series">
-      <form
+      <form method="post"
         className="space-y-4 p-6"
         onSubmit={(e) => {
           e.preventDefault();

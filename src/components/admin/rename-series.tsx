@@ -50,7 +50,7 @@ export function RenameSeries({ slug, title, disabledReason }: { slug: string; ti
         <IconEdit className="size-4" /> Rename
       </Button>
       <Dialog open={open} onClose={close} label="Rename series">
-        <form
+        <form method="post"
           className="space-y-4 p-6"
           onSubmit={(e) => {
             e.preventDefault();
