@@ -13,20 +13,17 @@ export function useNoteDraft({ noteId, initial, fields, dirty }: { noteId?: stri
   const ready = useRef(false);
   const checked = useRef<string | null>(null);
 
-  // Browser storage does not exist on the server, so it is read after the first paint (in a timer: the answer comes from outside React).
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      if (checked.current === storageKey) return; // once per post: a refresh after saving must not offer our own draft back
-      checked.current = storageKey;
-      const draft = readDraft(storageKey, Date.now());
-      if (draft && isWorthKeeping(draft.fields, initial)) {
-        setOffer(draft);
-        return;
-      }
-      removeDraft(storageKey);
-      ready.current = true;
-    }, 0);
-    return () => window.clearTimeout(timer);
+    if (checked.current === storageKey) return; // once per post: a refresh after saving must not offer our own draft back
+    checked.current = storageKey;
+    const draft = readDraft(storageKey, Date.now());
+    if (draft && isWorthKeeping(draft.fields, initial)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage can only be read after hydration
+      setOffer(draft);
+      return;
+    }
+    removeDraft(storageKey);
+    ready.current = true;
   }, [storageKey, initial]);
 
   const { title, slug, tags, content, series, order } = fields;

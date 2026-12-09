@@ -15,13 +15,19 @@ export function HistoryDialog({ noteId, open, onClose, onRestore }: { noteId: st
   const [revisions, setRevisions] = useState<RevisionRow[] | null>(null);
   const [revision, setRevision] = useState<Revision | null>(null);
   const [busy, setBusy] = useState(false);
+  const [wasOpen, setWasOpen] = useState(false);
+
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setRevision(null);
+      setBusy(true);
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- a fresh list each time it opens
-    setRevision(null);
-    setBusy(true);
     void loadRevisions(noteId).then((res) => {
       if (cancelled) return;
       setBusy(false);

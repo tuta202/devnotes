@@ -468,9 +468,8 @@ try {
   await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { bookmarked_at: null } });
 
   for (const fn of ["search_notes", "list_tags", "list_series"]) {
-    // These served the public pages; they stay until the clean-up migration, and must answer nothing in the meantime.
     r = await call("POST", `/rest/v1/rpc/${fn}`, { body: fn === "search_notes" ? { p_query: "secret", p_limit: 10 } : {} });
-    check(`rpc ${fn}: nothing to find (or already removed)`, denied(r) || (Array.isArray(r.json) && r.json.length === 0), r);
+    check(`rpc ${fn} (public pages, dropped by 20261212000200) does not exist`, r.status === 404, r);
   }
 } finally {
   try {

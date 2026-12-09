@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useEffectEvent, type RefObject } from "react";
 
 const ITEMS = '[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled]), [role="menuitemcheckbox"]:not([disabled])';
 
 /** The WAI-ARIA menu button pattern for the app's small menus. `root` wraps the button (aria-haspopup="menu") and the menu. */
 export function useMenu(open: boolean, close: () => void, root: RefObject<HTMLElement | null>) {
+  const onClose = useEffectEvent(close);
   useEffect(() => {
     if (!open) return;
     const items = () => [...(root.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])];
@@ -13,16 +14,16 @@ export function useMenu(open: boolean, close: () => void, root: RefObject<HTMLEl
     items()[0]?.focus();
 
     const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) close();
+      if (!root.current?.contains(e.target as Node)) onClose();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        close();
+        onClose();
         trigger()?.focus();
         return;
       }
       if (e.key === "Tab") {
-        close();
+        onClose();
         return;
       }
       if (!root.current?.contains(document.activeElement)) return;
@@ -44,7 +45,5 @@ export function useMenu(open: boolean, close: () => void, root: RefObject<HTMLEl
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-    // `close` is a fresh function each render; the menu only needs to be set up when it opens or closes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, root]);
 }

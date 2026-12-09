@@ -9,6 +9,7 @@ const SHARED = [
   "scripts/check-ui-sync.mjs",
   "scripts/lib/backup-kit.mts",
   "scripts/lib/check-kit.mjs",
+  "scripts/lib/eslint-rules.mjs",
   "src/components/ui/badge.tsx",
   "src/components/ui/button.tsx",
   "src/components/ui/card.tsx",
@@ -22,10 +23,12 @@ const SHARED = [
   "src/components/ui/skeleton.tsx",
   "src/components/ui/toast.tsx",
   "src/components/use-leave-warning.ts",
+  "src/components/use-menu.ts",
   "src/lib/cn.ts",
   "src/lib/paging.ts",
   "src/lib/theme-init.ts",
   "src/lib/theme.ts",
+  "tests/eslint-rules.test.ts",
 ];
 const TOKEN_FILE = "src/app/globals.css";
 const REPOS = ["cloud-cert-prep", "devnotes"];

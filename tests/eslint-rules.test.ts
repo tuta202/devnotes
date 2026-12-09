@@ -1,0 +1,54 @@
+import { RuleTester, type Rule } from "eslint";
+import { afterAll, describe, it } from "vitest";
+import { localRules } from "../scripts/lib/eslint-rules.mjs";
+
+Object.assign(RuleTester, { afterAll, describe, it, itOnly: it.only });
+
+const tester = new RuleTester({ languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } } });
+const rule = (name: keyof typeof localRules.rules) => localRules.rules[name] as unknown as Rule.RuleModule;
+
+tester.run("disable-needs-reason", rule("disable-needs-reason"), {
+  valid: ["// eslint-disable-next-line no-console -- logs on purpose\nconsole.log(1);", "// a comment about eslint-disable\nlet a;"],
+  invalid: [
+    { code: "// eslint-disable-next-line no-console\nconsole.log(1);", errors: [{ messageId: "reason" }] },
+    { code: "/* eslint-disable no-console */\nconsole.log(1);", errors: [{ messageId: "reason" }] },
+    { code: "const a = <div>{/* eslint-disable-next-line no-console */}</div>;", errors: [{ messageId: "reason" }] },
+  ],
+});
+
+tester.run("no-zero-timeout", rule("no-zero-timeout"), {
+  valid: ["setTimeout(f, 500);", "window.setTimeout(f, delay);", "clearTimeout(t);"],
+  invalid: [
+    { code: "setTimeout(f);", errors: [{ messageId: "zero" }] },
+    { code: "window.setTimeout(() => f(), 0);", errors: [{ messageId: "zero" }] },
+  ],
+});
+
+tester.run("tailwind-literal", rule("tailwind-literal"), {
+  valid: [
+    "const a = <div className={`p-2 ${extra}`} />;",
+    "const a = <div className={cn('p-2', open && 'bg-surface')} />;",
+    "const key = `devnotes-${version}`;",
+    "const msg = `rows[${i}] is empty`;",
+    "const css = sql`select ${x}`;",
+  ],
+  invalid: [
+    { code: "const a = <div className={`text-[${size}px]`} />;", errors: [{ messageId: "literal" }] },
+    { code: "const fs = `[font-size:calc(${scale}rem)]`;", errors: [{ messageId: "literal" }] },
+    { code: "const a = cn(`bg-${tone}-500`, 'p-2');", errors: [{ messageId: "literal" }] },
+    { code: "const a = <div className={`p-2 sm:grid-cols-${n}`} />;", errors: [{ messageId: "literal" }] },
+  ],
+});
+
+tester.run("form-through-use-submit", rule("form-through-use-submit"), {
+  valid: [
+    "function F() { const [s, action] = useActionState(f, null); const submit = useSubmit(action); return <form onSubmit={submit} />; }",
+    "function F() { return <form action={setDone.bind(null, id)} />; }",
+  ],
+  invalid: [
+    {
+      code: "function F() { const [s, formAction] = useActionState(f, null); return <form action={formAction} />; }",
+      errors: [{ messageId: "submit" }],
+    },
+  ],
+});
