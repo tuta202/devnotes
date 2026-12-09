@@ -413,6 +413,27 @@ try {
   r = await addHl(a, x.id, Array.from({ length: 200 }, (_, i) => hl(100 + i)));
   check("only the newest 200 are kept", r.status < 300 && stored(x.id).length === 200 && stored(x.id).at(-1).id === hl(299).id, stored(x.id).length);
 
+  // Copies of one passage: the highlight remembers which copy (`n`), so identical-looking copies are not taken for one highlight.
+  const copy = (id, n, extra = {}) => ({ id: `${id}-${stamp}`, quote: "same row", prefix: "| ", suffix: " |", t: 1, ...(n === undefined ? {} : { n }), ...extra });
+  r = await addHl(a, u.id, [copy("c0", 0), copy("c1", 1)]);
+  check("two copies of one passage (same quote and words before, other `n`) are both kept", r.status < 300 && stored(u.id).length === 2 && stored(u.id).map((h) => h.n).join() === "0,1", stored(u.id));
+  r = await addHl(a, u.id, [copy("c1b", 1)]);
+  check("…the same copy again is not added twice", r.status < 300 && stored(u.id).length === 2, stored(u.id));
+  r = await addHl(a, u.id, [copy("c-old")]);
+  check("…a highlight without `n` (made before it existed) still counts as the same passage", r.status < 300 && stored(u.id).length === 2, stored(u.id));
+  for (const [what, n] of [["below 0", -1], ["above 9999", 10000], ["not a whole number", 1.5], ["text", "1"], ["null", null]]) {
+    r = await addHl(a, u.id, [copy("bad", 5, { n })]);
+    check(`a bad occurrence number is refused (${what})`, denied(r) && stored(u.id).length === 2, r);
+  }
+  for (const field of ["id", "quote", "prefix", "suffix", "t"]) {
+    const without = copy("miss", 7);
+    delete without[field];
+    r = await addHl(a, u.id, [without]);
+    check(`a highlight with no ${field} at all is refused`, denied(r) && stored(u.id).length === 2, r);
+  }
+  r = await addHl(b, u.id, [copy("evil", 3)]);
+  check("B cannot add a copy to A's note either", denied(r) && stored(u.id).length === 2, r);
+
   console.log("== Search in your own notes ==");
   const search = (who, query, extra = {}) => who("POST", "/rest/v1/rpc/search_my_notes", { body: { p_query: query, ...extra } });
   const hasId = (r, id) => Array.isArray(r.json) && r.json.some((row) => row.id === id);

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { deleteHighlights, saveHighlights } from "@/app/admin/highlight-actions";
 import { useToast } from "@/components/ui/toast";
 import { loadHighlightDoc, storeHighlightDoc } from "@/lib/highlight-storage";
-import { addHighlight, joinPieces, locateHighlight, makeHighlight, removeHighlights, resolveOffset, type Highlight } from "@/lib/highlights";
+import { MAX_HIGHLIGHTS, addHighlight, findHighlight, joinPieces, makeHighlight, nextGeneration, removeHighlights, resolveOffset, type Highlight } from "@/lib/highlights";
 
 const NAME = "note-highlight";
 /** Text inside these is not part of the article's own words (formulas are drawn twice, diagrams are drawn by script, buttons are controls). */
@@ -60,6 +60,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
   const items = useRef<Highlight[]>([]);
   const itemsFor = useRef<string | null>(null);
   const painted = useRef<Painted[]>([]);
+  const healed = useRef<string | null>(null);
   // The effect owns the document listeners; the popup's buttons call its latest add/remove through these.
   const addRef = useRef<(start: number, end: number) => void>(() => {});
   const removeRef = useRef<(ids: string[]) => void>(() => {});
@@ -74,6 +75,18 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
     }
     const current = (): Highlight[] => (noteId !== undefined ? items.current : loadHighlightDoc(slug).items);
 
+    // Finding an edited passage costs far more than finding an unchanged one, so each answer is kept while the article's text stays the same.
+    let memoText = "";
+    const memo = new Map<string, ReturnType<typeof findHighlight>>();
+    function locate(text: string, h: Highlight) {
+      if (text !== memoText) {
+        memoText = text;
+        memo.clear();
+      }
+      if (!memo.has(h.id)) memo.set(h.id, findHighlight(text, h));
+      return memo.get(h.id) ?? null;
+    }
+
     function paint() {
       if (!root) return;
       const pieces = collectPieces(root);
@@ -81,7 +94,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       const lens = pieces.map((p) => p.text.length);
       const next: Painted[] = [];
       for (const h of current()) {
-        const at = locateHighlight(text, h);
+        const at = locate(text, h);
         const s = at && resolveOffset(starts, lens, at.start, "start");
         const e = at && resolveOffset(starts, lens, at.end, "end");
         if (!s || !e) continue;
@@ -93,6 +106,33 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       painted.current = next;
       if (next.length) CSS.highlights.set(NAME, new Highlight(...next.map((p) => p.range)));
       else CSS.highlights.delete(NAME);
+    }
+
+    // A passage the author has since reworded is saved again with its new words, so the next edit starts from the text as it is now. The new copy is saved before the old one is removed: a failure leaves both, never neither. Its id comes from the old one (nextGeneration), so two devices that do this at the same moment make the same copy and the database keeps one.
+    function heal() {
+      if (!root) return;
+      const { text } = joinPieces(collectPieces(root));
+      const swaps: { old: Highlight; fresh: Highlight }[] = [];
+      for (const h of current()) {
+        const at = locate(text, h);
+        const made = at?.moved ? makeHighlight(text, at.start, at.end, h.t) : null;
+        const id = nextGeneration(h.id);
+        if (made && id) swaps.push({ old: h, fresh: { ...made, id } });
+      }
+      // Near the limit the database would drop the oldest highlight to make room for the new copy: then the passage is only painted.
+      if (swaps.length === 0 || current().length + swaps.length > MAX_HIGHLIGHTS) return;
+      const swap = (list: Highlight[]) => list.map((h) => swaps.find((x) => x.old.id === h.id)?.fresh ?? h);
+      if (noteId === undefined) {
+        const doc = loadHighlightDoc(slug);
+        storeHighlightDoc(slug, { title: doc.title || title, items: swap(doc.items) });
+        return;
+      }
+      void saveHighlights(noteId, swaps.map((x) => x.fresh)).then((res) => {
+        if (!res.ok) return;
+        items.current = swap(items.current);
+        void deleteHighlights(noteId, swaps.map((x) => x.old.id));
+        paint();
+      });
     }
 
     function selectionOffsets(): { start: number; end: number; rect: DOMRect } | null {
@@ -218,6 +258,10 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
     }
 
     paint();
+    if (healed.current !== (noteId ?? slug)) {
+      healed.current = noteId ?? slug;
+      heal();
+    }
     document.addEventListener("selectionchange", onSelection);
     window.addEventListener("scroll", onSelection, { passive: true });
     window.addEventListener("resize", onSelection);

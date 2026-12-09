@@ -18,7 +18,7 @@ export async function saveHighlights(noteId: string, items: Highlight[]): Promis
   const { error } = await guard.supabase.rpc("add_note_highlights", { p_note_id: noteId, p_items: clean });
   if (error) {
     console.error("saveHighlights failed", error);
-    return { ok: false, error: "Could not save the highlight. It stays on this page until you reload." };
+    return { ok: false, error: "Could not save the highlight, so it was taken off. Try again." };
   }
   return { ok: true };
 }

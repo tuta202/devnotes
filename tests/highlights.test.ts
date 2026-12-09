@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   addHighlight,
+  findHighlight,
   highlightsToMarkdown,
   joinPieces,
-  locateHighlight,
   makeHighlight,
+  nextGeneration,
   parseHighlight,
   parseHighlightDoc,
   removeHighlights,
   resolveOffset,
+  similarity,
+  snapToWords,
 } from "@/lib/highlights";
 
 const A = {};
@@ -67,27 +70,120 @@ describe("makeHighlight", () => {
   });
 });
 
-describe("locateHighlight", () => {
+const spot = (text: string, h: Parameters<typeof findHighlight>[1]) => {
+  const f = findHighlight(text, h);
+  return f && { start: f.start, end: f.end };
+};
+
+describe("findHighlight: the quote itself", () => {
   it("finds the quote", () => {
     const text = "alpha beta gamma";
     const h = makeHighlight(text, 6, 10)!;
-    expect(locateHighlight(text, h)).toEqual({ start: 6, end: 10 });
+    expect(spot(text, h)).toEqual({ start: 6, end: 10 });
   });
 
   it("uses the surrounding words to pick the right one of several", () => {
     const text = "red apple here. green apple there. blue apple again.";
     const second = text.indexOf("apple", text.indexOf("green"));
     const h = makeHighlight(text, second, second + 5)!;
-    expect(locateHighlight(text, h)).toEqual({ start: second, end: second + 5 });
+    expect(spot(text, h)).toEqual({ start: second, end: second + 5 });
     // still the right one when text before it changed a little
     const edited = "A red apple here. green apple there. blue apple again.";
-    const found = locateHighlight(edited, h)!;
+    const found = spot(edited, h)!;
     expect(edited.slice(found.start - 6, found.end)).toBe("green apple");
   });
 
   it("returns null when the passage is gone", () => {
     const h = makeHighlight("alpha beta gamma", 6, 10)!;
-    expect(locateHighlight("something else entirely", h)).toBeNull();
+    expect(spot("something else entirely", h)).toBeNull();
+  });
+});
+
+describe("findHighlight: the same words in several places", () => {
+  const q = "Restart the service after changing the config.";
+  const sections = (redis = `Edit redis.conf. ${q} Done.`) => `## Nginx\nEdit nginx.conf. ${q} Done.\n\n## Redis\n${redis}\n\n## Postgres\nEdit pg.conf. ${q} Done.`;
+  const nth = (text: string, n: number) => {
+    let i = -1;
+    for (let k = 0; k <= n; k++) i = text.indexOf(q, i + 1);
+    return i;
+  };
+
+  it("highlights only the copy that was chosen, not every copy", () => {
+    const t = sections();
+    const h = makeHighlight(t, nth(t, 1), nth(t, 1) + q.length)!;
+    expect(h.n).toBe(1);
+    expect(spot(t, h)).toEqual({ start: nth(t, 1), end: nth(t, 1) + q.length });
+  });
+
+  it("still finds the chosen copy when text around it was edited", () => {
+    const t = sections();
+    const h = makeHighlight(t, nth(t, 1), nth(t, 1) + q.length)!;
+    const edited = t.replace("Edit redis.conf.", "Edit the redis.conf file.");
+    const found = spot(edited, h)!;
+    expect(edited.slice(found.start - 30, found.start)).toContain("redis.conf");
+    expect(edited.slice(found.start, found.end)).toBe(q);
+  });
+
+  it("does not hand the highlight to another copy when the chosen copy is deleted", () => {
+    const t = sections();
+    const h = makeHighlight(t, nth(t, 1), nth(t, 1) + q.length)!;
+    expect(findHighlight(sections("Edit redis.conf. Done."), h)).toBeNull();
+  });
+
+  it("follows the chosen copy when it was reworded while another copy stays as it was", () => {
+    const t = sections();
+    const h = makeHighlight(t, nth(t, 1), nth(t, 1) + q.length)!;
+    const edited = sections(`Edit redis.conf. Restart the service after changing the settings. Done.`);
+    const found = findHighlight(edited, h)!;
+    expect(found.moved).toBe(true);
+    expect(edited.slice(found.start, found.end)).toBe("Restart the service after changing the settings.");
+  });
+
+  it("tells copies with exactly the same surroundings apart by their number", () => {
+    const row = `| ${q} |`;
+    const t = [row, row, row, row].join("\n");
+    const at = (n: number) => {
+      let i = -1;
+      for (let k = 0; k <= n; k++) i = t.indexOf(q, i + 1);
+      return i;
+    };
+    let items: ReturnType<typeof makeHighlight>[] = [];
+    for (const n of [0, 1, 2, 3]) items = [...items, makeHighlight(t, at(n), at(n) + q.length, n + 1)!];
+    expect(items.map((h) => h!.n)).toEqual([0, 1, 2, 3]);
+    let kept: NonNullable<(typeof items)[number]>[] = [];
+    for (const h of items) kept = addHighlight(kept, h!);
+    expect(kept).toHaveLength(4);
+    expect(kept.map((h) => spot(t, h)!.start)).toEqual([0, 1, 2, 3].map(at));
+  });
+
+  it("keeps the old rule for a highlight made before copies were numbered", () => {
+    const old = { id: "o", quote: "same", prefix: "| ", suffix: " |", t: 1 };
+    expect(addHighlight([old], { ...old, id: "n", n: 1 })).toHaveLength(1);
+    expect(addHighlight([{ ...old, n: 0 }], { ...old, id: "n", n: 1 })).toHaveLength(2);
+    expect(addHighlight([{ ...old, n: 1 }], { ...old, id: "n", n: 1 })).toHaveLength(1);
+  });
+
+  it("still finds a unique passage that was moved elsewhere", () => {
+    const t = "Intro text here.\nBridge has no DNS so names fail.\nOther text.";
+    const h = makeHighlight(t, t.indexOf("Bridge"), t.indexOf("fail.") + 5)!;
+    const moved = "Intro text here.\nOther text.\nBridge has no DNS so names fail.";
+    expect(spot(moved, h)).toEqual({ start: moved.indexOf("Bridge"), end: moved.indexOf("fail.") + 5 });
+  });
+});
+
+describe("occurrence number and generations", () => {
+  it("is kept by parseHighlight when it is a whole number from 0 to 9999, dropped otherwise", () => {
+    const base = { id: "a", quote: "q", prefix: "", suffix: "", t: 1 };
+    expect(parseHighlight({ ...base, n: 3 })?.n).toBe(3);
+    for (const n of [-1, 10000, 1.5, "2", null, Infinity]) expect(parseHighlight({ ...base, n })).toEqual(base);
+  });
+
+  it("gives the same new id on every device, counting up", () => {
+    expect(nextGeneration("abc123")).toBe("abc123~1");
+    expect(nextGeneration("abc123~1")).toBe("abc123~2");
+    expect(nextGeneration("abc123~998")).toBe("abc123~999");
+    expect(nextGeneration("abc123~999")).toBeNull();
+    expect(nextGeneration("x".repeat(40))).toBeNull();
   });
 });
 
@@ -148,5 +244,102 @@ describe("parseHighlight (one highlight from somewhere untrusted)", () => {
     for (const bad of [null, "x", 5, [], {}, { ...good, quote: "   " }, { ...good, id: "" }, { ...good, t: "1" }, { ...good, t: NaN }, { ...good, prefix: "x".repeat(65) }, { ...good, quote: "q".repeat(2001) }]) {
       expect(parseHighlight(bad)).toBeNull();
     }
+  });
+});
+
+describe("snapToWords / makeHighlight", () => {
+  const text = "Containers cannot reach each other by name.";
+  it("takes a word cut in two whole, at either end", () => {
+    const start = text.indexOf("ntainers");
+    const end = text.indexOf("other") + 2;
+    expect(text.slice(...Object.values(snapToWords(text, start, end)) as [number, number])).toBe("Containers cannot reach each other");
+  });
+  it("leaves a selection that already ends on word edges alone", () => {
+    const start = text.indexOf("cannot");
+    expect(snapToWords(text, start, start + "cannot".length)).toEqual({ start, end: start + 6 });
+  });
+  it("works with Vietnamese letters", () => {
+    const vi = "Mạng bridge không có DNS nội bộ.";
+    const h = makeHighlight(vi, vi.indexOf("ông có"), vi.indexOf("DNS") + 2)!;
+    expect(h.quote).toBe("không có DNS");
+  });
+  it("cuts Chinese and Japanese by words, not by the whole run of characters", () => {
+    const zh = "我们今天学习网络桥接和容器的名字解析。";
+    const h = makeHighlight(zh, zh.indexOf("天学"), zh.indexOf("天学") + 2)!;
+    expect(h.quote.length).toBeLessThan(zh.length / 2);
+    expect(h.quote).toContain("天学");
+  });
+  it("does not widen a selection that already stops on a word edge", () => {
+    const t = "alpha beta gamma";
+    expect(snapToWords(t, 6, 10)).toEqual({ start: 6, end: 10 });
+  });
+  it("trims spaces before widening", () => {
+    const h = makeHighlight(text, text.indexOf(" each ot"), text.indexOf("other") + 2)!;
+    expect(h.quote).toBe("each other");
+  });
+});
+
+describe("findHighlight", () => {
+  const text = "Bridge is the default network. Containers on the default bridge cannot reach each other by name, because it has no DNS.";
+  const start = text.indexOf("the default bridge");
+  const h = makeHighlight(text, start, text.indexOf(" by name"))!;
+
+  it("finds an unchanged passage exactly", () => {
+    expect(findHighlight(text, h)).toEqual({ start, end: start + h.quote.length, moved: false });
+  });
+
+  it("finds a passage where a word was changed", () => {
+    const edited = text.replace("cannot reach", "cannot find");
+    const found = findHighlight(edited, h)!;
+    expect(found.moved).toBe(true);
+    expect(edited.slice(found.start, found.end)).toBe("the default bridge cannot find each other");
+  });
+
+  it("finds a passage whose first words were rewritten, from the words around it", () => {
+    const edited = text.replace("the default bridge cannot", "a plain bridge can't");
+    const found = findHighlight(edited, h)!;
+    expect(found).not.toBeNull();
+    expect(edited.slice(found.start, found.end)).toBe("a plain bridge can't reach each other");
+  });
+
+  it("gives up when the passage was rewritten completely", () => {
+    const edited = text.replace("the default bridge cannot reach each other", "networks made by hand are a different story");
+    expect(findHighlight(edited, h)).toBeNull();
+  });
+
+  it("does not guess for short quotes", () => {
+    const list = "set the value, get the value, put the value, let the value";
+    const short = makeHighlight(list, list.indexOf("put"), list.indexOf("put") + "put the value".length)!;
+    expect(findHighlight(list.replace("put the value, ", ""), short)).toBeNull();
+  });
+
+  it("does not move a deleted list item's highlight to the item next to it", () => {
+    const steps = "Step one: install the package with npm.\nStep two: install the package with pip.\nStep three: install the package with cargo.";
+    const two = makeHighlight(steps, steps.indexOf("Step two"), steps.indexOf("pip.") + 4)!;
+    expect(findHighlight(steps.replace("Step two: install the package with pip.\n", ""), two)).toBeNull();
+    const reworded = steps.replace("with pip", "using pip");
+    const found = findHighlight(reworded, two)!;
+    expect(reworded.slice(found.start, found.end)).toBe("Step two: install the package using pip.");
+  });
+
+  it("does not move a deleted command's highlight to the same command next to it", () => {
+    const cmds = "Run docker network create mynet to make a bridge. Run docker network create other to make a bridge. Done.";
+    const first = makeHighlight(cmds, 0, cmds.indexOf(" Run docker network create other"))!;
+    expect(findHighlight(cmds.replace("Run docker network create mynet to make a bridge. ", ""), first)).toBeNull();
+  });
+
+  it("follows a passage whose last word changed (a negation removed)", () => {
+    const t = "The host network has no isolation and ports are not mapped at all.";
+    const hl = makeHighlight(t, t.indexOf("has no"), t.indexOf(" at all"))!;
+    const edited = t.replace("are not mapped", "are mapped");
+    const found = findHighlight(edited, hl)!;
+    expect(edited.slice(found.start, found.end)).toBe("has no isolation and ports are mapped");
+  });
+});
+
+describe("similarity", () => {
+  it("is 1 for the same text and low for unrelated text", () => {
+    expect(similarity("each other", "each other")).toBe(1);
+    expect(similarity("each other", "zzzz qqqq")).toBeLessThan(0.2);
   });
 });

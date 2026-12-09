@@ -5,6 +5,20 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added (Highlights: whole words, and highlights that survive edits)
+- **Highlights take whole words**: a selection that stops inside a word ("each ot|her") is widened to the word (`snapToWords`, Vietnamese letters included).
+- **A reworded passage is found again** (`findHighlight`): when the exact quote is gone, the passage is looked for between what is left of its own first and last words or the words around it, and kept when it is still at least 60% the same text. It is then saved again with its new words (the new copy before the old one is removed), so the next edit starts from the text as it is now. A passage rewritten completely is still not shown, and so is the highlight of a deleted passage whose look-alike neighbour is left (a list item, a repeated command): it is never moved onto the neighbour. Quotes under 16 characters are only found exactly, and found positions are kept while the article's text is unchanged (200 highlights in a 55,000-character post: 8 ms when unchanged, under 0.3 s when all of them were edited).
+
+### Added (Highlights: the same words in several places)
+- **A highlight stays on the copy you chose.** The same sentence in three sections is highlighted only where you selected it: the place is found by the words around it, and a highlight made on a deleted copy is no longer handed to another copy (`findHighlight` weighs every candidate, wrong guesses give no highlight). A reworded copy is still followed while an untouched copy of the old wording stands elsewhere.
+- **Copies with exactly the same surroundings** (rows of a table, a repeated command) can all be highlighted: a highlight now carries `n`, how many copies of its quote came before it. Before, the second was dropped as "already there". New migration `20261223000100_highlight_occurrence.sql` (additive, apply before deploying; without it `n` is simply not saved).
+- **The database refuses a highlight with a missing field** (no `quote`, `id`, `prefix`, `suffix` or `t`): the old checks compared `null <> 'string'`, which is null, not true, so such a highlight was stored. `check:security` has cases for it, run against the old function too (they fail there).
+- **Chinese and Japanese**: widening to whole words uses the browser's word rules (`Intl.Segmenter`), so a short selection is not stretched over the whole run of characters.
+- **Saving a reworded highlight again gives the same new id on every device** (`nextGeneration`), so two devices that do it at the same moment agree on one copy.
+
+### Fixed (Highlights)
+- A highlight that failed to save said it "stays on this page until you reload" although it was taken off at once; the message now says what happens.
+
 ### Fixed (Quiz: honest counts of what was written and not saved)
 - **"… left out because they did not match the post" no longer counts the extra questions.** The AI is asked for more questions than are kept (fill-in-the-blank about 50% more, the others about 20%), and the count was *written − saved*, so good questions cut only because enough were found were reported as not matching the post. Each kind now reports three separate numbers: failed the app's own checks (`dropped`), failed the AI check of the answer (`unconfirmed`), and passed every check but was not needed (`surplus`, shown as plain information, not a warning). Bad questions are always removed before the extra ones are cut.
 - **Multiple-choice: every suggested question is checked before the cut.** `processChoice` used to stop as soon as it had enough, so the questions after that were counted as failures without being checked. Open questions: what the model returns beyond the number asked for is now checked and counted too, instead of being cut unseen.
