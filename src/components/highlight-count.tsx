@@ -110,13 +110,13 @@ export function HighlightCount({ initial }: { initial?: Highlight[] }) {
                     }}
                     className="block w-full rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-surface-2"
                   >
-                    <span className="line-clamp-2 text-meta font-medium text-fg">{r.quote}</span>
-                    {r.note && <span className="mt-0.5 line-clamp-3 block whitespace-pre-wrap text-meta text-fg-muted">{r.note}</span>}
+                    <span className="line-clamp-1 text-meta font-medium text-fg">{r.quote}</span>
+                    {r.note && <span className="mt-0.5 line-clamp-2 whitespace-pre-line text-meta text-fg-muted">{r.note}</span>}
                   </button>
                 ) : (
                   <div className="px-2.5 py-1.5">
-                    <span className="line-clamp-2 text-meta font-medium text-fg">{r.quote}</span>
-                    {r.note && <span className="mt-0.5 line-clamp-3 block whitespace-pre-wrap text-meta text-fg-muted">{r.note}</span>}
+                    <span className="line-clamp-1 text-meta font-medium text-fg">{r.quote}</span>
+                    {r.note && <span className="mt-0.5 line-clamp-2 whitespace-pre-line text-meta text-fg-muted">{r.note}</span>}
                     <span className="mt-1 flex items-center gap-3 text-label text-fg-muted">
                       This passage is no longer in the post.
                       <button type="button" onClick={() => actions?.remove(r.id)} className="font-semibold text-danger-fg underline-offset-2 hover:underline">
