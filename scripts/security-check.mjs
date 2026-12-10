@@ -413,6 +413,36 @@ try {
   r = await addHl(a, x.id, Array.from({ length: 200 }, (_, i) => hl(100 + i)));
   check("only the newest 200 are kept", r.status < 300 && stored(x.id).length === 200 && stored(x.id).at(-1).id === hl(299).id, stored(x.id).length);
 
+  // Notes on highlights: written while reading, changed through their own function.
+  const setNote = (who, noteId, id, note) => who("POST", "/rest/v1/rpc/set_note_highlight_note", { body: { p_note_id: noteId, p_id: id, p_note: note } });
+  const noteOf = (noteId, id) => stored(noteId).find((h) => h.id === id)?.note;
+  r = await setNote(a, x.id, hl(100).id, "what it means");
+  check("A writes a note on one of their highlights", r.status < 300 && noteOf(x.id, hl(100).id) === "what it means" && stored(x.id).length === 200, r);
+  r = await addHl(a, x.id, [hl(300)]);
+  check("…past 200 the oldest highlight without a note goes, not the one with a note", r.status < 300 && stored(x.id).length === 200 && noteOf(x.id, hl(100).id) === "what it means" && !stored(x.id).some((h) => h.id === hl(101).id) && stored(x.id).at(-1).id === hl(300).id, stored(x.id).length);
+  r = await setNote(a, x.id, hl(100).id, "  a changed note \n");
+  check("…the note can be changed (and is trimmed)", r.status < 300 && noteOf(x.id, hl(100).id) === "a changed note", r);
+  r = await setNote(b, x.id, hl(100).id, "B was here");
+  check("B cannot write a note on A's highlight", denied(r) && noteOf(x.id, hl(100).id) === "a changed note", r);
+  r = await call("POST", "/rest/v1/rpc/set_note_highlight_note", { body: { p_note_id: x.id, p_id: hl(100).id, p_note: "anon" } });
+  check("a visitor who is not signed in cannot write one", denied(r) && noteOf(x.id, hl(100).id) === "a changed note", r);
+  r = await setNote(a, x.id, hl(100).id, "n".repeat(501));
+  check("a note of 501 characters is refused", denied(r) && noteOf(x.id, hl(100).id) === "a changed note", r);
+  r = await setNote(a, x.id, `nope-${stamp}`, "x");
+  check("a note on a highlight that is not there is refused", denied(r), r);
+  r = await setNote(a, x.id, "i".repeat(41), "x");
+  check("…and so is an id that is too long", denied(r), r);
+  r = await setNote(a, u.id, hl(1).id, "x");
+  check("A cannot use one note's id on another of their notes", denied(r), r);
+  r = await setNote(a, x.id, hl(100).id, "   ");
+  check("a blank text takes the note off", r.status < 300 && noteOf(x.id, hl(100).id) === undefined && stored(x.id).some((h) => h.id === hl(100).id), stored(x.id).find((h) => h.id === hl(100).id));
+  r = await addHl(a, x.id, [hl(301, { note: "  looked up  " }), hl(302, { note: "   " })]);
+  check("a highlight can come with its note (trimmed), a blank one is left out", r.status < 300 && noteOf(x.id, hl(301).id) === "looked up" && noteOf(x.id, hl(302).id) === undefined, r);
+  for (const [what, note] of [["501 characters", "n".repeat(501)], ["a number", 5], ["null", null], ["a list", ["x"]]]) {
+    r = await addHl(a, x.id, [hl(303, { note })]);
+    check(`a bad note is refused (${what})`, denied(r) && !stored(x.id).some((h) => h.id === hl(303).id), r);
+  }
+
   // Copies of one passage: the highlight remembers which copy (`n`), so identical-looking copies are not taken for one highlight.
   const copy = (id, n, extra = {}) => ({ id: `${id}-${stamp}`, quote: "same row", prefix: "| ", suffix: " |", t: 1, ...(n === undefined ? {} : { n }), ...extra });
   r = await addHl(a, u.id, [copy("c0", 0), copy("c1", 1)]);

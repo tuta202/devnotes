@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   addHighlight,
+  cleanNote,
   findHighlight,
+  keepMost,
   joinPieces,
   makeHighlight,
   nextGeneration,
@@ -11,6 +13,7 @@ import {
   resolveOffset,
   trackLost,
   snapToWords,
+  withNote,
 } from "@/lib/highlights";
 
 const A = {};
@@ -354,5 +357,65 @@ describe("trackLost (highlights whose passage has been gone for 30 days)", () =>
   it("forgets what is no longer a highlight, and does not trust a date in the future", () => {
     expect(trackLost({ gone: t0 }, items, new Set(["a", "b", "c"]), t0).since).toEqual({});
     expect(trackLost({ b: t0 + 99 * DAY }, items, new Set(["a", "c"]), t0).forget).toEqual([]);
+  });
+});
+
+describe("notes on highlights", () => {
+  const base = { id: "a", quote: "q", prefix: "", suffix: "", t: 1 };
+
+  it("cleanNote trims, allows 500 characters and refuses more or anything that is not text", () => {
+    expect(cleanNote("  a term\n")).toBe("a term");
+    expect(cleanNote("   ")).toBe("");
+    expect(cleanNote("x".repeat(500))).toBe("x".repeat(500));
+    expect(cleanNote("x".repeat(501))).toBeNull();
+    for (const v of [1, null, undefined, {}, []]) expect(cleanNote(v)).toBeNull();
+  });
+
+  it("parseHighlight keeps a note (trimmed), leaves a blank one out, and refuses a bad one", () => {
+    expect(parseHighlight({ ...base, note: " what it means " })).toEqual({ ...base, note: "what it means" });
+    expect(parseHighlight({ ...base, note: "   " })).toEqual(base);
+    expect(parseHighlight({ ...base, note: null })).toEqual(base);
+    expect(parseHighlight({ ...base, note: 5 })).toBeNull();
+    expect(parseHighlight({ ...base, note: "x".repeat(501) })).toBeNull();
+  });
+
+  it("a note survives the stored copy (parseHighlightDoc)", () => {
+    const doc = parseHighlightDoc(JSON.stringify({ title: "T", items: [{ ...base, note: "n" }] }));
+    expect(doc.items[0].note).toBe("n");
+  });
+
+  it("withNote sets, changes and removes the note of one highlight only", () => {
+    const list = [base, { ...base, id: "b", quote: "r" }];
+    const set = withNote(list, "a", "hello");
+    expect(set[0].note).toBe("hello");
+    expect(set[1]).toBe(list[1]);
+    expect(withNote(set, "a", "other")[0].note).toBe("other");
+    expect("note" in withNote(set, "a", null)[0]).toBe(false);
+    expect(withNote(list, "zzz", "x")).toEqual(list);
+  });
+
+  it("past 200 the oldest highlight without a note goes first, and the order stays", () => {
+    const items = Array.from({ length: 200 }, (_, i) => ({ ...base, id: `h${i}`, quote: `q${i}`, t: i, ...(i === 0 ? { note: "keep me" } : {}) }));
+    const after = addHighlight(items, { ...base, id: "new", quote: "new", t: 999 });
+    expect(after).toHaveLength(200);
+    expect(after[0].id).toBe("h0");
+    expect(after.some((h) => h.id === "h1")).toBe(false);
+    expect(after.at(-1)?.id).toBe("new");
+    expect(after.map((h) => h.id)).toEqual(["h0", ...Array.from({ length: 198 }, (_, i) => `h${i + 2}`), "new"]);
+  });
+
+  it("when every highlight has a note the oldest goes, as before", () => {
+    const items = Array.from({ length: 201 }, (_, i) => ({ ...base, id: `h${i}`, quote: `q${i}`, t: i, note: "n" }));
+    const kept = keepMost(items);
+    expect(kept).toHaveLength(200);
+    expect(kept[0].id).toBe("h1");
+  });
+
+  it("trackLost never lets go of a highlight that has a note", () => {
+    const DAY = 86_400_000;
+    const items = [{ ...base, id: "plain" }, { ...base, id: "noted", note: "x" }];
+    const r = trackLost({ plain: 0, noted: 0 }, items, new Set(), 90 * DAY);
+    expect(r.forget).toEqual(["plain"]);
+    expect(r.since).toEqual({});
   });
 });

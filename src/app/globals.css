@@ -330,6 +330,8 @@ html[data-read-width="narrow"] #note-article { width: 100%; max-width: 44rem; ma
 
 /* Highlights the reader made (components/highlight-tools): painted with the CSS Custom Highlight API, the article's HTML is untouched. */
 ::highlight(note-highlight) { background-color: color-mix(in srgb, var(--warning) 38%, transparent); }
+/* One that carries a note: a little stronger, with a dotted underline. */
+::highlight(note-highlight-noted) { background-color: color-mix(in srgb, var(--warning) 52%, transparent); text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
 @media print {
   @page { margin: 16mm 14mm; }

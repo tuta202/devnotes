@@ -6,7 +6,7 @@
  * more than once (`n`, how many copies came before it, tells apart copies that look exactly alike). If the author has since
  * rewritten that passage the highlight simply is not shown (it stays in the list).
  */
-export type Highlight = { id: string; quote: string; prefix: string; suffix: string; t: number; n?: number };
+export type Highlight = { id: string; quote: string; prefix: string; suffix: string; t: number; n?: number; note?: string };
 export type HighlightDoc = { title: string; items: Highlight[] };
 
 export const HIGHLIGHT_KEY_PREFIX = "devnotes:hl:";
@@ -15,6 +15,7 @@ const MAX_QUOTE = 2000;
 export const MAX_HIGHLIGHTS = 200;
 const MAX_ITEMS = MAX_HIGHLIGHTS;
 const MAX_N = 9999;
+export const MAX_NOTE = 500;
 
 const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.length <= max ? v : null);
 
@@ -28,7 +29,16 @@ export function parseHighlight(v: unknown): Highlight | null {
   const suffix = str(o.suffix, CONTEXT * 2);
   if (!id || !quote?.trim() || prefix === null || suffix === null || typeof o.t !== "number" || !Number.isFinite(o.t)) return null;
   const n = typeof o.n === "number" && Number.isInteger(o.n) && o.n >= 0 && o.n <= MAX_N ? o.n : undefined;
-  return n === undefined ? { id, quote, prefix, suffix, t: o.t } : { id, quote, prefix, suffix, t: o.t, n };
+  const note = o.note === undefined || o.note === null ? undefined : cleanNote(o.note);
+  if (note === null) return null;
+  return { id, quote, prefix, suffix, t: o.t, ...(n === undefined ? {} : { n }), ...(note ? { note } : {}) };
+}
+
+/** A note as the database keeps it: trimmed, and left out when blank. null when it is not text or is too long. */
+export function cleanNote(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  return t.length <= MAX_NOTE ? t : null;
 }
 
 /** The stored value (JSON) as a document; anything unreadable gives an empty one. */
@@ -277,12 +287,36 @@ export function findHighlight(text: string, h: Highlight): { start: number; end:
   return pick && { start: pick.start, end: pick.end, moved: !pick.exact };
 }
 
-/** Adds a highlight unless the same passage is already highlighted; newest last, oldest dropped past the limit. */
-export function addHighlight(items: Highlight[], h: Highlight): Highlight[] {
-  // The same passage unless the copies are told apart by `n` (a highlight made before `n` existed counts as any copy with the same words around it).
-  if (items.some((x) => x.quote === h.quote && x.prefix === h.prefix && (x.n === undefined || h.n === undefined || x.n === h.n))) return items;
-  return [...items, h].slice(-MAX_ITEMS);
+/** At most MAX_ITEMS, in their order: those with a note stay, and then the newest (the same rule the database follows). */
+export function keepMost(items: Highlight[]): Highlight[] {
+  if (items.length <= MAX_ITEMS) return items;
+  const keep = new Set(
+    items
+      .map((h, i) => ({ h, i }))
+      .sort((a, b) => Number(!!b.h.note) - Number(!!a.h.note) || b.i - a.i)
+      .slice(0, MAX_ITEMS)
+      .map((x) => x.i),
+  );
+  return items.filter((_, i) => keep.has(i));
 }
+
+/** The same passage: the same quote and words before it, unless `n` tells copies apart (a highlight made before `n` existed counts as any copy with the same words around it). */
+export const sameSpot = (a: Highlight, b: Highlight) => a.quote === b.quote && a.prefix === b.prefix && (a.n === undefined || b.n === undefined || a.n === b.n);
+
+/** Adds a highlight unless the same passage is already highlighted; newest last, past the limit the oldest without a note goes. */
+export function addHighlight(items: Highlight[], h: Highlight): Highlight[] {
+  if (items.some((x) => sameSpot(x, h))) return items;
+  return keepMost([...items, h]);
+}
+
+/** The highlight with a new note (none when blank). */
+export const withNote = (items: Highlight[], id: string, note: string | null): Highlight[] =>
+  items.map((h) => {
+    if (h.id !== id) return h;
+    const next = { ...h };
+    delete next.note;
+    return note ? { ...next, note } : next;
+  });
 
 export const removeHighlights = (items: Highlight[], ids: string[]): Highlight[] => items.filter((h) => !ids.includes(h.id));
 
@@ -291,13 +325,13 @@ export const LOST_DAYS = 30;
 
 /**
  * Highlights whose passage has been out of the article for LOST_DAYS: nothing paints them and nobody can reach them, yet each keeps one of
- * the 200 places. `since` is when this browser first saw each one missing (kept between visits); one that is found again starts over.
+ * the 200 places. A highlight with a note is not one of them: it is listed under the article instead, until the reader removes it. `since` is when this browser first saw each one missing (kept between visits); one that is found again starts over.
  */
 export function trackLost(since: Record<string, number>, items: Highlight[], visible: ReadonlySet<string>, now: number): { since: Record<string, number>; forget: string[] } {
   const next: Record<string, number> = {};
   const forget: string[] = [];
   for (const h of items) {
-    if (visible.has(h.id)) continue;
+    if (visible.has(h.id) || h.note) continue; // one with a note is never let go: the reader wrote it
     const first = Math.min(since[h.id] ?? now, now);
     if (now - first >= LOST_DAYS * DAY_MS) forget.push(h.id);
     else next[h.id] = first;

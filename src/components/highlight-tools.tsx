@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { deleteHighlights, saveHighlights } from "@/app/admin/highlight-actions";
+import { createPortal } from "react-dom";
+import { deleteHighlights, saveHighlights, setHighlightNote } from "@/app/admin/highlight-actions";
+import { Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { loadHighlightDoc, loadLostSince, storeHighlightDoc, storeLostSince } from "@/lib/highlight-storage";
-import { MAX_HIGHLIGHTS, addHighlight, findHighlight, joinPieces, makeHighlight, nextGeneration, removeHighlights, resolveOffset, trackLost, type Highlight } from "@/lib/highlights";
+import { MAX_HIGHLIGHTS, MAX_NOTE, addHighlight, cleanNote, findHighlight, joinPieces, makeHighlight, nextGeneration, removeHighlights, resolveOffset, sameSpot, trackLost, withNote, type Highlight } from "@/lib/highlights";
 
 const NAME = "note-highlight";
+/** A highlight that carries a note is painted a little stronger, so the reader can tell which ones to click. */
+const NOTED = "note-highlight-noted";
 /** Text inside these is not part of the article's own words (formulas are drawn twice, diagrams are drawn by script, buttons are controls). */
 const SKIP = ".katex, [data-mermaid], [data-hl-skip], script, style, button, svg";
 const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, figcaption, figure, div";
@@ -22,7 +26,19 @@ function isLayoutWhitespace(node: Text): boolean {
 
 type Piece = { node: Text; text: string; block: Element | null };
 type Painted = { id: string; range: Range };
-type Floating = { kind: "add"; top: number; left: number; start: number; end: number } | { kind: "remove"; top: number; left: number; ids: string[] };
+type Row = { id: string; quote: string; note: string };
+type Floating =
+  | { kind: "add"; top: number; left: number; start: number; end: number; under: number }
+  // A click on highlighted text: what is there, with its notes.
+  | { kind: "open"; top: number; left: number; rows: Row[] }
+  // Writing a note: for a highlight that exists (`id`) or for one that is only made when the note is saved (`draft`).
+  | { kind: "edit"; top: number; left: number; quote: string; text: string; id?: string; draft?: Highlight };
+
+const POPUP_WIDTH = 300;
+const EDITOR_HEIGHT = 200;
+/** Where the note editor goes for a selection: under it, or above it when there is no room below (so it never covers the words it is about). */
+const editorTop = (rect: { top: number; bottom: number }) => (rect.bottom + 8 + EDITOR_HEIGHT <= window.innerHeight ? rect.bottom + 8 : Math.max(8, rect.top - EDITOR_HEIGHT - 8));
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
 
 function collectPieces(root: Element): Piece[] {
   const out: Piece[] = [];
@@ -56,6 +72,11 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
   const noteId = sync?.noteId;
   const initial = sync?.initial;
   const [float, setFloat] = useState<Floating | null>(null);
+  // Highlights with a note whose passage is no longer in the article: listed under it instead of being let go.
+  const [lost, setLost] = useState<Highlight[]>([]);
+  const noteBox = useRef<HTMLTextAreaElement>(null);
+  // The last save of the highlights, so a note on a highlight that was only just made waits until the database has it.
+  const pending = useRef<Promise<unknown>>(Promise.resolve());
   // The list of highlights while they are synced (the database's copy as the page was loaded, plus what was changed here since).
   const items = useRef<Highlight[]>([]);
   const itemsFor = useRef<string | null>(null);
@@ -64,6 +85,9 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
   // The effect owns the document listeners; the popup's buttons call its latest add/remove through these.
   const addRef = useRef<(start: number, end: number) => void>(() => {});
   const removeRef = useRef<(ids: string[]) => void>(() => {});
+  const startNoteRef = useRef<(start: number, end: number, at: { top: number; left: number }) => void>(() => {});
+  const editNoteRef = useRef<(id: string, at: { top: number; left: number }) => void>(() => {});
+  const saveNoteRef = useRef<(f: Extract<Floating, { kind: "edit" }>) => void>(() => {});
 
   useEffect(() => {
     const article = document.getElementById(articleId);
@@ -93,19 +117,29 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       const { text, starts } = joinPieces(pieces);
       const lens = pieces.map((p) => p.text.length);
       const next: Painted[] = [];
+      const plain: Range[] = [];
+      const noted: Range[] = [];
+      const missing: Highlight[] = [];
       for (const h of current()) {
         const at = locate(text, h);
         const s = at && resolveOffset(starts, lens, at.start, "start");
         const e = at && resolveOffset(starts, lens, at.end, "end");
-        if (!s || !e) continue;
+        if (!s || !e) {
+          if (h.note) missing.push(h);
+          continue;
+        }
         const range = document.createRange();
         range.setStart(pieces[s.index].node, s.offset);
         range.setEnd(pieces[e.index].node, e.offset);
         next.push({ id: h.id, range });
+        (h.note ? noted : plain).push(range);
       }
       painted.current = next;
-      if (next.length) CSS.highlights.set(NAME, new Highlight(...next.map((p) => p.range)));
-      else CSS.highlights.delete(NAME);
+      for (const [name, ranges] of [[NAME, plain], [NOTED, noted]] as const) {
+        if (ranges.length) CSS.highlights.set(name, new Highlight(...ranges));
+        else CSS.highlights.delete(name);
+      }
+      setLost((prev) => (prev.length === missing.length && prev.every((h, i) => h.id === missing[i].id && h.note === missing[i].note) ? prev : missing));
     }
 
     // A passage the author has since reworded is saved again with its new words, so the next edit starts from the text as it is now. The new copy is saved before the old one is removed: a failure leaves both, never neither. Its id comes from the old one (nextGeneration), so two devices that do this at the same moment make the same copy and the database keeps one.
@@ -117,7 +151,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
         const at = locate(text, h);
         const made = at?.moved ? makeHighlight(text, at.start, at.end, h.t) : null;
         const id = nextGeneration(h.id);
-        if (made && id) swaps.push({ old: h, fresh: { ...made, id } });
+        if (made && id) swaps.push({ old: h, fresh: { ...made, id, ...(h.note ? { note: h.note } : {}) } });
       }
       // Near the limit the database would drop the oldest highlight to make room for the new copy: then the passage is only painted.
       if (swaps.length === 0 || current().length + swaps.length > MAX_HIGHLIGHTS) return;
@@ -189,7 +223,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       frame = requestAnimationFrame(() => {
         frame = 0;
         const sel = selectionOffsets();
-        if (sel) setFloat({ kind: "add", ...place(sel.rect), start: sel.start, end: sel.end });
+        if (sel) setFloat({ kind: "add", ...place(sel.rect), start: sel.start, end: sel.end, under: editorTop(sel.rect) });
         else setFloat((f) => (f?.kind === "add" ? null : f));
       });
     }
@@ -199,7 +233,12 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       const ids = painted.current
         .filter(({ range }) => Array.from(range.getClientRects()).some((r) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom))
         .map((p) => p.id);
-      setFloat(ids.length ? { kind: "remove", top: e.clientY + 14, left: Math.min(window.innerWidth - 170, Math.max(8, e.clientX - 60)), ids } : null);
+      const rows = current()
+        .filter((h) => ids.includes(h.id))
+        .map((h) => ({ id: h.id, quote: h.quote, note: h.note ?? "" }));
+      const next: Floating | null = rows.length ? { kind: "open", top: e.clientY + 14, left: Math.min(window.innerWidth - POPUP_WIDTH, Math.max(8, e.clientX - 60)), rows } : null;
+      // A note being written is not thrown away by a click somewhere else in the article.
+      setFloat((f) => (f?.kind === "edit" ? f : next));
     }
 
     function onKey(e: KeyboardEvent) {
@@ -213,17 +252,13 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       }
     }
 
-    function add(start: number, end: number) {
-      if (!root) return;
-      const { text } = joinPieces(collectPieces(root));
-      const h = makeHighlight(text, start, end);
-      if (!h) return;
+    function commit(h: Highlight) {
       const before = current();
       const after = addHighlight(before, h);
       if (noteId !== undefined) {
         if (after !== before) {
           items.current = after;
-          void saveHighlights(noteId, [h]).then((res) => {
+          pending.current = saveHighlights(noteId, [h]).then((res) => {
             if (res.ok) return;
             items.current = removeHighlights(items.current, [h.id]);
             paint();
@@ -238,7 +273,64 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       setFloat(null);
       paint();
     }
+
+    function add(start: number, end: number) {
+      if (!root) return;
+      const { text } = joinPieces(collectPieces(root));
+      const h = makeHighlight(text, start, end);
+      if (h) commit(h);
+    }
+
+    // The note of a highlight that is already saved. It is shown at once; a failed save puts the old note back and says so.
+    function setNoteOf(id: string, note: string) {
+      const prev = current().find((h) => h.id === id)?.note ?? "";
+      if (prev === note) {
+        setFloat(null);
+        return;
+      }
+      if (noteId !== undefined) {
+        items.current = withNote(items.current, id, note || null);
+        pending.current = pending.current
+          .catch(() => undefined)
+          .then(() => setHighlightNote(noteId, id, note))
+          .then((res) => {
+            if (res.ok) return;
+            items.current = withNote(items.current, id, prev || null);
+            paint();
+            toast(res.error, "danger");
+          });
+      } else {
+        const doc = loadHighlightDoc(slug);
+        if (!storeHighlightDoc(slug, { title: doc.title || title, items: withNote(doc.items, id, note || null) })) {
+          toast("This browser would not save the note, so it was not changed. Try again.", "danger");
+          return;
+        }
+      }
+      setFloat(null);
+      paint();
+    }
+
     addRef.current = add;
+    startNoteRef.current = (start, end, at) => {
+      if (!root) return;
+      const { text } = joinPieces(collectPieces(root));
+      const h = makeHighlight(text, start, end);
+      if (!h) return;
+      // The passage is already highlighted: write on that highlight instead of making a second one.
+      const same = current().find((x) => sameSpot(x, h));
+      window.getSelection()?.removeAllRanges();
+      setFloat({ kind: "edit", ...at, quote: (same ?? h).quote, text: same?.note ?? "", ...(same ? { id: same.id } : { draft: h }) });
+    };
+    editNoteRef.current = (id, at) => {
+      const h = current().find((x) => x.id === id);
+      if (h) setFloat({ kind: "edit", ...at, quote: h.quote, text: h.note ?? "", id });
+    };
+    saveNoteRef.current = (f) => {
+      const note = cleanNote(f.text);
+      if (note === null) return;
+      if (f.draft) commit(note ? { ...f.draft, note } : f.draft);
+      else if (f.id) setNoteOf(f.id, note);
+    };
     removeRef.current = (ids) => {
       if (noteId !== undefined) {
         const gone = items.current.filter((h) => ids.includes(h.id));
@@ -292,7 +384,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
     root.addEventListener("click", onClick as EventListener);
     document.addEventListener("keydown", onKey);
     const dismiss = (e: MouseEvent) => {
-      if (!(e.target as Element).closest("[data-highlight-popup]")) setFloat((f) => (f?.kind === "remove" ? null : f));
+      if (!(e.target as Element).closest("[data-highlight-popup]")) setFloat((f) => (f?.kind === "open" ? null : f));
     };
     document.addEventListener("mousedown", dismiss);
     return () => {
@@ -304,29 +396,138 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", dismiss);
       CSS.highlights.delete(NAME);
+      CSS.highlights.delete(NOTED);
     };
   }, [slug, title, articleId, noteId, initial, toast]);
 
-  if (!float) return null;
+  const editing = float?.kind === "edit";
+  useEffect(() => {
+    const box = noteBox.current;
+    if (!editing || !box) return;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length); // typing goes after the words that are already there
+  }, [editing]);
+
+  const lostNotes =
+    lost.length > 0 && typeof document !== "undefined" ? document.getElementById(articleId) : null;
+  const panel = lostNotes
+    ? createPortal(
+        <section aria-label="Notes without a place" data-hl-skip className="mt-10 border-t border-border pt-6 print:hidden">
+          <h2 className="text-label font-semibold uppercase tracking-wide text-fg-muted">Notes whose passage is gone ({lost.length})</h2>
+          <p className="mt-1 text-meta text-fg-muted">The text was changed, so these can no longer be shown in it. They stay here until you remove them.</p>
+          <ul className="mt-4 space-y-3">
+            {lost.map((h) => (
+              <li key={h.id} className="rounded-xl bg-surface-2 p-3 text-meta">
+                <p className="italic text-fg-muted">“{clip(h.quote, 160)}”</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-fg">{h.note}</p>
+                <button type="button" onClick={() => removeRef.current([h.id])} className="mt-2 font-semibold text-danger hover:underline">
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>,
+        lostNotes,
+      )
+    : null;
+
   const btn = "h-9 rounded-lg px-3 text-meta font-semibold shadow-lg animate-fade-in print:hidden";
+  const card = "rounded-xl border border-border bg-surface p-3 text-meta shadow-lg animate-fade-in";
+  const small = "h-8 rounded-lg px-3 text-meta font-semibold border border-border bg-surface text-fg hover:bg-surface-2";
   return (
-    <div data-highlight-popup className="fixed z-50 print:hidden" style={{ top: float.top, left: float.left }}>
-      {float.kind === "add" ? (
-        <button
-          type="button"
-          title="Highlight (H)"
-          // keep the text selected while the button is pressed
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => addRef.current(float.start, float.end)}
-          className={`${btn} bg-brand text-on-brand hover:bg-brand-hover`}
-        >
-          Highlight
-        </button>
-      ) : (
-        <button type="button" onClick={() => removeRef.current(float.ids)} className={`${btn} border border-border bg-surface text-fg hover:bg-surface-2`}>
-          Remove highlight
-        </button>
+    <>
+      {panel}
+      {float && (
+        <div data-highlight-popup className="fixed z-50 print:hidden" style={{ top: float.top, left: float.left }}>
+          {float.kind === "add" && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                title="Highlight (H)"
+                // keep the text selected while the button is pressed
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => addRef.current(float.start, float.end)}
+                className={`${btn} bg-brand text-on-brand hover:bg-brand-hover`}
+              >
+                Highlight
+              </button>
+              <button
+                type="button"
+                title="Highlight and write a note"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => startNoteRef.current(float.start, float.end, { top: float.under, left: Math.min(window.innerWidth - POPUP_WIDTH, float.left) })}
+                className={`${btn} border border-border bg-surface text-fg hover:bg-surface-2`}
+              >
+                Add note
+              </button>
+            </div>
+          )}
+          {float.kind === "open" && (
+            <div className={`${card} w-72 max-w-[calc(100vw-1rem)] space-y-3`}>
+              {float.rows.map((row) => (
+                <div key={row.id} className="space-y-2">
+                  {float.rows.length > 1 && <p className="italic text-fg-muted">“{clip(row.quote, 60)}”</p>}
+                  {row.note && <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-fg">{row.note}</p>}
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => editNoteRef.current(row.id, { top: float.top, left: float.left })} className={small}>
+                      {row.note ? "Edit note" : "Add note"}
+                    </button>
+                    <button type="button" onClick={() => removeRef.current([row.id])} className={small}>
+                      Remove highlight
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {float.kind === "edit" && (
+            <form
+              method="post"
+              className={`${card} w-72 max-w-[calc(100vw-1rem)] space-y-2`}
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveNoteRef.current(float);
+              }}
+            >
+              <p className="truncate text-label text-fg-muted" title={float.quote}>
+                “{clip(float.quote, 80)}”
+              </p>
+              <Textarea
+                ref={noteBox}
+                aria-label="Note"
+                rows={4}
+                maxLength={MAX_NOTE}
+                placeholder="What it means, a question, a link to look at…"
+                value={float.text}
+                className="min-h-20 text-meta"
+                onChange={(e) => {
+                  const text = e.target.value;
+                  setFloat((f) => (f?.kind === "edit" ? { ...f, text } : f));
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    saveNoteRef.current(float);
+                  }
+                }}
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-label text-fg-muted">
+                  {float.text.length}/{MAX_NOTE}
+                </span>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setFloat(null)} className={small}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="h-8 rounded-lg bg-brand px-3 text-meta font-semibold text-on-brand hover:bg-brand-hover">
+                    Save
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+        </div>
       )}
-    </div>
+    </>
   );
 }
