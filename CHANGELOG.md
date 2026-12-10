@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Fixed (Focus mode background)
+- **Focus mode showed the grey page background instead of white in the light theme**, which was harder to read. The page now takes the card's colour while focus mode is on (white in the light theme, the card's dark in the dark theme). Nothing changes outside focus mode.
+
 ### Added (Highlight count)
 - **The reading page tells you how many highlights and notes the post has, and where they are**: `3 highlights · 2 with notes` next to "min read", on your own page and on a shared one. It follows every highlight, note and removal as you read, and is hidden when there is nothing, when printing and in focus mode. Press it and the list opens: every highlight in reading order with its note under it. Pick one and the page scrolls to it and marks it for a moment. "Only notes" hides the plain ones, and a note whose passage is gone is listed last with a **Remove** button. On a phone the list opens at the bottom of the screen. No database change.
 

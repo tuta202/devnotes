@@ -349,7 +349,8 @@ html[data-read-width="narrow"] #note-article { width: 100%; max-width: 44rem; ma
   .prose :where(h1, h2, h3, h4) a[href^="#"] { display: none; }
 }
 
-/* Focus mode (components/focus-mode): only the article stays; the column narrows and the card frame fades. Not remembered between pages. */
+/* Focus mode (components/focus-mode): only the article stays; the column narrows and the card frame fades into a page of the card's own colour (white in the light theme), not the grey canvas around the cards. Not remembered between pages. */
 html[data-focus] [data-focus-hide] { display: none !important; }
 html[data-focus] #note-layout { display: block; }
+html[data-focus] body { background: var(--surface); }
 html[data-focus] #note-article { width: 100%; max-width: 44rem; margin-inline: auto; border-color: transparent; background: transparent; }
