@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { FocusButton, PrintButton } from "@/components/article-actions";
 import { FocusMode } from "@/components/focus-mode";
+import { HighlightCount } from "@/components/highlight-count";
 import { HighlightTools } from "@/components/highlight-tools";
 import { Markdown } from "@/components/markdown";
 import { ReadingPrefsMenu } from "@/components/reading-prefs-menu";
@@ -63,6 +64,7 @@ export function NoteReader({
             {badge}
             <time dateTime={note.updated_at}>Updated {formatDate(note.updated_at)}</time>
             <span>{readingMinutes(note.content_md)} min read</span>
+            <HighlightCount initial={highlights?.initial} />
             <div className="ml-auto flex flex-wrap items-center gap-2 print:hidden">
               {actions && (
                 <div data-focus-hide className="flex items-center gap-2">

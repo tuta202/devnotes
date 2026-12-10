@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addHighlight,
   cleanNote,
+  countHighlights,
   findHighlight,
   keepMost,
   joinPieces,
@@ -369,6 +370,11 @@ describe("notes on highlights", () => {
     expect(cleanNote("x".repeat(500))).toBe("x".repeat(500));
     expect(cleanNote("x".repeat(501))).toBeNull();
     for (const v of [1, null, undefined, {}, []]) expect(cleanNote(v)).toBeNull();
+  });
+
+  it("countHighlights counts all highlights and the ones with a note", () => {
+    expect(countHighlights([])).toEqual({ total: 0, noted: 0 });
+    expect(countHighlights([base, { ...base, id: "b", note: "x" }, { ...base, id: "c", note: "y" }])).toEqual({ total: 3, noted: 2 });
   });
 
   it("parseHighlight keeps a note (trimmed), leaves a blank one out, and refuses a bad one", () => {

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { deleteHighlights, saveHighlights, setHighlightNote } from "@/app/admin/highlight-actions";
+import { announceRows, registerActions, type SummaryRow } from "@/components/highlight-count";
 import { Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { loadHighlightDoc, loadLostSince, storeHighlightDoc, storeLostSince } from "@/lib/highlight-storage";
@@ -11,6 +12,8 @@ import { MAX_HIGHLIGHTS, MAX_NOTE, addHighlight, cleanNote, findHighlight, joinP
 const NAME = "note-highlight";
 /** A highlight that carries a note is painted a little stronger, so the reader can tell which ones to click. */
 const NOTED = "note-highlight-noted";
+/** Shown for a moment on the highlight the reader picked from the list, so the eye finds it after the page has scrolled. */
+const FLASH = "note-highlight-flash";
 /** Text inside these is not part of the article's own words (formulas are drawn twice, diagrams are drawn by script, buttons are controls). */
 const SKIP = ".katex, [data-mermaid], [data-hl-skip], script, style, button, svg";
 const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, figcaption, figure, div";
@@ -120,6 +123,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       const plain: Range[] = [];
       const noted: Range[] = [];
       const missing: Highlight[] = [];
+      const found: { start: number; row: SummaryRow }[] = [];
       for (const h of current()) {
         const at = locate(text, h);
         const s = at && resolveOffset(starts, lens, at.start, "start");
@@ -132,6 +136,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
         range.setStart(pieces[s.index].node, s.offset);
         range.setEnd(pieces[e.index].node, e.offset);
         next.push({ id: h.id, range });
+        found.push({ start: at.start, row: { id: h.id, quote: h.quote, note: h.note, found: true } });
         (h.note ? noted : plain).push(range);
       }
       painted.current = next;
@@ -139,6 +144,8 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
         if (ranges.length) CSS.highlights.set(name, new Highlight(...ranges));
         else CSS.highlights.delete(name);
       }
+      // What is painted in reading order, then the notes whose passage is gone (they are still listed under the article); a plain highlight that cannot be found is not counted.
+      announceRows([...found.sort((a, b) => a.start - b.start).map((x) => x.row), ...missing.map((h) => ({ id: h.id, quote: h.quote, note: h.note, found: false }))]);
       setLost((prev) => (prev.length === missing.length && prev.every((h, i) => h.id === missing[i].id && h.note === missing[i].note) ? prev : missing));
     }
 
@@ -310,6 +317,21 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       paint();
     }
 
+    // From the list in the header: take the reader to a highlight and mark it for a moment.
+    let flashTimer = 0;
+    function jump(id: string) {
+      const target = painted.current.find((p) => p.id === id);
+      if (!target) return;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.range.startContainer.parentElement?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+      const flash = new Highlight(target.range);
+      flash.priority = 1;
+      CSS.highlights.set(FLASH, flash);
+      window.clearTimeout(flashTimer);
+      flashTimer = window.setTimeout(() => CSS.highlights.delete(FLASH), 1800);
+    }
+    registerActions({ jump, remove: (id) => removeRef.current([id]) });
+
     addRef.current = add;
     startNoteRef.current = (start, end, at) => {
       if (!root) return;
@@ -389,6 +411,10 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
     document.addEventListener("mousedown", dismiss);
     return () => {
       if (frame) cancelAnimationFrame(frame);
+      announceRows(null);
+      registerActions(null);
+      window.clearTimeout(flashTimer);
+      CSS.highlights.delete(FLASH);
       document.removeEventListener("selectionchange", onSelection);
       window.removeEventListener("scroll", onSelection);
       window.removeEventListener("resize", onSelection);

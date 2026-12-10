@@ -323,6 +323,13 @@ export const removeHighlights = (items: Highlight[], ids: string[]): Highlight[]
 const DAY_MS = 86_400_000;
 export const LOST_DAYS = 30;
 
+/** What the reader is told at the top of the article: how many highlights there are, and how many of them carry a note. */
+export type HighlightCounts = { total: number; noted: number };
+
+export function countHighlights(items: readonly Highlight[]): HighlightCounts {
+  return { total: items.length, noted: items.filter((h) => h.note).length };
+}
+
 /**
  * Highlights whose passage has been out of the article for LOST_DAYS: nothing paints them and nobody can reach them, yet each keeps one of
  * the 200 places. A highlight with a note is not one of them: it is listed under the article instead, until the reader removes it. `since` is when this browser first saw each one missing (kept between visits); one that is found again starts over.

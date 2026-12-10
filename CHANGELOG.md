@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added (Highlight count)
+- **The reading page tells you how many highlights and notes the post has, and where they are**: `3 highlights · 2 with notes` next to "min read", on your own page and on a shared one. It follows every highlight, note and removal as you read, and is hidden when there is nothing, when printing and in focus mode. Press it and the list opens: every highlight in reading order with its note under it. Pick one and the page scrolls to it and marks it for a moment. "Only notes" hides the plain ones, and a note whose passage is gone is listed last with a **Remove** button. On a phone the list opens at the bottom of the screen. No database change.
+
 ### Added (Notes on highlights)
 - **Write a note on a highlight while you read**: a term you had to look up, a question. Select text and press **Add note** (or click a highlight and press **Add note** / **Edit note**), write up to 500 characters, save with the button or `Ctrl+Enter`. A highlight with a note is painted a little stronger with a dotted underline; clicking it shows the note. A blank text takes the note off. Notes live with the highlight: in the database on your own reading page (same on every device), in the browser on a shared page. A passage you re-highlight gets its note edited instead of a second highlight.
 - **A highlight with a note is never let go.** The 30-day clean-up skips it, and past 200 highlights the oldest one without a note goes first. When the author changes the passage so it can no longer be found, the note is listed under the article ("Notes whose passage is gone") until you remove it. A reworded passage that is followed to its new words keeps its note.
