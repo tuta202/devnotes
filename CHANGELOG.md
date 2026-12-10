@@ -5,6 +5,10 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Fixed (Opening the reading page)
+- **The first read after a server starts took about 5 seconds, even for a note with no code.** The code colouring (`@shikijs/rehype`) loaded all 200+ language grammars on its first use in every server process, and a cold serverless instance paid it again. It now loads a grammar only when a note has a block in that language (`lazy`, `langs: []`); an unknown language is still shown as plain text and the HTML is the same. Measured on a production build: first open 5.0 s → 0.4 s (`tests/markdown-shiki.test.ts` keeps colouring, aliases and the plain-text fallback working).
+- **Pages under `/admin` showed nothing until the server had finished.** There was no loading screen, so a click looked like it did nothing. Three `loading.tsx` files now show a grey outline at once: inside the notebook frame (`(shell)`), inside the reading frame (`(reader)`), and a plain one for the moment a whole frame is replaced (`admin/`).
+
 ### Added (Highlights: whole words, and highlights that survive edits)
 - **Highlights take whole words**: a selection that stops inside a word ("each ot|her") is widened to the word (`snapToWords`, Vietnamese letters included).
 - **A reworded passage is found again** (`findHighlight`): when the exact quote is gone, the passage is looked for between what is left of its own first and last words or the words around it, and kept when it is still at least 60% the same text. It is then saved again with its new words (the new copy before the old one is removed), so the next edit starts from the text as it is now. A passage rewritten completely is still not shown, and so is the highlight of a deleted passage whose look-alike neighbour is left (a list item, a repeated command): it is never moved onto the neighbour. Quotes under 16 characters are only found exactly, and found positions are kept while the article's text is unchanged (200 highlights in a 55,000-character post: 8 ms when unchanged, under 0.3 s when all of them were edited).

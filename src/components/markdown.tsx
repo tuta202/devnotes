@@ -16,6 +16,13 @@ import { PROSE } from "@/components/prose";
 const KATEX = { throwOnError: false, strict: false } as const;
 
 /**
+ * Without `langs` the plugin loads all 200+ grammars on the first render of every server process (about 4.7 s, even for a note with no code,
+ * and a cold serverless instance pays it again). `lazy` loads a grammar only when a note has a block in that language; an unknown one still
+ * falls back to plain text. The HTML is the same.
+ */
+export const SHIKI = { themes: { light: "github-light", dark: "github-dark" }, defaultColor: false, fallbackLanguage: "text", langs: [], lazy: true } as const;
+
+/**
  * Renders a note's Markdown on the server. Raw HTML inside the Markdown is not rendered (no rehype-raw), and
  * javascript: links are dropped by react-markdown, so note content cannot run scripts.
  */
@@ -28,7 +35,7 @@ export function Markdown({ children, className }: { children: string; className?
           rehypeSlug,
           [rehypeKatex, KATEX],
           rehypeCodeBlocksBefore,
-          [rehypeShiki, { themes: { light: "github-light", dark: "github-dark" }, defaultColor: false, fallbackLanguage: "text" }],
+          [rehypeShiki, SHIKI],
           rehypeCodeBlocksAfter,
         ]}
         components={markdownComponents}
