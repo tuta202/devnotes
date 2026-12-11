@@ -8,7 +8,7 @@ import { SeriesDialog } from "@/components/admin/series-dialog";
 import { useLeaveWarning } from "@/components/use-leave-warning";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { IconChevronDown } from "@/components/ui/icons";
+import { IconCheck, IconChevronDown } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { STATUS_LABEL } from "@/lib/note-schema";
@@ -210,6 +210,11 @@ export function SeriesOrderEditor({ slug, posts, otherTitles }: Props) {
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-label text-fg-muted">
                   <Badge tone={TONE[post.status]}>{STATUS_LABEL[post.status]}</Badge>
                   <span className="hidden sm:inline">Edited {formatDate(post.updated_at)}</span>
+                  {post.read && (
+                    <span className="inline-flex items-center gap-1 text-success-fg">
+                      <IconCheck className="size-3.5" /> Read
+                    </span>
+                  )}
                 </p>
               </div>
 

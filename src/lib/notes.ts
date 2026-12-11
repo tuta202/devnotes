@@ -229,7 +229,7 @@ export async function getAdminSeries(slug: string): Promise<{ title: string; pos
   const owner = await ownerOrFail(supabase);
   const { data, error } = await supabase
     .from("notes")
-    .select("id,slug,title,status,updated_at,series_title")
+    .select("id,slug,title,status,updated_at,series_title,note_reads(note_id)")
     .eq("owner_id", owner)
     .eq("series_slug", slug)
     .order("series_order", { ascending: true, nullsFirst: false })
@@ -237,9 +237,32 @@ export async function getAdminSeries(slug: string): Promise<{ title: string; pos
     .order("slug", { ascending: true })
     .limit(MAX_SERIES_POSTS);
   if (error) fail("Could not load the series", error.message);
-  const rows = data as (SeriesPost & { series_title: string })[];
+  // `note_reads` is one row at most per post (its key is the post), so it comes back as an object or null; a list is handled as well
+  const rows = data as (SeriesPost & { series_title: string; note_reads: unknown })[];
   if (rows.length === 0) return null;
-  return { title: rows[0].series_title, posts: rows.map(({ id, slug, title, status, updated_at }) => ({ id, slug, title, status, updated_at })) };
+  const marked = (r: unknown) => (Array.isArray(r) ? r.length > 0 : r !== null && r !== undefined);
+  return { title: rows[0].series_title, posts: rows.map(({ id, slug, title, status, updated_at, note_reads }) => ({ id, slug, title, status, updated_at, read: marked(note_reads) })) };
+}
+
+/** How many posts of each series the person has marked as read, by series slug (a series with none is missing). */
+export async function countReadBySeries(): Promise<Record<string, number>> {
+  const supabase = await createClient();
+  const owner = await ownerOrFail(supabase);
+  const counts: Record<string, number> = {};
+  const PAGE = 1000; // PostgREST hands out at most this many rows at a time
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("notes")
+      .select("id,series_slug,note_reads!inner(note_id)")
+      .eq("owner_id", owner)
+      .not("series_slug", "is", null)
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) fail("Could not count the read posts", error.message);
+    for (const r of data as { series_slug: string }[]) counts[r.series_slug] = (counts[r.series_slug] ?? 0) + 1;
+    if (data.length < PAGE) break;
+  }
+  return counts;
 }
 
 export async function listRevisions(noteId: string): Promise<RevisionRow[]> {

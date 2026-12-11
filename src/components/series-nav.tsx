@@ -1,7 +1,17 @@
 import Link from "next/link";
-import { IconArrowLeft, IconArrowRight } from "@/components/ui/icons";
+import { IconArrowLeft, IconArrowRight, IconCheck } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import type { SeriesPost } from "@/lib/series-order";
+
+/** A tick for a post the person has already read (the words are for a screen reader). */
+function ReadTick() {
+  return (
+    <>
+      <IconCheck className="size-3.5 shrink-0 text-success-fg" />
+      <span className="sr-only">(read)</span>
+    </>
+  );
+}
 
 const step = "group flex min-w-0 flex-col gap-0.5 rounded-lg border border-border bg-surface p-3 transition-colors hover:bg-surface-2";
 
@@ -12,6 +22,7 @@ export function SeriesNav({ slug, title, posts, currentId }: { slug: string; tit
   const prev = posts[index - 1];
   const next = posts[index + 1];
   const href = (p: SeriesPost) => `/admin/${p.id}/read`;
+  const readCount = posts.filter((p) => p.read).length;
 
   return (
     <nav id="series" aria-label="Series" data-focus-hide className="mt-10 space-y-3 border-t border-border pt-6 print:hidden">
@@ -29,7 +40,10 @@ export function SeriesNav({ slug, title, posts, currentId }: { slug: string; tit
               <span className="flex items-center gap-1.5 text-label font-medium text-fg-muted">
                 <IconArrowLeft className="size-4" /> Previous
               </span>
-              <span className="truncate font-medium text-fg group-hover:underline">{prev.title}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate font-medium text-fg group-hover:underline">{prev.title}</span>
+                {prev.read && <ReadTick />}
+              </span>
             </Link>
           ) : (
             <span className="max-sm:hidden" />
@@ -39,7 +53,10 @@ export function SeriesNav({ slug, title, posts, currentId }: { slug: string; tit
               <span className="flex items-center gap-1.5 text-label font-medium text-fg-muted">
                 Next <IconArrowRight className="size-4" />
               </span>
-              <span className="w-full truncate font-medium text-fg group-hover:underline">{next.title}</span>
+              <span className="flex w-full min-w-0 items-center gap-1.5 sm:justify-end">
+                {next.read && <ReadTick />}
+                <span className="truncate font-medium text-fg group-hover:underline">{next.title}</span>
+              </span>
             </Link>
           )}
         </div>
@@ -47,7 +64,7 @@ export function SeriesNav({ slug, title, posts, currentId }: { slug: string; tit
 
       {posts.length > 2 && (
         <details className="rounded-lg bg-surface-2 px-3 py-2">
-          <summary className="cursor-pointer py-1 text-meta font-medium text-fg">All {posts.length} posts of the series</summary>
+          <summary className="cursor-pointer py-1 text-meta font-medium text-fg">All {posts.length} posts of the series{readCount > 0 && <span className="font-normal text-fg-muted"> · {readCount} read</span>}</summary>
           <ol className="mt-2 space-y-0.5">
             {posts.map((p, i) => (
               <li key={p.id} className="flex items-baseline gap-2 text-meta">
@@ -61,6 +78,7 @@ export function SeriesNav({ slug, title, posts, currentId }: { slug: string; tit
                     {p.title}
                   </Link>
                 )}
+                {p.read && p.id !== currentId && <ReadTick />}
               </li>
             ))}
           </ol>

@@ -8,7 +8,15 @@ import { SLUG_RE, slugify } from "./text";
 /** A series cannot have more posts than this (the database refuses more). */
 export const MAX_SERIES_POSTS = 500;
 
-export type SeriesPost = { id: string; slug: string; title: string; status: NoteStatus; updated_at: string };
+export type SeriesPost = {
+  id: string;
+  slug: string;
+  title: string;
+  status: NoteStatus;
+  updated_at: string;
+  /** Whether the person has marked the post as read (only where the posts come from `getAdminSeries`). */
+  read?: boolean;
+};
 
 /** A copy of `list` with the item at `from` moved to index `to`. Indexes outside the list are clamped; a move to the same place is a plain copy. */
 export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {

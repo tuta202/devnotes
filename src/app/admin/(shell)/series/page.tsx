@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { IconChevronRight } from "@/components/ui/icons";
+import { IconCheck, IconChevronRight } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
-import { listAdminSeries } from "@/lib/notes";
+import { countReadBySeries, listAdminSeries } from "@/lib/notes";
 import { formatDate } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Series" };
 
 export default async function SeriesList() {
-  const series = await listAdminSeries();
+  // a failure to count the read posts only hides the progress, not the series
+  const [series, readBy] = await Promise.all([listAdminSeries(), countReadBySeries().catch((e) => { console.error("series: read marks not counted", e); return {} as Record<string, number>; })]);
 
   return (
     <div className="space-y-6">
@@ -30,6 +31,11 @@ export default async function SeriesList() {
                   <span className="block truncate text-card font-semibold text-fg">{s.series_title}</span>
                   <span className="mt-1 block text-label text-fg-muted">
                     {s.note_count} {s.note_count === 1 ? "post" : "posts"} · Edited {formatDate(s.last_updated)}
+                    {(readBy[s.series_slug] ?? 0) > 0 && (
+                      <span className="ml-3 inline-flex items-center gap-1 text-success-fg">
+                        <IconCheck className="size-3.5" /> {readBy[s.series_slug] >= s.note_count ? "All read" : `${readBy[s.series_slug]} of ${s.note_count} read`}
+                      </span>
+                    )}
                   </span>
                 </span>
                 <span className="hidden text-meta font-medium text-fg-muted sm:block">Put in order</span>
