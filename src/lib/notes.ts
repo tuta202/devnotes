@@ -45,6 +45,9 @@ export type AdminNoteRow = {
 
 export type AdminNote = AdminNoteRow & { content_md: string; excerpt: string };
 
+/** A row of the post list: whether the person has marked the post as read comes from its own table. */
+export type ListedNote = AdminNoteRow & { read: boolean };
+
 export type AdminSeriesSummary = { series_slug: string; series_title: string; note_count: number; last_updated: string };
 
 function fail(what: string, message: string): never {
@@ -79,8 +82,33 @@ export const ADMIN_NOTES_PER_PAGE = 20;
 
 export const MAX_SEARCH_LENGTH = 100;
 
+/** Which of these posts the person has marked as read (RLS shows only their own marks). */
+async function readIds(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const { data, error } = await supabase.from("note_reads").select("note_id").in("note_id", ids);
+  if (error) fail("Could not load the read marks", error.message);
+  return new Set((data ?? []).map((r) => r.note_id as string));
+}
+
+/** Whether the person has marked this post as read. */
+export async function isNoteRead(noteId: string): Promise<boolean> {
+  const supabase = await createClient();
+  return (await readIds(supabase, [noteId])).has(noteId);
+}
+
+/** The page of posts with their read marks. A failure to load the marks does not hide the posts: they show as not read. */
+export async function listAllNotes(args: Parameters<typeof findNotes>[0] = {}): Promise<{ rows: ListedNote[]; total: number }> {
+  const { rows, total } = await findNotes(args);
+  const supabase = await createClient();
+  const read = await readIds(supabase, rows.map((r) => r.id)).catch((e) => {
+    console.error("listAllNotes: read marks not loaded", e);
+    return new Set<string>();
+  });
+  return { rows: rows.map((r) => ({ ...r, read: read.has(r.id) })), total };
+}
+
 /** Without `q`: newest edit first. With `q`: title, slug or text match (accents do not matter), best match first. Bookmarked without a search: most recently bookmarked first. */
-export async function listAllNotes({ status, tag, q, bookmarked, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; tag?: string; q?: string; bookmarked?: boolean; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
+async function findNotes({ status, tag, q, bookmarked, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; tag?: string; q?: string; bookmarked?: boolean; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
   const from = (page - 1) * pageSize;
@@ -114,7 +142,7 @@ export async function listMatchingNoteIds({ status, tag, q, bookmarked }: { stat
   const ids: string[] = [];
   let total = 0;
   for (let page = 1; ids.length < limit; page++) {
-    const got = await listAllNotes({ status, tag, q, bookmarked, page, pageSize });
+    const got = await findNotes({ status, tag, q, bookmarked, page, pageSize });
     if (page === 1) total = got.total;
     ids.push(...got.rows.map((r) => r.id));
     if (got.rows.length < pageSize) break;

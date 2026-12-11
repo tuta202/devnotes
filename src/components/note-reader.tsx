@@ -67,7 +67,7 @@ export function NoteReader({
             <HighlightCount initial={highlights?.initial} />
             <div className="ml-auto flex flex-wrap items-center gap-2 print:hidden">
               {actions && (
-                <div data-focus-hide className="flex items-center gap-2">
+                <div data-focus-hide className="flex flex-wrap items-center gap-2">
                   {actions}
                 </div>
               )}

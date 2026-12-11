@@ -11,6 +11,7 @@ erDiagram
   notes ||--o{ note_revisions : "lịch sử"
   notes ||--o| note_reviews : "lịch ôn"
   notes ||--o| note_highlights : "dấu tô"
+  notes ||--o| note_reads : "đã đọc"
 ```
 
 | Bảng | Nội dung | Ai đọc / ghi |
@@ -20,6 +21,7 @@ erDiagram
 | `note_revisions` | Trạng thái của bài **trước** một lần đổi nội dung (tiêu đề, văn bản, tóm tắt tự sinh, tag) cùng `content_length`. | Chủ của bài đọc; chỉ trigger ghi. |
 | `note_reviews` | Lịch ôn của một bài: `step` (0..20), `due_on`, `last_reviewed_on`, `review_count`. Khoá chính `note_id`, xoá theo bài. | Chủ của bài (cả đọc lẫn ghi); role `anon` không có quyền gì. Mỗi bài thuộc một người nên **lịch ôn tự tách theo người**. |
 | `note_highlights` | Dấu tô của một bài (`items jsonb`: danh sách `{id, quote, prefix, suffix, t, n?, note?}`, tối đa 200, ≤ 700 KB; `n` là số bản sao của đoạn trích đứng trước nó trong bài lúc tô, để phân biệt các bản sao giống hệt nhau; `note` là ghi chú của người đọc, ≤ 500 ký tự, bỏ trống thì không có trường này). Khoá chính `note_id`, xoá theo bài. | Chủ của bài **chỉ đọc**; **không ai ghi trực tiếp** (không có quyền insert/update/delete): chỉ ba hàm `add_note_highlights`, `remove_note_highlights` và `set_note_highlight_note` ghi. `anon` không có quyền gì. |
+| `note_reads` | Dấu **đã đọc** của một bài: có dòng = chủ bài đã đọc, không có dòng = chưa đọc. Cột `note_id` (khoá chính, xoá theo bài) và `read_at` (lúc đánh dấu lần đầu, mặc định `now()`). Không có cột người dùng: chủ là chủ của bài. Là bảng riêng nên đánh dấu **không phải là sửa bài** (không đổi ngày "updated" hay cột `search`). | Chủ của bài **đọc, thêm và xoá** qua RLS (policy kiểm `notes.owner_id = auth.uid()`); **không ai sửa** một dòng (không có quyền update) và client chỉ được đặt cột `note_id` (không chọn được `read_at`). `anon` không có quyền gì. |
 | `user_settings` | Mỗi người: `ai_per_day` (0..500, mặc định 0 = AI tắt; chủ site không bị giới hạn) và `review_email` (có muốn email nhắc ôn không; chủ site hiện có được bật sẵn). | Không ai qua API; chỉ các hàm `my_account`, `set_my_review_email`, `admin_set_ai_limit`. |
 | `ai_usage` | Mỗi người mỗi ngày (giờ Việt Nam): số lần dùng AI và số token. Giữ 60 ngày. | Không ai qua API; chỉ `ai_spend`, `ai_refund`, `ai_add_tokens`, `admin_ai_overview`. |
 | `admin_audit` | Ai tạo / đặt lại mật khẩu / đổi email / xoá tài khoản nào, lúc nào (`action` chỉ nhận bốn giá trị). **Không khoá ngoại** nên còn lại sau khi tài khoản bị xoá. | Không ai qua API (không policy, không grant); chỉ `admin_log` (ghi) và `admin_list_audit` (đọc), cả hai chỉ chủ site. |
@@ -110,6 +112,7 @@ Việc nặng làm **lúc lưu**; `search_my_notes()` dùng lại vector đó, n
 | `20261219000100_note_highlights` | Bảng `note_highlights` + `add_note_highlights` / `remove_note_highlights` (dấu tô đồng bộ giữa thiết bị). **Chỉ thêm**: áp **trước** khi deploy. |
 | `20261223000100_highlight_occurrence` | `add_note_highlights` nhớ thêm `n` (bản sao thứ mấy của đoạn trích) và từ chối dấu tô thiếu trường (trước đây thiếu trường vẫn lọt qua vì `jsonb_typeof(null) <> 'string'` ra null). Cùng tên và tham số, dấu tô cũ không có `n` vẫn chạy như trước. **Chỉ thêm**: áp **trước** khi deploy (áp sau thì `n` bị bỏ khi lưu, chỉ mất khả năng phân biệt bản sao giống hệt). |
 | `20261224000100_highlight_notes` | Dấu tô mang được ghi chú (`note`, ≤ 500 ký tự): `add_note_highlights` giữ `note` và khi quá 200 thì bỏ dấu trơn cũ nhất trước dấu có ghi chú; hàm mới `set_note_highlight_note`. `add_note_highlights` cùng tên và tham số. **Chỉ thêm**: áp **trước** khi deploy (code gọi hàm mới; áp sau thì lưu ghi chú báo lỗi). |
+| `20261225000100_note_reads` | Bảng `note_reads` (dấu đã đọc của từng bài, RLS theo chủ bài, không có hàm RPC). **Chỉ thêm**: áp **trước** khi deploy (code đọc và ghi bảng mới; áp sau thì danh sách vẫn hiện nhưng không có dấu, và nút "Mark as read" báo lỗi). |
 | `20261220000100_shared_note_series` | `get_shared_note` thêm ba cột `series_title`, `series_position`, `series_count` (drop rồi tạo lại vì đổi kiểu kết quả). Cộng thêm cho code cũ (nó bỏ qua cột lạ): **áp TRƯỚC khi deploy**. Chỉ đếm bài của cùng chủ. `check:security` kiểm: khoá chặn chéo chủ, vị trí đổi ngay khi sắp lại, không lộ gì của bài khác; đã chạy ngược (bỏ ràng buộc chủ thì hai phép thử đỏ). |
 | `20261218000100_reorder_series_void` | `reorder_series` không còn trả về gì (xoá và tạo lại hàm, quyền như cũ). Áp trước hoặc sau khi deploy đều được: app chỉ nhìn lỗi. |
 | `20261217000100_drop_published_at` | Xoá cột `notes.published_at` (ngày đăng công khai, không còn dùng) và chỉ mục `notes_published_idx`. Không hàm nào dùng nó nên áp **trước hoặc sau** khi deploy. |

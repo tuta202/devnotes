@@ -12,6 +12,7 @@ const TABLES: { name: string; order: string[] }[] = [
   { name: "note_revisions", order: ["id"] },
   { name: "note_reviews", order: ["note_id"] },
   { name: "note_highlights", order: ["note_id"] },
+  { name: "note_reads", order: ["note_id"] },
   { name: "admins", order: ["user_id"] },
 ];
 const { args, dir, db, run, finish } = startBackup("devnotes", "npm run backup [-- --images] [-- --out <folder>]");

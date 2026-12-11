@@ -3,6 +3,7 @@ import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookmarkButton } from "@/components/bookmark-button";
+import { ReadToggle } from "@/components/read-toggle";
 import { ShareMenu } from "@/components/share-menu";
 import { NoteReader } from "@/components/note-reader";
 import { SeriesKicker } from "@/components/series-kicker";
@@ -10,7 +11,7 @@ import { SeriesNav } from "@/components/series-nav";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { IconEdit } from "@/components/ui/icons";
-import { getAdminSeries, getNoteById, getNoteHighlights, listOwnNoteIndex } from "@/lib/notes";
+import { getAdminSeries, getNoteById, getNoteHighlights, isNoteRead, listOwnNoteIndex } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,7 +27,7 @@ export async function generateMetadata({ params }: PageProps<"/admin/[id]/read">
 /** A private note has no shared page, so it is read here, with the same tools as a shared note. Somebody else's id is "not found". */
 export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]/read">) {
   const { id } = await params;
-  const [note, index, highlights] = await Promise.all([loadNote(id), listOwnNoteIndex(), getNoteHighlights(id).catch(() => [])]);
+  const [note, index, highlights, read] = await Promise.all([loadNote(id), listOwnNoteIndex(), getNoteHighlights(id).catch(() => []), isNoteRead(id).catch(() => false)]);
   if (!note) notFound();
   // A post of a series shows its place in it, with the posts before and after (they open for reading, the same way).
   const series = note.series_slug ? await getAdminSeries(note.series_slug).catch(() => null) : null;
@@ -49,6 +50,7 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
       badge={shared ? <Badge tone="warning">Anyone with the link</Badge> : <Badge>Private</Badge>}
       actions={
         <>
+          <ReadToggle key={note.id} noteId={note.id} title={note.title} read={read} />
           <BookmarkButton noteId={note.id} title={note.title} bookmarked={note.bookmarked_at !== null} label />
           <Link href={`/admin/${note.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
             <IconEdit className="size-4" /> Edit

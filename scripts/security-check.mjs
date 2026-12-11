@@ -518,6 +518,40 @@ try {
   check("A takes the bookmark off", r.status < 300 && bookmarkedOf(x.id) === "-", r);
   await a("PATCH", `/rest/v1/notes?id=eq.${u.id}`, { body: { bookmarked_at: null } });
 
+  console.log("== Read marks ==");
+  const readRows = (noteId) => Number(sql(`select count(*) from public.note_reads where note_id = '${noteId}'`));
+  const x1 = { updated: updatedOf(x.id), search: searchHashOf(x.id) };
+  r = await a("POST", "/rest/v1/note_reads", { body: { note_id: x.id }, headers: REP });
+  check("A marks their own note as read", r.status < 300 && readRows(x.id) === 1, r);
+  check("…marking is not an edit: the \"updated\" date and the search column stay as they were", updatedOf(x.id) === x1.updated && searchHashOf(x.id) === x1.search, { before: x1, after: { updated: updatedOf(x.id), search: searchHashOf(x.id) } });
+  r = await a("POST", "/rest/v1/note_reads?on_conflict=note_id", { body: { note_id: x.id }, headers: { Prefer: "resolution=ignore-duplicates" } });
+  check("…marking it again is ignored (one row per note)", r.status < 300 && readRows(x.id) === 1, r);
+  r = await a("GET", `/rest/v1/note_reads?select=note_id,read_at&note_id=eq.${x.id}`);
+  check("A reads their mark back", Array.isArray(r.json) && r.json.length === 1, r);
+  r = await b("GET", `/rest/v1/note_reads?select=note_id&note_id=eq.${x.id}`);
+  check("B cannot see A's mark", emptyOrDenied(r), r);
+  r = await b("POST", "/rest/v1/note_reads", { body: { note_id: u.id }, headers: REP });
+  check("B cannot mark A's note as read", denied(r) && readRows(u.id) === 0, r);
+  r = await b("DELETE", `/rest/v1/note_reads?note_id=eq.${x.id}`, { headers: REP });
+  check("B cannot remove A's mark", emptyOrDenied(r) && readRows(x.id) === 1, r);
+  r = await call("POST", "/rest/v1/note_reads", { body: { note_id: u.id }, headers: REP });
+  check("a visitor who is not signed in cannot mark anything", denied(r) && readRows(u.id) === 0, r);
+  r = await call("GET", "/rest/v1/note_reads?select=note_id");
+  check("…nor read any mark", emptyOrDenied(r), r);
+  r = await a("POST", "/rest/v1/note_reads", { body: { note_id: u.id, read_at: "2000-01-01T00:00:00Z" }, headers: REP });
+  check("the time of a mark cannot be chosen", denied(r) && readRows(u.id) === 0, r);
+  r = await a("PATCH", `/rest/v1/note_reads?note_id=eq.${x.id}`, { body: { read_at: "2000-01-01T00:00:00Z" }, headers: REP });
+  check("a mark cannot be changed, only added or removed", denied(r) || (Array.isArray(r.json) && r.json.length === 0), r);
+  r = await a("POST", "/rest/v1/note_reads", { body: { note_id: "00000000-0000-0000-0000-000000000000" }, headers: REP });
+  check("a note that does not exist cannot be marked", denied(r), r);
+  r = await a("DELETE", `/rest/v1/note_reads?note_id=eq.${x.id}`, { headers: REP });
+  check("A marks it as not read again", r.status < 300 && readRows(x.id) === 0, r);
+  const doomed = await mk(a, { slug: `doomed-${stamp}`, title: "A, to delete", status: "private" });
+  await a("POST", "/rest/v1/note_reads", { body: { note_id: doomed.id } });
+  const marksBefore = readRows(doomed.id);
+  await a("DELETE", `/rest/v1/notes?id=eq.${doomed.id}`);
+  check("a mark goes with its note", marksBefore === 1 && readRows(doomed.id) === 0, { before: marksBefore, after: readRows(doomed.id) });
+
   for (const fn of ["search_notes", "list_tags", "list_series"]) {
     r = await call("POST", `/rest/v1/rpc/${fn}`, { body: fn === "search_notes" ? { p_query: "secret", p_limit: 10 } : {} });
     check(`rpc ${fn} (public pages, dropped by 20261212000200) does not exist`, r.status === 404, r);

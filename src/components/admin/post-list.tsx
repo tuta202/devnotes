@@ -10,7 +10,7 @@ import { BookmarkButton } from "@/components/bookmark-button";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { IconBookmark, IconChevronDown, IconClock, IconGrid, IconDownload, IconEdit, IconExternal, IconEye, IconTag, IconTrash } from "@/components/ui/icons";
+import { IconBookmark, IconCheck, IconChevronDown, IconClock, IconGrid, IconDownload, IconEdit, IconExternal, IconEye, IconTag, IconTrash } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { useMenu } from "@/components/use-menu";
@@ -20,12 +20,12 @@ import { MAX_TAGS } from "@/lib/text";
 import { STATUS_LABEL } from "@/lib/note-schema";
 import { parseSnippet } from "@/lib/snippet";
 import { formatDate } from "@/lib/text";
-import type { AdminNoteRow } from "@/lib/notes";
+import type { ListedNote } from "@/lib/notes";
 
 const TONE = { private: "neutral", unlisted: "warning" } as const;
 
 type Props = {
-  notes: AdminNoteRow[];
+  notes: ListedNote[];
   /** How many posts the list's filters match in all (they may run over several pages). */
   total: number;
   filters: { status?: string; tag?: string; q: string; bookmarked?: boolean };
@@ -278,6 +278,11 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">
                   <Badge tone={TONE[n.status]}>{STATUS_LABEL[n.status]}</Badge>
                   <span>Edited {formatDate(n.updated_at)}</span>
+                  {n.read && (
+                    <span className="inline-flex items-center gap-1 text-success-fg">
+                      <IconCheck className="size-3.5" /> Read
+                    </span>
+                  )}
                   {n.series_slug && (
                     <Link href={`/admin/series/${n.series_slug}`} className="inline-flex min-h-6 min-w-0 items-center truncate hover:text-fg hover:underline" title="Put the posts of this series in order">
                       Series: {n.series_title}{n.series_order !== null && <> · #{n.series_order}</>}
