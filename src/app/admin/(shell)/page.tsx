@@ -77,11 +77,10 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
         title="Posts"
         description={`${counts.all} ${counts.all === 1 ? "post" : "posts"}${counts.unlisted > 0 ? `, ${counts.unlisted} shared with a link` : ""}.`}
         actions={
-          <>
-            <Link href="/admin/new" className={buttonClass()}>
-              <IconPlus className="size-4" /> New post
-            </Link>
-          </>
+          // The side navigation of a wide screen already has this button.
+          <Link href="/admin/new" className={buttonClass({ className: "lg:hidden" })}>
+            <IconPlus className="size-4" /> New post
+          </Link>
         }
       />
 

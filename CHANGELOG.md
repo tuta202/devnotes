@@ -5,6 +5,13 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (New look: teal and serif)
+- **DevNotes has its own look** and no longer has to match `cloud-cert-prep`: white pages, one teal colour, light and dark themes, teal browser tab, home-screen and link-preview images.
+- **Titles, headings and article text are serif.** "Aa" has Sans for those who prefer it; a choice saved earlier is kept.
+- **A labelled side bar** replaces the icon rail on wide screens, with **New post** as a button at the top.
+- Fixed: a table in a post had a double gap above and below it.
+- `npm run check:ui-sync` now compares only the shared code, not components or colours. `tests/theme-tokens.test.ts` keeps the colours readable.
+
 ### Changed (Read button in the post list)
 - **Read opens the post in a new tab**, so the list stays where it was (filters, page, scroll). The post's title still opens it in the same tab. A read mark made in the new tab shows in the list after the list is reloaded.
 

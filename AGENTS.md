@@ -16,7 +16,7 @@ Only the rules that no lint rule or test enforces. Details: `docs/development.md
 
 ```bash
 npm run lint && npx next typegen && npx tsc --noEmit && npm test
-npm run check:ui-sync     # touched a shared UI file
+npm run check:ui-sync     # touched a file both repos share
 npm run check:security    # touched supabase/**, RLS, grants or an RPC (local stack, every migration applied)
 ```
 
@@ -34,7 +34,9 @@ npm run check:security    # touched supabase/**, RLS, grants or an RPC (local st
 
 ## Shared with ../cloud-cert-prep
 
-The files listed in `scripts/check-ui-sync.mjs` (UI kit, theme, `scripts/lib/*`) are copied by hand and must stay identical. Change both repos, then run `npm run check:ui-sync` in each.
+The files listed in `scripts/check-ui-sync.mjs` (behaviour hooks, small libraries, `scripts/lib/*`) are copied by hand and must stay identical. Change both repos, then run `npm run check:ui-sync` in each.
+
+The look is each app's own: colours in `src/app/globals.css` (`tests/theme-tokens.test.ts` keeps them readable) and components.
 
 ## Working here
 

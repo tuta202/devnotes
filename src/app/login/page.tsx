@@ -15,8 +15,8 @@ export default function LoginPage() {
       </div>
       <div className="w-full max-w-sm space-y-8 rounded-2xl border border-border bg-surface p-8">
         <div className="space-y-5">
-          <Link href="/" className="flex items-center gap-3 font-semibold text-fg">
-            <span className="flex size-10 items-center justify-center rounded-full bg-brand text-on-brand" aria-hidden>
+          <Link href="/" className="flex items-center gap-3 font-serif text-section font-bold text-fg">
+            <span className="flex size-10 items-center justify-center rounded-lg bg-brand text-on-brand" aria-hidden>
               <LogoMark className="size-5" />
             </span>
             {SITE_NAME}

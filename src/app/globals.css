@@ -3,31 +3,31 @@
 
 /* Every colour in the UI comes from these variables. */
 :root {
-  --canvas: #e9ecf1;
+  --canvas: #f6f9f8;
   --surface: #ffffff;
-  --surface-2: #f4f5f8;
+  --surface-2: #eef4f2;
 
-  --fg: #0f172a;
-  --fg-muted: #475569; /* 7:1 on white */
-  --fg-subtle: #5b6b82; /* placeholders and decoration: 4.5:1 on every light surface */
+  --fg: #16231f;
+  --fg-muted: #4a5c56;
+  --fg-subtle: #5a6b65;
 
-  --border: #e5e7eb;
-  --border-subtle: #eef0f3;
+  --border: #dde6e3;
+  --border-subtle: #eaf0ee;
 
-  --brand: #0f172a;
-  --brand-hover: #1e293b;
-  --brand-subtle: #eef1f6;
-  --brand-fg: #0f172a;
+  --brand: #0f6b5f;
+  --brand-hover: #0b5a50;
+  --brand-subtle: #e4f1ee;
+  --brand-fg: #0b5a50;
   --on-brand: #ffffff;
 
-  --accent: #3b82f6;
+  --accent: #0f6b5f;
 
-  /* dark navy sidebar, same in light and dark mode */
-  --sidebar: #111827;
-  --sidebar-fg: #cbd5e1;
-  --sidebar-muted: #9aa8bd;
-  --sidebar-hover: #1f2937;
-  --sidebar-active: #2563eb;
+  /* side navigation: light like the page in the light theme */
+  --sidebar: #f3f7f5;
+  --sidebar-fg: #33453f;
+  --sidebar-muted: #4f625b;
+  --sidebar-hover: #e8f0ed;
+  --sidebar-active: #d9ebe6;
 
   --tint-yellow: #fbf0c8;
   --tint-green: #dcf3d2;
@@ -55,32 +55,33 @@
 
   --overlay: rgb(15 23 42 / 0.45);
   color-scheme: light;
+  --sidebar-active-fg: #0b5a50;
 }
 
 /* Dark palette: when the person chose Dark, or did not choose Light and the device prefers dark. The two blocks below must stay identical. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --canvas: #070a12;
-    --surface: #0f1420;
-    --surface-2: #171d2b;
+    --canvas: #0c1210;
+    --surface: #121a17;
+    --surface-2: #1a2421;
 
-    --fg: #f1f5f9;
-    --fg-muted: #b4bfd0;
-    --fg-subtle: #8b98ad;
+    --fg: #e7efec;
+    --fg-muted: #a9bbb5;
+    --fg-subtle: #8a9d96;
 
-    --border: #232b3b;
-    --border-subtle: #1a2130;
+    --border: #27342f;
+    --border-subtle: #1f2a27;
 
-    --brand: #f1f5f9;
-    --brand-hover: #ffffff;
-    --brand-subtle: #1b2233;
-    --brand-fg: #f1f5f9;
-    --on-brand: #0f172a;
+    --brand: #4fc3b0;
+    --brand-hover: #6fd3c2;
+    --brand-subtle: #15332d;
+    --brand-fg: #7fdccb;
+    --on-brand: #06201b;
 
-    --accent: #60a5fa;
+    --accent: #4fc3b0;
 
-    --sidebar: #0a0e18;
-    --sidebar-hover: #161c2b;
+    --sidebar: #0f1614;
+    --sidebar-hover: #18221f;
 
     --tint-yellow: #3a3216;
     --tint-green: #1c3320;
@@ -103,31 +104,35 @@
 
     --overlay: rgb(0 0 0 / 0.6);
     color-scheme: dark;
+    --sidebar-fg: #cbd9d4;
+    --sidebar-muted: #9db0a9;
+    --sidebar-active: #15332d;
+    --sidebar-active-fg: #7fdccb;
   }
 }
 
 :root[data-theme="dark"] {
-  --canvas: #070a12;
-  --surface: #0f1420;
-  --surface-2: #171d2b;
+  --canvas: #0c1210;
+  --surface: #121a17;
+  --surface-2: #1a2421;
 
-  --fg: #f1f5f9;
-  --fg-muted: #b4bfd0;
-  --fg-subtle: #8b98ad;
+  --fg: #e7efec;
+  --fg-muted: #a9bbb5;
+  --fg-subtle: #8a9d96;
 
-  --border: #232b3b;
-  --border-subtle: #1a2130;
+  --border: #27342f;
+  --border-subtle: #1f2a27;
 
-  --brand: #f1f5f9;
-  --brand-hover: #ffffff;
-  --brand-subtle: #1b2233;
-  --brand-fg: #f1f5f9;
-  --on-brand: #0f172a;
+  --brand: #4fc3b0;
+  --brand-hover: #6fd3c2;
+  --brand-subtle: #15332d;
+  --brand-fg: #7fdccb;
+  --on-brand: #06201b;
 
-  --accent: #60a5fa;
+  --accent: #4fc3b0;
 
-  --sidebar: #0a0e18;
-  --sidebar-hover: #161c2b;
+  --sidebar: #0f1614;
+  --sidebar-hover: #18221f;
 
   --tint-yellow: #3a3216;
   --tint-green: #1c3320;
@@ -150,6 +155,10 @@
 
   --overlay: rgb(0 0 0 / 0.6);
   color-scheme: dark;
+  --sidebar-fg: #cbd9d4;
+  --sidebar-muted: #9db0a9;
+  --sidebar-active: #15332d;
+  --sidebar-active-fg: #7fdccb;
 }
 
 @theme inline {
@@ -172,6 +181,7 @@
   --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar-hover: var(--sidebar-hover);
   --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-fg: var(--sidebar-active-fg);
   --color-tint-yellow: var(--tint-yellow);
   --color-tint-green: var(--tint-green);
   --color-tint-blue: var(--tint-blue);
@@ -254,7 +264,7 @@
   --tw-prose-body: var(--fg);
   --tw-prose-headings: var(--fg);
   --tw-prose-lead: var(--fg-muted);
-  --tw-prose-links: var(--fg);
+  --tw-prose-links: var(--brand-fg);
   --tw-prose-bold: var(--fg);
   --tw-prose-counters: var(--fg-muted);
   --tw-prose-bullets: var(--fg-subtle);
@@ -306,8 +316,14 @@ input[type="search"]::-webkit-search-cancel-button, input[type="search"]::-webki
 .prose :where(blockquote) { font-style: normal; font-weight: 450; }
 .prose :where(blockquote p:first-of-type)::before, .prose :where(blockquote p:last-of-type)::after { content: none; }
 .prose :where(table) { font-size: 0.9375rem; }
-/* Reading preferences (the "Aa" menu): data-read-* on <html>, set before the first paint by lib/reading-prefs. Headings stay sans. */
-html[data-read-font="serif"] .prose.read-scale :where(p, li, blockquote, td, th) { font-family: var(--font-serif), Georgia, "Times New Roman", serif; }
+/* A wide table scrolls inside its box. The space around it belongs to the box: a margin on the table itself cannot collapse
+   with the neighbours' margins through a scroll container, which left a double gap above and below. */
+.prose .table-wrap { overflow-x: auto; margin-block: 1.5em; }
+.prose .table-wrap > table { margin: 0; }
+/* Titles and headings are serif; so is the text of an article, unless the reader picked Sans. */
+h1, .prose :where(h1, h2, h3, h4) { font-family: var(--font-serif), Georgia, "Times New Roman", serif; }
+/* Reading preferences (the "Aa" menu): data-read-* on <html>, set before the first paint by lib/reading-prefs. */
+html:not([data-read-font="sans"]) .prose.read-scale :where(p, li, blockquote, td, th) { font-family: var(--font-serif), Georgia, "Times New Roman", serif; }
 html[data-read-leading="relaxed"] .prose.read-scale :where(p, li) { line-height: 1.95; }
 html[data-read-width="narrow"] #note-article { width: 100%; max-width: 44rem; margin-inline: auto; }
 

@@ -6,12 +6,11 @@ import { Suspense, useState } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { LogoMark } from "@/components/logo-mark";
 import { ThemeMenu } from "@/components/theme-menu";
+import { buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { ToastProvider } from "@/components/ui/toast";
 import { IconChevronRight, IconClock, IconClose, IconMenu, IconNote, IconPlus, IconSearch, IconSignOut, IconUsers } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
-
-type Variant = "rail" | "drawer";
 
 /** Numbered list: the series entry. Drawn here, not in the shared icon file, which is kept identical in both repositories. */
 function IconSeries({ className }: { className?: string }) {
@@ -23,56 +22,25 @@ function IconSeries({ className }: { className?: string }) {
   );
 }
 
-function NavItem({
-  href, label, active, icon, variant, onNavigate, external, badge,
-}: { href: string; label: string; active: boolean; icon: React.ReactNode; variant: Variant; onNavigate?: () => void; external?: boolean; badge?: number }) {
-  const ext = external ? { target: "_blank", rel: "noopener" } : {};
-  if (variant === "drawer") {
-    return (
-      <Link
-        href={href}
-        onClick={onNavigate}
-        aria-current={active ? "page" : undefined}
-        {...ext}
-        className={cn(
-          "flex min-h-11 items-center gap-3 rounded-xl px-3 text-body font-medium transition-colors duration-150",
-          active ? "bg-sidebar-active text-white" : "text-sidebar-fg hover:bg-sidebar-hover hover:text-white",
-        )}
-      >
-        <span className="flex size-6 shrink-0 items-center justify-center">{icon}</span>
-        <span className="truncate">{label}</span>
-        {badge ? <span className="ml-auto rounded-full bg-white px-2 text-label font-semibold text-sidebar">{badge}</span> : null}
-      </Link>
-    );
-  }
+const itemClass = "flex min-h-11 items-center gap-3 rounded-xl px-3 text-meta font-medium transition-colors duration-150";
+const itemIdle = "text-sidebar-fg hover:bg-sidebar-hover hover:text-fg";
+
+function NavItem({ href, label, active, icon, onNavigate, badge }: { href: string; label: string; active: boolean; icon: React.ReactNode; onNavigate?: () => void; /** notes due for review (nothing when 0) */ badge?: number }) {
   return (
-    <Link
-      href={href}
-      aria-label={badge ? `${label} (${badge} due)` : label}
-      aria-current={active ? "page" : undefined}
-      {...ext}
-      className={cn(
-        "group relative flex size-11 items-center justify-center rounded-xl transition-colors duration-150",
-        active ? "bg-sidebar-active text-white" : "text-sidebar-muted hover:bg-sidebar-hover hover:text-white",
-      )}
-    >
-      {icon}
+    <Link href={href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={cn(itemClass, active ? "bg-sidebar-active font-semibold text-sidebar-active-fg" : itemIdle)}>
+      <span className="flex size-6 shrink-0 items-center justify-center">{icon}</span>
+      <span className="truncate">{label}</span>
       {badge ? (
-        <span aria-hidden className="absolute -right-1 -top-1 flex min-w-5 items-center justify-center rounded-full bg-white px-1 text-[11px] font-semibold leading-5 text-sidebar ring-2 ring-sidebar">
+        <span className="ml-auto rounded-full bg-brand px-2 text-label font-semibold text-on-brand tabular-nums">
           {badge > 99 ? "99+" : badge}
+          <span className="sr-only"> due</span>
         </span>
       ) : null}
-      <span
-        role="tooltip"
-        className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg bg-sidebar px-2.5 py-1.5 text-label font-medium text-white opacity-0 shadow-lg ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
-      >
-        {label}
-      </span>
     </Link>
   );
 }
 
-function NavList({ variant, onNavigate, dueCount, isOwner }: { variant: Variant; onNavigate?: () => void; dueCount: number; isOwner: boolean }) {
+function NavList({ onNavigate, dueCount, isOwner }: { onNavigate?: () => void; dueCount: number; isOwner: boolean }) {
   const pathname = usePathname();
   const onNew = pathname === "/admin/new";
   const onReview = pathname === "/admin/review" || pathname.startsWith("/admin/review/");
@@ -80,50 +48,41 @@ function NavList({ variant, onNavigate, dueCount, isOwner }: { variant: Variant;
   const onPeople = pathname === "/admin/users" || pathname.startsWith("/admin/users/");
   const onAccount = pathname === "/admin/account";
   const onPosts = pathname === "/admin" || (pathname.startsWith("/admin/") && !onNew && !onReview && !onSeries && !onPeople && !onAccount && !pathname.startsWith("/admin/export"));
-  const drawer = variant === "drawer";
   return (
-    <nav aria-label="Main" className={cn("flex flex-col", drawer ? "gap-1" : "items-center gap-2")}>
-      <NavItem href="/admin" label="Posts" active={onPosts} icon={<IconNote className="size-5" />} variant={variant} onNavigate={onNavigate} />
-      <NavItem href="/admin/series" label="Series" active={onSeries} icon={<IconSeries className="size-5" />} variant={variant} onNavigate={onNavigate} />
-      <NavItem href="/admin/review" label="Review" active={onReview} badge={dueCount} icon={<IconClock className="size-5" />} variant={variant} onNavigate={onNavigate} />
-      <NavItem href="/admin/new" label="New post" active={onNew} icon={<IconPlus className="size-5" />} variant={variant} onNavigate={onNavigate} />
-      {isOwner && <NavItem href="/admin/users" label="People" active={onPeople} icon={<IconUsers className="size-5" />} variant={variant} onNavigate={onNavigate} />}
-      {drawer ? <span className="my-2 h-px bg-white/10" aria-hidden /> : <span className="my-1 h-px w-6 bg-white/10" aria-hidden />}
+    <nav aria-label="Main" className="flex flex-col gap-1">
+      {/* Writing is the one thing this menu is opened for that is not "go and look", so it is drawn as a button. */}
+      <Link href="/admin/new" onClick={onNavigate} aria-current={onNew ? "page" : undefined} className={buttonClass({ className: "mb-3 w-full" })}>
+        <IconPlus className="size-5" />
+        New post
+      </Link>
+      <NavItem href="/admin" label="Posts" active={onPosts} icon={<IconNote className="size-5" />} onNavigate={onNavigate} />
+      <NavItem href="/admin/series" label="Series" active={onSeries} icon={<IconSeries className="size-5" />} onNavigate={onNavigate} />
+      <NavItem href="/admin/review" label="Review" active={onReview} badge={dueCount} icon={<IconClock className="size-5" />} onNavigate={onNavigate} />
+      {isOwner && <NavItem href="/admin/users" label="People" active={onPeople} icon={<IconUsers className="size-5" />} onNavigate={onNavigate} />}
     </nav>
   );
 }
 
-function SignOut({ variant }: { variant: Variant }) {
-  const drawer = variant === "drawer";
+function SignOut() {
   return (
-    <form action="/auth/signout" method="post" className={drawer ? "w-full" : undefined}>
-      <button
-        aria-label="Sign out"
-        className={cn(
-          "group relative flex items-center rounded-xl text-sidebar-muted transition-colors duration-150 hover:bg-sidebar-hover hover:text-white",
-          drawer ? "min-h-11 w-full gap-3 px-3 text-body font-medium" : "size-11 justify-center",
-        )}
-      >
-        <IconSignOut className="size-5" />
-        {drawer ? (
-          "Sign out"
-        ) : (
-          <span
-            role="tooltip"
-            className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg bg-sidebar px-2.5 py-1.5 text-label font-medium text-white opacity-0 shadow-lg ring-1 ring-white/10 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
-          >
-            Sign out
-          </span>
-        )}
+    <form action="/auth/signout" method="post" className="w-full">
+      <button aria-label="Sign out" className={cn(itemClass, "w-full", itemIdle)}>
+        <span className="flex size-6 shrink-0 items-center justify-center">
+          <IconSignOut className="size-5" />
+        </span>
+        Sign out
       </button>
     </form>
   );
 }
 
-function Logo({ className, mark }: { className?: string; mark: string }) {
+function Logo() {
   return (
-    <Link href="/admin" aria-label="DevNotes home" className={cn("flex size-11 items-center justify-center rounded-full bg-white text-sidebar", className)}>
-      <LogoMark className={mark} />
+    <Link href="/admin" aria-label="DevNotes home" className="flex min-h-11 items-center gap-2.5 rounded-xl px-1.5 font-serif text-section font-bold text-fg">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-on-brand">
+        <LogoMark className="size-5" />
+      </span>
+      DevNotes
     </Link>
   );
 }
@@ -187,39 +146,34 @@ export function AdminShell({ user, dueCount = 0, isOwner = false, children }: { 
   return (
     <ToastProvider>
       <div className="min-h-dvh bg-surface">
-        <div className="flex min-h-dvh w-full lg:gap-8 lg:p-3">
-          <aside data-focus-hide className="sticky top-3 hidden h-[calc(100dvh-1.5rem)] w-[72px] shrink-0 self-start lg:block print:hidden">
-            <div className="flex h-full flex-col items-center rounded-[22px] bg-sidebar py-5 shadow-xl shadow-slate-900/10">
-              <Logo mark="size-5" />
-              <div className="mt-6 min-h-0 flex-1">
-                <NavList variant="rail" dueCount={dueCount} isOwner={isOwner} />
-              </div>
-              <SignOut variant="rail" />
+        <div className="flex min-h-dvh w-full">
+          <aside data-focus-hide className="sticky top-0 hidden h-dvh w-52 shrink-0 flex-col self-start border-r border-border bg-sidebar px-3 py-4 lg:flex print:hidden">
+            <Logo />
+            <div className="mt-5 min-h-0 flex-1 overflow-y-auto">
+              <NavList dueCount={dueCount} isOwner={isOwner} />
             </div>
+            <SignOut />
           </aside>
 
           <Dialog open={drawer} onClose={() => setDrawer(false)} label="Navigation" variant="left">
             <div className="flex h-full min-h-dvh flex-col bg-sidebar p-4 text-sidebar-fg">
               <div className="mb-6 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Logo className="size-10" mark="size-5" />
-                  <span className="text-card font-semibold text-white">DevNotes</span>
-                </div>
-                <button onClick={() => setDrawer(false)} aria-label="Close navigation" className="flex size-9 items-center justify-center rounded-lg text-sidebar-muted hover:bg-sidebar-hover hover:text-white">
+                <Logo />
+                <button onClick={() => setDrawer(false)} aria-label="Close navigation" className="flex size-9 items-center justify-center rounded-lg text-sidebar-muted hover:bg-sidebar-hover hover:text-fg">
                   <IconClose />
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto">
-                <NavList variant="drawer" onNavigate={() => setDrawer(false)} dueCount={dueCount} isOwner={isOwner} />
+                <NavList onNavigate={() => setDrawer(false)} dueCount={dueCount} isOwner={isOwner} />
               </div>
-              <div className="mt-4 border-t border-white/10 pt-3">
+              <div className="mt-4 border-t border-border pt-3">
                 <p className="truncate px-3 pb-2 text-label text-sidebar-muted">{user.email}</p>
-                <SignOut variant="drawer" />
+                <SignOut />
               </div>
             </div>
           </Dialog>
 
-          <div className="min-w-0 flex-1 lg:pr-5">
+          <div className="min-w-0 flex-1 lg:px-8">
             <header data-focus-hide className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border-subtle bg-surface/90 px-4 backdrop-blur sm:px-6 lg:static lg:h-16 lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
               <button onClick={() => setDrawer(true)} aria-label="Open navigation" className="-ml-1.5 flex size-10 items-center justify-center rounded-xl text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg lg:hidden">
                 <IconMenu />

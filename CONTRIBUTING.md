@@ -33,7 +33,7 @@ npm run lint
 npx tsc --noEmit
 npm test
 npm run build            # when you changed routes, config or types
-npm run check:ui-sync    # when you changed the shared UI kit (needs ../cloud-cert-prep next to this folder)
+npm run check:ui-sync    # when you changed a shared file (needs ../cloud-cert-prep next to this folder)
 npm run check:security   # when you changed a migration (RLS, grants, functions); needs `supabase start` and every migration applied
 ```
 
@@ -44,9 +44,9 @@ npm run check:security   # when you changed a migration (RLS, grants, functions)
 - Try the change in `psql` on the local database inside a transaction, then `rollback`. Details: [docs/development.md](docs/development.md).
 - Say in the pull request which migrations must be applied first.
 
-### The shared UI kit
+### Shared code
 
-`components/ui/*`, a few `lib` files and the CSS tokens are copied by hand between this repository and
+A few hooks, `lib` files and scripts are copied by hand between this repository and
 [cloud-cert-prep](https://github.com/tuta202/cloud-cert-prep). If you change one of them, make the same change in both and run `npm run check:ui-sync` in each.
 
 ## Commit messages

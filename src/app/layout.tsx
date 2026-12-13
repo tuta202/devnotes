@@ -21,12 +21,11 @@ const geistMono = Geist_Mono({
   preload: false,
 });
 
-// The serif option of the reading preferences ("Aa" menu): not preloaded, the browser fetches it only for readers who pick it.
+// Titles, headings and, unless the reader picks Sans in the "Aa" menu, the text of an article.
 const sourceSerif = Source_Serif_4({
   variable: "--font-serif",
   subsets: ["latin", "vietnamese"],
   display: "swap",
-  preload: false,
 });
 
 export const metadata: Metadata = {

@@ -500,7 +500,7 @@ export function NoteEditor({
             aria-invalid={titleMessage ? true : undefined}
             aria-describedby={titleMessage ? "note-title-error" : undefined}
             maxLength={200}
-            className="w-full border-b-2 border-transparent bg-transparent pb-1 text-2xl font-semibold tracking-tight text-fg placeholder:text-fg-subtle focus-visible:outline-none aria-[invalid=true]:border-danger sm:text-3xl"
+            className="w-full border-b-2 border-transparent bg-transparent pb-1 font-serif text-2xl font-semibold tracking-tight text-fg placeholder:text-fg-subtle focus-visible:outline-none aria-[invalid=true]:border-danger sm:text-3xl"
           />
           {titleMessage && (
             <p id="note-title-error" role="alert" className="text-meta text-danger-fg">

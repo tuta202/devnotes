@@ -8,16 +8,16 @@ Dành cho người sửa code. Cài đặt và chạy local ở [getting-started
 npm test                 # Vitest
 npm run lint && npx tsc --noEmit
 npm run build            # tạo lại .next/types; xem bẫy bên dưới
-npm run check:ui-sync    # bộ UI dùng chung phải khớp ../cloud-cert-prep
+npm run check:ui-sync    # mã dùng chung phải khớp ../cloud-cert-prep
 npm run ai:cache-probe   # (tuỳ chọn, cần OPENAI_API_KEY) đo cache prompt của OpenAI, khoảng 17 lần gọi, chưa tới 1 cent; xem ai/prompt-caching.md
 npm run check:security   # hai người dùng thử tấn công nhau (cần Supabase local, đã áp mọi migration)
 ```
 
 Khi thêm hoặc sửa hàm / policy / trigger: thử trong `psql` trên DB local, trong một giao dịch rồi `rollback` (đặt `set local role authenticated; set local request.jwt.claims = '{"sub":"<uid>","role":"authenticated"}';` để giả làm admin; không đặt role để giả làm người ngoài bằng `set local role anon`). Dùng tài khoản thử tạo bằng Admin API và xoá sau khi xong, không dùng tài khoản thật.
 
-## 2. Bộ UI dùng chung với cloud-cert-prep
+## 2. Mã dùng chung với cloud-cert-prep
 
-Hai dự án **sao chép tay** một bộ UI nhỏ. `scripts/check-ui-sync.mjs` (chính nó cũng là tệp dùng chung) so các tệp dùng chung (`components/ui/*`, `lib/cn|paging|theme|theme-init`, token CSS trong `globals.css`) với repo kia và **báo lỗi nếu khác**; thư mục kia không tồn tại (vd. CI chỉ checkout một repo) thì bỏ qua và thoát 0. Sửa một tệp trong danh sách thì sửa cả bên kia rồi chạy script ở cả hai repo. Tệp khác nhau **có chủ đích**: `tint.ts`, `zoom-image.tsx`, `sign-in-form.tsx`, `theme-menu.tsx`. Cần một thành phần riêng mà `icons.tsx` chưa có thì vẽ trong chính component (như `Grip` của trang series) thay vì thêm vào tệp dùng chung, trừ khi định dùng ở cả hai dự án.
+Hai dự án **sao chép tay** một ít mã: hook hành vi (`useLeaveWarning`, `useMenu`, `close-guard`), `lib/cn|paging|theme|theme-init` và `scripts/lib/*`. `scripts/check-ui-sync.mjs` (chính nó cũng là tệp dùng chung) so các tệp đó với repo kia và **báo lỗi nếu khác**; thư mục kia không tồn tại (vd. CI chỉ checkout một repo) thì bỏ qua và thoát 0. Sửa một tệp trong danh sách thì sửa cả bên kia rồi chạy script ở cả hai repo. **Giao diện không nằm trong danh sách:** màu (`globals.css`) và component mỗi app một kiểu.
 
 ## 3. Bẫy khi sửa code
 
@@ -54,4 +54,4 @@ Hai dự án **sao chép tay** một bộ UI nhỏ. `scripts/check-ui-sync.mjs` 
 - **Vì sao có `next typegen`:** kiểu `PageProps` và `LayoutProps` do Next.js sinh ra (xem bẫy "`.next/types` cũ" ở mục 3). Trên máy sạch không có thư mục `.next`, nên thiếu bước này `tsc` báo "Cannot find name 'PageProps'".
 - **Chạy lại đúng như CI ở máy bạn:** clone sạch rồi `npm ci && npm run lint && npx next typegen && npx tsc --noEmit && npm test`.
 - **Job riêng `.github/workflows/security.yml`** chạy `check:security` trên một Supabase local dựng ngay trên runner (`supabase start`, áp mọi migration; không cần secret, khoá chỉ tồn tại trong job). Chỉ chạy khi đổi `supabase/**`, chính script hoặc workflow đó (và có nút chạy tay). Đã chạy thật trên GitHub và xanh (từ lần thêm bookmark, 2026-12-07). Trên máy local 6 phép thử về ảnh luôn đỏ vì stack local không có Storage (xem bẫy bên dưới); trên GitHub chúng chạy bình thường.
-- **CI không chạy:** `npm run build` và `npm run check:ui-sync` (cần repo kia nằm cạnh; thiếu thì script bỏ qua). Hai việc đó tự chạy tay khi đổi route, cấu hình hay bộ UI dùng chung.
+- **CI không chạy:** `npm run build` và `npm run check:ui-sync` (cần repo kia nằm cạnh; thiếu thì script bỏ qua). Hai việc đó tự chạy tay khi đổi route, cấu hình hay mã dùng chung.

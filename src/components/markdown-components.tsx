@@ -57,7 +57,7 @@ export const markdownComponents: Components = {
   table: ({ node: _node, children, ...props }) => {
     void _node;
     return (
-      <div className="overflow-x-auto">
+      <div className="table-wrap">
         <table {...props}>{children}</table>
       </div>
     );

@@ -11,10 +11,10 @@ describe("parseReadPrefs", () => {
   });
   it("knows the default", () => {
     expect(isDefaultReadPrefs(DEFAULT_READ_PREFS)).toBe(true);
-    expect(isDefaultReadPrefs({ ...DEFAULT_READ_PREFS, font: "serif" })).toBe(false);
+    expect(isDefaultReadPrefs({ ...DEFAULT_READ_PREFS, font: "sans" })).toBe(false);
   });
   it("has an init script that only names values the CSS knows", () => {
-    expect(readPrefsInitScript).toContain("serif");
+    expect(readPrefsInitScript).toContain("sans");
     expect(readPrefsInitScript).toContain("narrow");
     expect(readPrefsInitScript).toContain("relaxed");
   });

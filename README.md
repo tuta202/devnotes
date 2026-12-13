@@ -66,7 +66,7 @@ The documentation is written in Vietnamese (technical terms kept). Start at [`do
 | `npm run import:notes -- <folder>` | Import a folder of `.md` files (with images) |
 | `npm run backup` | Export every note and table to `backups/` (git-ignored) |
 | `npm run check:security` | Attack the **local** API as an outsider and as a second person (needs `supabase start`; also runs on GitHub) |
-| `npm run check:ui-sync` | Check the shared UI kit matches `../cloud-cert-prep` |
+| `npm run check:ui-sync` | Check the code shared with `../cloud-cert-prep` matches |
 
 ## Contributing, security and license
 

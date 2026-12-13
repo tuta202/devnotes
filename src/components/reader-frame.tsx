@@ -9,8 +9,8 @@ export function ReaderFrame({ home, action, children }: { home: string; action: 
     <>
       <header data-focus-hide className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur print:hidden">
         <div className="mx-auto flex h-16 max-w-5xl items-center gap-2 px-4 xl:max-w-6xl 2xl:max-w-7xl">
-          <Link href={home} className="mr-auto flex items-center gap-2.5 font-semibold tracking-tight text-fg">
-            <span className="flex size-9 items-center justify-center rounded-full bg-brand text-on-brand" aria-hidden>
+          <Link href={home} className="mr-auto flex items-center gap-2.5 font-serif text-section font-bold text-fg">
+            <span className="flex size-9 items-center justify-center rounded-lg bg-brand text-on-brand" aria-hidden>
               <LogoMark className="size-[18px]" />
             </span>
             {SITE_NAME}

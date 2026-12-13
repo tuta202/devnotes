@@ -122,7 +122,7 @@ Email hằng ngày: Vercel Cron gọi `/api/cron/review-digest` lúc 01:00 UTC (
 
 ## 8. Giao diện
 
-Cùng bộ token và component với cloud-cert-prep (chế độ Sáng / Tối / Hệ thống không nháy nhờ script đặt `data-theme` trước khi React chạy, font Plus Jakarta Sans, khung admin màu navy). Token tối được khai báo **hai lần giống hệt** trong `globals.css` (một cho `prefers-color-scheme`, một cho `data-theme="dark"`). Các tệp dùng chung được đồng bộ tay và kiểm bằng `npm run check:ui-sync` (xem [development.md](development.md) mục 2).
-Ngoại lệ có chủ đích: `tint.ts` (màu theo thẻ/theo hãng), `zoom-image.tsx`, `sign-in-form.tsx`, `theme-menu.tsx` khác giữa hai dự án. Các biểu tượng riêng như tay nắm kéo (`Grip`) của trang series được vẽ ngay trong `series-order-editor.tsx` thay vì thêm vào `icons.tsx` (tệp dùng chung phải giống nhau ở cả hai repo).
+Giao diện riêng (từ 2026-12-13, không còn phải giống cloud-cert-prep): nền trắng, màu chính xanh rêu, thanh bên sáng có chữ, tiêu đề và thân bài dùng Source Serif 4 (menu "Aa" đổi được sang Sans), phần khung dùng Plus Jakarta Sans. Chế độ Sáng / Tối / Hệ thống không nháy nhờ script đặt `data-theme` trước khi React chạy. Token tối được khai báo **hai lần giống hệt** trong `globals.css` (một cho `prefers-color-scheme`, một cho `data-theme="dark"`); `tests/theme-tokens.test.ts` canh điều này và độ tương phản. Vài tệp mã dùng chung vẫn đồng bộ tay, kiểm bằng `npm run check:ui-sync` (xem [development.md](development.md) mục 2).
+Các biểu tượng riêng như tay nắm kéo (`Grip`) của trang series được vẽ ngay trong `series-order-editor.tsx`.
 
 Khung `/admin` có error boundary (`admin/error.tsx`) dùng `retry()` như tài liệu của Next.js phiên bản này nêu.

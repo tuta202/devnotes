@@ -27,18 +27,18 @@ export async function renderOgCard({ title, kicker, footer }: { title: string; k
   const size = title.length > 90 ? 48 : title.length > 55 ? 58 : 70;
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#111827", color: "#ffffff", padding: 72, fontFamily: "Jakarta" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#0f3f39", color: "#ffffff", padding: 72, fontFamily: "Jakarta" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 30, fontWeight: 700 }}>
           <div style={{ width: 52, height: 52, borderRadius: 26, background: "#ffffff", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#111827" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9.5 3.5 7.5 20.5" /><path d="M16.5 3.5 14.5 20.5" /><path d="M4 9h16" /><path d="M3.5 15h16" /></svg>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0f6b5f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9.5 3.5 7.5 20.5" /><path d="M16.5 3.5 14.5 20.5" /><path d="M4 9h16" /><path d="M3.5 15h16" /></svg>
           </div>
           DevNotes
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          {kicker && <div style={{ fontSize: 28, fontWeight: 500, color: "#9aa8bd" }}>{kicker}</div>}
+          {kicker && <div style={{ fontSize: 28, fontWeight: 500, color: "#a9c8c0" }}>{kicker}</div>}
           <div style={{ fontSize: size, fontWeight: 700, lineHeight: 1.15, letterSpacing: -1, lineClamp: 4 }}>{title}</div>
         </div>
-        <div style={{ fontSize: 26, fontWeight: 500, color: "#9aa8bd", display: "flex" }}>{footer ?? " "}</div>
+        <div style={{ fontSize: 26, fontWeight: 500, color: "#a9c8c0", display: "flex" }}>{footer ?? " "}</div>
       </div>
     ),
     { ...OG_SIZE, fonts: await loadFonts() },
