@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (Read button in the post list)
+- **Read opens the post in a new tab**, so the list stays where it was (filters, page, scroll). The post's title still opens it in the same tab. A read mark made in the new tab shows in the list after the list is reloaded.
+
 ### Fixed (Browser tab icon)
 - **The browser tab showed no icon.** Naming the home-screen icon in the root metadata stopped Next.js from adding the link for `src/app/icon.svg` by itself. Both are named now, and `tests/app-icon.test.ts` keeps it that way. A browser may keep the old blank icon for a while: reload the page or reopen the tab.
 

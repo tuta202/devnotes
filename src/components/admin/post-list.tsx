@@ -310,7 +310,7 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
               </div>
               <div className="flex shrink-0 gap-2">
                 <BookmarkButton noteId={n.id} title={n.title} bookmarked={n.bookmarked_at !== null} />
-                <Link href={`/admin/${n.id}/read`} className={buttonClass({ variant: "secondary", size: "sm" })}>
+                <Link href={`/admin/${n.id}/read`} target="_blank" rel="noopener noreferrer" title="Opens in a new tab" className={buttonClass({ variant: "secondary", size: "sm" })}>
                   <IconEye className="size-4" /> Read
                 </Link>
                 <Link href={`/admin/${n.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
