@@ -39,7 +39,7 @@ export function ReadingPrefsMenu({ className }: { className?: string }) {
         aria-expanded={open}
         aria-label="Reading preferences"
         title="Reading preferences"
-        className={cn("flex h-8 items-center rounded-lg border bg-surface px-2.5 text-label font-semibold transition-colors hover:bg-surface-2 hover:text-fg", isDefaultReadPrefs(prefs) ? "border-border text-fg-muted" : "border-brand text-fg")}
+        className={cn("flex h-8 items-center rounded-lg border bg-surface px-2.5 max-sm:px-2 text-label font-semibold transition-colors hover:bg-surface-2 hover:text-fg", isDefaultReadPrefs(prefs) ? "border-border text-fg-muted" : "border-brand text-fg")}
       >
         Aa
       </button>

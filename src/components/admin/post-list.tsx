@@ -272,7 +272,7 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                 className={cn(box, "mt-1 sm:mt-0")}
               />
               <div className="min-w-0 flex-1 space-y-1">
-                <Link href={`/admin/${n.id}/read`} className="line-clamp-2 break-words text-card font-semibold text-fg hover:underline">
+                <Link href={`/admin/${n.id}`} className="line-clamp-2 break-words text-card font-semibold text-fg hover:underline">
                   {n.title}
                 </Link>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">

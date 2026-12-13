@@ -69,10 +69,10 @@ export function ReadToggle({ noteId, title, read, articleId = "note-article" }: 
       aria-pressed={on}
       aria-label={`Mark ${title} as read`}
       title={on ? "Mark as not read" : "Mark as read"}
-      className={buttonClass({ variant: "secondary", size: "sm" })}
+      className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:px-2" })}
     >
       <IconCheck className={cn("size-4", on && "text-success-fg")} />
-      <span>{on ? "Read" : "Mark as read"}</span>
+      <span className="max-sm:hidden">{on ? "Read" : "Mark as read"}</span>
     </button>
   );
 }

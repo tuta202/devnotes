@@ -5,6 +5,14 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Fixed (Narrow screens)
+- **Review** shows the whole title on a phone.
+- The **reading page** actions fit one row on a phone (icons).
+- A long **title** wraps in the editor instead of running out of sight.
+
+### Changed (Post titles open the editor)
+- In the post list a title now opens the editor, as **Edit** does; **Read** opens the reading page.
+
 ### Changed (Longer highlight notes)
 - A note on a highlighted passage can be **1,000 characters** (was 500). The box is wider and taller, and stays on the screen near the bottom of the window.
 - **Migration `20261226000100_longer_highlight_notes.sql` only raises a limit (same functions): apply it to the cloud BEFORE deploying.**

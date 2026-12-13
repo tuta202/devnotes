@@ -52,8 +52,8 @@ export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]
         <>
           <ReadToggle key={note.id} noteId={note.id} title={note.title} read={read} />
           <BookmarkButton noteId={note.id} title={note.title} bookmarked={note.bookmarked_at !== null} label />
-          <Link href={`/admin/${note.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
-            <IconEdit className="size-4" /> Edit
+          <Link href={`/admin/${note.id}`} title="Edit" className={buttonClass({ variant: "secondary", size: "sm", className: "max-sm:px-2" })}>
+            <IconEdit className="size-4" /> <span className="max-sm:sr-only">Edit</span>
           </Link>
           {shareToken && <ShareMenu token={shareToken} />}
         </>

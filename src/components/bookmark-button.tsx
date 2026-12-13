@@ -32,11 +32,11 @@ export function BookmarkButton({ noteId, title, bookmarked, label = false, class
       aria-pressed={on}
       aria-label={label ? undefined : `Bookmark ${title}`}
       title={on ? "Remove bookmark" : "Bookmark this post"}
-      className={buttonClass({ variant: label ? "secondary" : "ghost", size: "sm", className: cn(!label && "px-2", className) })}
+      className={buttonClass({ variant: label ? "secondary" : "ghost", size: "sm", className: cn(label ? "max-sm:px-2" : "px-2", className) })}
     >
       {/* the colour is on the icon, not the button: cn() does not merge two text colours, so a second one on the button would be a coin toss */}
       <IconBookmark filled={on} className={cn("size-4", on && "text-brand")} />
-      {label && <span>Bookmark</span>}
+      {label && <span className="max-sm:sr-only">Bookmark</span>}
     </button>
   );
 }

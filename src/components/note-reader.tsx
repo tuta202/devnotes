@@ -65,9 +65,9 @@ export function NoteReader({
             <time dateTime={note.updated_at}>Updated {formatDate(note.updated_at)}</time>
             <span>{readingMinutes(note.content_md)} min read</span>
             <HighlightCount initial={highlights?.initial} />
-            <div className="ml-auto flex flex-wrap items-center gap-2 print:hidden">
+            <div className="ml-auto flex flex-wrap items-center gap-1 sm:gap-2 print:hidden max-sm:ml-0 max-sm:w-full">
               {actions && (
-                <div data-focus-hide className="flex flex-wrap items-center gap-2">
+                <div data-focus-hide className="flex flex-wrap items-center gap-1 sm:gap-2">
                   {actions}
                 </div>
               )}

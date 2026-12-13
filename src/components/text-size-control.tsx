@@ -7,7 +7,7 @@ import { setTextScale, useTextScale } from "@/lib/use-text-size";
 export function TextSizeControl({ className }: { className?: string }) {
   const scale = useTextScale();
   const btn =
-    "flex h-full w-8 items-center justify-center font-semibold text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-35";
+    "flex h-full w-8 max-sm:w-7 items-center justify-center font-semibold text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-35";
   return (
     <div role="group" aria-label="Text size" className={cn("flex h-8 items-stretch overflow-hidden rounded-lg border border-border bg-surface", className)}>
       <button

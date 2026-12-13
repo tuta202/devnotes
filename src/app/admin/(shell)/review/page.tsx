@@ -22,7 +22,7 @@ function Row({ row, today }: { row: ReviewRow; today: string }) {
   return (
     <li>
       <Link href={`/admin/review/${row.note_id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition-colors hover:bg-surface-2">
-        <span className="min-w-0 flex-1 truncate font-medium text-fg">{row.notes?.title ?? "(deleted post)"}</span>
+        <span className="line-clamp-2 min-w-0 basis-full break-words font-medium text-fg sm:line-clamp-1 sm:flex-1 sm:basis-0">{row.notes?.title ?? "(deleted post)"}</span>
         {row.notes && row.notes.tags.length > 0 && <span className="hidden text-label text-fg-muted sm:inline">{row.notes.tags.map((t) => `#${t}`).join(" ")}</span>}
         <span className="text-label text-fg-subtle">{row.last_reviewed_on ? `Last read ${formatDate(row.last_reviewed_on)}` : "Not read again yet"}</span>
         <Badge tone={w.tone}>{w.label}</Badge>

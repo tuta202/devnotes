@@ -37,8 +37,8 @@ export function ShareMenu({ token }: { token: string }) {
 
   return (
     <div ref={root} className="relative">
-      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
-        {copied ? <IconCheck className="size-4" /> : <IconCopy className="size-4" />} Link <IconChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
+      <Button type="button" variant="ghost" size="sm" className="max-sm:px-2" title="Shared link" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
+        {copied ? <IconCheck className="size-4" /> : <IconCopy className="size-4" />} <span className="max-sm:sr-only">Link</span> <IconChevronDown className={cn("size-4 transition-transform max-sm:hidden", open && "rotate-180")} />
       </Button>
       {open && (
         <div role="menu" aria-label="Shared link" className="absolute left-0 top-full z-50 mt-2 w-48 rounded-xl border border-border bg-surface p-1 shadow-lg">
