@@ -38,7 +38,9 @@ type Floating =
   // Writing a note: for a highlight that exists (`id`) or for one that is only made when the note is saved (`draft`).
   | { kind: "edit"; top: number; left: number; quote: string; text: string; id?: string; draft?: Highlight };
 
-const POPUP_WIDTH = 300;
+const POPUP_WIDTH = 392; // the box of a note (w-96) and a margin
+/** The left edge that keeps the box on the screen; on a phone, where it is narrower than this, the margin. */
+const popupLeft = (x: number) => Math.max(8, Math.min(window.innerWidth - POPUP_WIDTH, x));
 const EDITOR_HEIGHT = 200;
 /** Where the note editor goes for a selection: under it, or above it when there is no room below (so it never covers the words it is about). */
 const editorTop = (rect: { top: number; bottom: number }) => (rect.bottom + 8 + EDITOR_HEIGHT <= window.innerHeight ? rect.bottom + 8 : Math.max(8, rect.top - EDITOR_HEIGHT - 8));
@@ -244,7 +246,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       const rows = current()
         .filter((h) => ids.includes(h.id))
         .map((h) => ({ id: h.id, quote: h.quote, note: h.note ?? "" }));
-      const next: Floating | null = rows.length ? { kind: "open", top: e.clientY + 14, left: Math.min(window.innerWidth - POPUP_WIDTH, Math.max(8, e.clientX - 60)), rows } : null;
+      const next: Floating | null = rows.length ? { kind: "open", top: e.clientY + 14, left: popupLeft(e.clientX - 60), rows } : null;
       // A note being written is not thrown away by a click somewhere else in the article.
       setFloat((f) => (f?.kind === "edit" ? f : next));
     }
@@ -465,7 +467,20 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
     <>
       {panel}
       {float && (
-        <div data-highlight-popup className="fixed z-50 print:hidden" style={{ top: float.top, left: float.left }}>
+        <div
+          data-highlight-popup
+          className="fixed z-50 print:hidden"
+          style={{ top: float.top, left: float.left }}
+          // A long note near the foot of the window would run off it: the box goes above the line that was pressed, so that the
+          // passage stays readable, and only when there is no room there either does it move up over it.
+          ref={(box) => {
+            if (!box) return;
+            const height = box.offsetHeight;
+            const above = float.top - 28 - height;
+            const fits = float.top + height <= window.innerHeight - 8;
+            box.style.top = `${fits ? float.top : above >= 8 ? above : Math.max(8, window.innerHeight - 8 - height)}px`;
+          }}
+        >
           {float.kind === "add" && (
             <div className="flex gap-2">
               <button
@@ -482,7 +497,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
                 type="button"
                 title="Highlight and write a note"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => startNoteRef.current(float.start, float.end, { top: float.under, left: Math.min(window.innerWidth - POPUP_WIDTH, float.left) })}
+                onClick={() => startNoteRef.current(float.start, float.end, { top: float.under, left: popupLeft(float.left) })}
                 className={`${btn} border border-border bg-surface text-fg hover:bg-surface-2`}
               >
                 Add note
@@ -490,11 +505,11 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
             </div>
           )}
           {float.kind === "open" && (
-            <div className={`${card} w-72 max-w-[calc(100vw-1rem)] space-y-3`}>
+            <div className={`${card} ${float.rows.some((r) => r.note) ? "w-96" : "w-72"} max-w-[calc(100vw-1rem)] space-y-3`}>
               {float.rows.map((row) => (
                 <div key={row.id} className="space-y-2">
                   {float.rows.length > 1 && <p className="italic text-fg-muted">“{clip(row.quote, 60)}”</p>}
-                  {row.note && <NoteText text={row.note} className="max-h-40 overflow-y-auto" />}
+                  {row.note && <NoteText text={row.note} className="max-h-[min(20rem,45dvh)] overflow-y-auto" />}
                   <div className="flex gap-2">
                     <button type="button" onClick={() => editNoteRef.current(row.id, { top: float.top, left: float.left })} className={small}>
                       {row.note ? "Edit note" : "Add note"}
@@ -510,7 +525,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
           {float.kind === "edit" && (
             <form
               method="post"
-              className={`${card} w-72 max-w-[calc(100vw-1rem)] space-y-2`}
+              className={`${card} w-96 max-w-[calc(100vw-1rem)] space-y-2`}
               onSubmit={(e) => {
                 e.preventDefault();
                 saveNoteRef.current(float);
@@ -522,7 +537,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
               <Textarea
                 ref={noteBox}
                 aria-label="Note"
-                rows={4}
+                rows={7}
                 maxLength={MAX_NOTE}
                 placeholder="What it means, a question, a link… (**bold**, `code` and - lists work)"
                 value={float.text}

@@ -364,11 +364,11 @@ describe("trackLost (highlights whose passage has been gone for 30 days)", () =>
 describe("notes on highlights", () => {
   const base = { id: "a", quote: "q", prefix: "", suffix: "", t: 1 };
 
-  it("cleanNote trims, allows 500 characters and refuses more or anything that is not text", () => {
+  it("cleanNote trims, allows 1,000 characters and refuses more or anything that is not text", () => {
     expect(cleanNote("  a term\n")).toBe("a term");
     expect(cleanNote("   ")).toBe("");
-    expect(cleanNote("x".repeat(500))).toBe("x".repeat(500));
-    expect(cleanNote("x".repeat(501))).toBeNull();
+    expect(cleanNote("x".repeat(1000))).toBe("x".repeat(1000));
+    expect(cleanNote("x".repeat(1001))).toBeNull();
     for (const v of [1, null, undefined, {}, []]) expect(cleanNote(v)).toBeNull();
   });
 
@@ -382,7 +382,7 @@ describe("notes on highlights", () => {
     expect(parseHighlight({ ...base, note: "   " })).toEqual(base);
     expect(parseHighlight({ ...base, note: null })).toEqual(base);
     expect(parseHighlight({ ...base, note: 5 })).toBeNull();
-    expect(parseHighlight({ ...base, note: "x".repeat(501) })).toBeNull();
+    expect(parseHighlight({ ...base, note: "x".repeat(1001) })).toBeNull();
   });
 
   it("a note survives the stored copy (parseHighlightDoc)", () => {

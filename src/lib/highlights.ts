@@ -15,7 +15,7 @@ const MAX_QUOTE = 2000;
 export const MAX_HIGHLIGHTS = 200;
 const MAX_ITEMS = MAX_HIGHLIGHTS;
 const MAX_N = 9999;
-export const MAX_NOTE = 500;
+export const MAX_NOTE = 1000; // the database functions hold the same limit
 
 const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.length <= max ? v : null);
 

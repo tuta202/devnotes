@@ -426,8 +426,11 @@ try {
   check("B cannot write a note on A's highlight", denied(r) && noteOf(x.id, hl(100).id) === "a changed note", r);
   r = await call("POST", "/rest/v1/rpc/set_note_highlight_note", { body: { p_note_id: x.id, p_id: hl(100).id, p_note: "anon" } });
   check("a visitor who is not signed in cannot write one", denied(r) && noteOf(x.id, hl(100).id) === "a changed note", r);
-  r = await setNote(a, x.id, hl(100).id, "n".repeat(501));
-  check("a note of 501 characters is refused", denied(r) && noteOf(x.id, hl(100).id) === "a changed note", r);
+  r = await setNote(a, x.id, hl(100).id, "n".repeat(1001));
+  check("a note of 1001 characters is refused", denied(r) && noteOf(x.id, hl(100).id) === "a changed note", r);
+  r = await setNote(a, x.id, hl(100).id, "n".repeat(1000));
+  check("…one of 1000 is kept", r.status < 300 && noteOf(x.id, hl(100).id) === "n".repeat(1000), r);
+  r = await setNote(a, x.id, hl(100).id, "a changed note");
   r = await setNote(a, x.id, `nope-${stamp}`, "x");
   check("a note on a highlight that is not there is refused", denied(r), r);
   r = await setNote(a, x.id, "i".repeat(41), "x");
@@ -438,7 +441,7 @@ try {
   check("a blank text takes the note off", r.status < 300 && noteOf(x.id, hl(100).id) === undefined && stored(x.id).some((h) => h.id === hl(100).id), stored(x.id).find((h) => h.id === hl(100).id));
   r = await addHl(a, x.id, [hl(301, { note: "  looked up  " }), hl(302, { note: "   " })]);
   check("a highlight can come with its note (trimmed), a blank one is left out", r.status < 300 && noteOf(x.id, hl(301).id) === "looked up" && noteOf(x.id, hl(302).id) === undefined, r);
-  for (const [what, note] of [["501 characters", "n".repeat(501)], ["a number", 5], ["null", null], ["a list", ["x"]]]) {
+  for (const [what, note] of [["1001 characters", "n".repeat(1001)], ["a number", 5], ["null", null], ["a list", ["x"]]]) {
     r = await addHl(a, x.id, [hl(303, { note })]);
     check(`a bad note is refused (${what})`, denied(r) && !stored(x.id).some((h) => h.id === hl(303).id), r);
   }

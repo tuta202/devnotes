@@ -5,6 +5,10 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (Longer highlight notes)
+- A note on a highlighted passage can be **1,000 characters** (was 500). The box is wider and taller, and stays on the screen near the bottom of the window.
+- **Migration `20261226000100_longer_highlight_notes.sql` only raises a limit (same functions): apply it to the cloud BEFORE deploying.**
+
 ### Changed (Markdown in highlight notes)
 - A note on a highlighted passage shows `code`, **bold**, *italic*, links, lists and fenced code. Anything else stays as typed; no HTML. The stored notes are unchanged.
 
