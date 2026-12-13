@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (Logo)
+- The mark is a **notebook with a bookmark** instead of `#`: tab, installed app, header and share card. A home screen icon saved earlier may keep the old one until it is added again.
+
 ### Fixed (Narrow screens)
 - **Review** shows the whole title on a phone.
 - The **reading page** actions fit one row on a phone (icons).
