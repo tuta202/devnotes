@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Fixed (Browser tab icon)
+- **The browser tab showed no icon.** Naming the home-screen icon in the root metadata stopped Next.js from adding the link for `src/app/icon.svg` by itself. Both are named now, and `tests/app-icon.test.ts` keeps it that way. A browser may keep the old blank icon for a while: reload the page or reopen the tab.
+
 ### Added (Read marks)
 - **You can see which posts you have already read.** The reading page has a **Mark as read** button next to Bookmark (it becomes **Read**, with a green tick; click again to undo). A post is also marked by itself once about 90% of it has been in view **and** the page has been open and visible for at least 8 seconds (scrolling straight to the bottom does not count); after you use the button yourself, the page never decides again for that visit. In the post list a read post shows a green **Read** next to its edit date; unread posts look as before and there is no "unread" counter.
 - The mark is kept in the database (new table `note_reads`, one row per post, no user column: the owner is the owner of the post), so it is the same on every device. Row level security lets only the owner read, add and remove it; nobody can change a row, and the time cannot be chosen. It is not an edit (the post's "updated" date and search column do not change), it never appears on a shared page, and it goes with the post when the post is deleted. It is part of `npm run backup`.
