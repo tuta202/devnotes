@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { deleteHighlights, saveHighlights, setHighlightNote } from "@/app/admin/highlight-actions";
 import { announceRows, registerActions, type SummaryRow } from "@/components/highlight-count";
+import { NoteText } from "@/components/note-text";
 import { Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { loadHighlightDoc, loadLostSince, storeHighlightDoc, storeLostSince } from "@/lib/highlight-storage";
@@ -445,7 +446,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
             {lost.map((h) => (
               <li key={h.id} className="rounded-xl bg-surface-2 p-3 text-meta">
                 <p className="italic text-fg-muted">“{clip(h.quote, 160)}”</p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-fg">{h.note}</p>
+                <NoteText text={h.note ?? ""} className="mt-1" />
                 <button type="button" onClick={() => removeRef.current([h.id])} className="mt-2 font-semibold text-danger hover:underline">
                   Remove
                 </button>
@@ -493,7 +494,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
               {float.rows.map((row) => (
                 <div key={row.id} className="space-y-2">
                   {float.rows.length > 1 && <p className="italic text-fg-muted">“{clip(row.quote, 60)}”</p>}
-                  {row.note && <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-fg">{row.note}</p>}
+                  {row.note && <NoteText text={row.note} className="max-h-40 overflow-y-auto" />}
                   <div className="flex gap-2">
                     <button type="button" onClick={() => editNoteRef.current(row.id, { top: float.top, left: float.left })} className={small}>
                       {row.note ? "Edit note" : "Add note"}
@@ -523,7 +524,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
                 aria-label="Note"
                 rows={4}
                 maxLength={MAX_NOTE}
-                placeholder="What it means, a question, a link to look at…"
+                placeholder="What it means, a question, a link… (**bold**, `code` and - lists work)"
                 value={float.text}
                 className="min-h-20 text-meta"
                 onChange={(e) => {

@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (Markdown in highlight notes)
+- A note on a highlighted passage shows `code`, **bold**, *italic*, links, lists and fenced code. Anything else stays as typed; no HTML. The stored notes are unchanged.
+
 ### Changed (The editor and the list are tighter)
 - **The text comes first in the editor.** A bar that stays in view holds Read, an **AI** menu, a **⋯** menu (import, fix headings, history, download, shared page, delete) and **Save**. Tags, series, sharing, the reminder and the slug are folded under **Details**. The counter under the editor is one line.
 - **The list starts higher and is shorter on a phone:** six tags are shown (the rest behind "more tags") and each row has a **⋯** menu in place of the Read and Edit buttons.

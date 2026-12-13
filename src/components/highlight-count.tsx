@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
+import { noteToPlainText } from "@/lib/note-markdown";
 import { countHighlights, type Highlight, type HighlightCounts } from "@/lib/highlights";
 
 /** One line of the list: a highlight in the article, in reading order. `found` is false for a note whose passage is no longer in the article. */
@@ -111,12 +112,12 @@ export function HighlightCount({ initial }: { initial?: Highlight[] }) {
                     className="block w-full rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-surface-2"
                   >
                     <span className="line-clamp-1 text-meta font-medium text-fg">{r.quote}</span>
-                    {r.note && <span className="mt-0.5 line-clamp-2 whitespace-pre-line text-meta text-fg-muted">{r.note}</span>}
+                    {r.note && <span className="mt-0.5 line-clamp-2 whitespace-pre-line text-meta text-fg-muted">{noteToPlainText(r.note)}</span>}
                   </button>
                 ) : (
                   <div className="px-2.5 py-1.5">
                     <span className="line-clamp-1 text-meta font-medium text-fg">{r.quote}</span>
-                    {r.note && <span className="mt-0.5 line-clamp-2 whitespace-pre-line text-meta text-fg-muted">{r.note}</span>}
+                    {r.note && <span className="mt-0.5 line-clamp-2 whitespace-pre-line text-meta text-fg-muted">{noteToPlainText(r.note)}</span>}
                     <span className="mt-1 flex items-center gap-3 text-label text-fg-muted">
                       This passage is no longer in the post.
                       <button type="button" onClick={() => actions?.remove(r.id)} className="font-semibold text-danger-fg underline-offset-2 hover:underline">
