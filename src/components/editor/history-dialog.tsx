@@ -71,7 +71,7 @@ export function HistoryDialog({ noteId, open, onClose, onRestore }: { noteId: st
                   aria-current={revision?.id === r.id}
                   className={cn("w-full rounded-lg px-3 py-2 text-left text-meta transition-colors hover:bg-surface-2", revision?.id === r.id && "bg-surface-2")}
                 >
-                  <span className="block font-medium text-fg">{new Date(r.created_at).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" })}</span>
+                  <span className="block font-medium text-fg">{new Date(r.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</span>
                   <span className="block truncate text-label text-fg-muted">
                     {r.title} · {r.content_length.toLocaleString("en-US")} characters
                   </span>

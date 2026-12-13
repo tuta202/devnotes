@@ -125,6 +125,34 @@ const formPostFallback = {
   },
 };
 
+// Both apps write a date as "13 Dec 2026". `en-US` gives "Dec 13, 2026", and no locale gives whatever the server or the device uses.
+const DATE_PARTS = ["dateStyle", "timeStyle", "weekday", "day", "month", "year", "hour", "minute"];
+const oneDateFormat = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      locale: "Format dates with the \"en-GB\" locale (\"13 Dec 2026\"), or with the app's own date helper.",
+    },
+  },
+  create(context) {
+    const wrong = (arg) => !arg || (arg.type === "Literal" && arg.value === "en-US");
+    const hasDateParts = (arg) => arg?.type === "ObjectExpression" && arg.properties.some((p) => DATE_PARTS.includes(p.key?.name));
+    const check = (node) => {
+      const c = node.callee;
+      if (c.type !== "MemberExpression" || c.computed) return;
+      const name = c.property.name;
+      const [locale, options] = node.arguments;
+      const bad =
+        ((name === "toLocaleDateString" || name === "toLocaleTimeString") && wrong(locale)) ||
+        (name === "toLocaleString" && wrong(locale) && hasDateParts(options)) ||
+        (name === "DateTimeFormat" && locale?.type === "Literal" && locale.value === "en-US");
+      if (bad) context.report({ node, messageId: "locale" });
+    };
+    return { CallExpression: check, NewExpression: check };
+  },
+};
+
 export const localRules = {
   rules: {
     "disable-needs-reason": disableNeedsReason,
@@ -132,5 +160,6 @@ export const localRules = {
     "tailwind-literal": tailwindLiteral,
     "form-through-use-submit": formThroughUseSubmit,
     "form-post-fallback": formPostFallback,
+    "one-date-format": oneDateFormat,
   },
 };

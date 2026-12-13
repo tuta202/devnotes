@@ -5,6 +5,12 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (The editor and the list are tighter)
+- **The text comes first in the editor.** A bar that stays in view holds Read, an **AI** menu, a **⋯** menu (import, fix headings, history, download, shared page, delete) and **Save**. Tags, series, sharing, the reminder and the slug are folded under **Details**. The counter under the editor is one line.
+- **The list starts higher and is shorter on a phone:** six tags are shown (the rest behind "more tags") and each row has a **⋯** menu in place of the Read and Edit buttons.
+- **Dates are written "13 Dec 2026"**, as in CloudCert; the lint rule `local/one-date-format` keeps it so.
+- Moving between pages cross-fades where the browser supports view transitions.
+
 ### Changed (New look: teal and serif)
 - **DevNotes has its own look** and no longer has to match `cloud-cert-prep`: white pages, one teal colour, light and dark themes, teal browser tab, home-screen and link-preview images.
 - **Titles, headings and article text are serif.** "Aa" has Sans for those who prefer it; a choice saved earlier is kept.

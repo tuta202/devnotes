@@ -14,7 +14,7 @@ import { MAX_TAG_LENGTH } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Posts" };
 
-const TAGS_SHOWN = 14;
+const TAGS_SHOWN = 6; // the most used; the rest are one click away, so the list starts near the top
 
 function pick(v: string | string[] | undefined) {
   return Array.isArray(v) ? v[0] : v;
@@ -85,7 +85,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
       />
 
       {(showStatus || showBookmarks || tagCounts.length > 0) && (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {tagCounts.length > 0 && (
             <nav aria-label="Filter by tag" className="flex flex-wrap items-center gap-1.5">
               {shownTags.map((t) => (

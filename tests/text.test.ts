@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeExcerpt, normalizeTag, parseTags, readingMinutes, slugify, stripMarkdown } from "@/lib/text";
+import { formatDate, makeExcerpt, normalizeTag, parseTags, readingMinutes, slugify, stripMarkdown } from "@/lib/text";
 
 describe("slugify", () => {
   it("removes Vietnamese accents and đ", () => {
@@ -67,5 +67,13 @@ describe("text helpers", () => {
 describe("tags with a # inside", () => {
   it("keeps c# and splits #a #b", () => {
     expect(parseTags("c#, #web #api")).toEqual(["c#", "web", "api"]);
+  });
+});
+
+describe("formatDate", () => {
+  // The same shape as in cloud-cert-prep, and the day of Vietnam whatever the server's zone is.
+  it("writes day, month, year", () => {
+    expect(formatDate("2026-12-13T02:00:00Z")).toBe("13 Dec 2026");
+    expect(formatDate("2026-12-13T18:00:00Z")).toBe("14 Dec 2026");
   });
 });

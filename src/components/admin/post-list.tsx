@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ActionMenu, IconMore, menuItem } from "@/components/action-menu";
 import { moveNotesToSeries, removeNotesFromSeries } from "@/app/admin/(shell)/series/actions";
 import { SeriesDialog } from "@/components/admin/series-dialog";
 import { bookmarkNotes, changeNoteTags, deleteNotes, findMatchingNoteIds, makeNotesPrivate, setNotesReview, type BulkResult } from "@/app/admin/bulk-actions";
@@ -262,7 +263,7 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
           const passage = parseSnippet(n.snippet);
           const on = selected.has(n.id);
           return (
-            <li key={n.id} className={cn("flex items-start gap-3 p-4 sm:items-center sm:gap-4", on && "bg-surface-2")}>
+            <li key={n.id} className={cn("flex items-start gap-3 p-3 sm:items-center sm:gap-4 sm:p-4", on && "bg-surface-2")}>
               <input
                 type="checkbox"
                 checked={on}
@@ -270,13 +271,15 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                 aria-label={`Select ${n.title}`}
                 className={cn(box, "mt-1 sm:mt-0")}
               />
-              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
               <div className="min-w-0 flex-1 space-y-1">
                 <Link href={`/admin/${n.id}/read`} className="line-clamp-2 break-words text-card font-semibold text-fg hover:underline">
                   {n.title}
                 </Link>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">
-                  <Badge tone={TONE[n.status]}>{STATUS_LABEL[n.status]}</Badge>
+                  {/* "Private" is the usual case: on a phone, where the line is short, only a shared post is marked. */}
+                  <span className={n.status === "private" ? "hidden sm:inline-flex" : "inline-flex"}>
+                    <Badge tone={TONE[n.status]}>{STATUS_LABEL[n.status]}</Badge>
+                  </span>
                   <span>Edited {formatDate(n.updated_at)}</span>
                   {n.read && (
                     <span className="inline-flex items-center gap-1 text-success-fg">
@@ -308,20 +311,40 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                   </p>
                 )}
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex shrink-0 flex-col items-center gap-1 sm:flex-row sm:gap-2">
                 <BookmarkButton noteId={n.id} title={n.title} bookmarked={n.bookmarked_at !== null} />
-                <Link href={`/admin/${n.id}/read`} target="_blank" rel="noopener noreferrer" title="Opens in a new tab" className={buttonClass({ variant: "secondary", size: "sm" })}>
-                  <IconEye className="size-4" /> Read
-                </Link>
-                <Link href={`/admin/${n.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
-                  <IconEdit className="size-4" /> Edit
-                </Link>
-                {n.share_token && (
-                  <Link href={`/p/${n.share_token}`} target="_blank" rel="noopener noreferrer" aria-label={`Shared page of ${n.title}`} title="Open the shared page" className={buttonClass({ variant: "ghost", size: "sm" })}>
-                    <IconExternal className="size-4" />
+                <div className="sm:hidden">
+                  <ActionMenu label={`Actions for ${n.title}`} trigger={<IconMore />} className="relative" panelClassName="right-0">
+                    {(run) => (
+                      <>
+                        <Link role="menuitem" href={`/admin/${n.id}/read`} target="_blank" rel="noopener noreferrer" className={menuItem} onClick={run()}>
+                          <IconEye className="size-4" /> Read in a new tab
+                        </Link>
+                        <Link role="menuitem" href={`/admin/${n.id}`} className={menuItem} onClick={run()}>
+                          <IconEdit className="size-4" /> Edit
+                        </Link>
+                        {n.share_token && (
+                          <Link role="menuitem" href={`/p/${n.share_token}`} target="_blank" rel="noopener noreferrer" className={menuItem} onClick={run()}>
+                            <IconExternal className="size-4" /> Open shared page
+                          </Link>
+                        )}
+                      </>
+                    )}
+                  </ActionMenu>
+                </div>
+                <div className="hidden gap-2 sm:flex">
+                  <Link href={`/admin/${n.id}/read`} target="_blank" rel="noopener noreferrer" title="Opens in a new tab" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                    <IconEye className="size-4" /> Read
                   </Link>
-                )}
-              </div>
+                  <Link href={`/admin/${n.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
+                    <IconEdit className="size-4" /> Edit
+                  </Link>
+                  {n.share_token && (
+                    <Link href={`/p/${n.share_token}`} target="_blank" rel="noopener noreferrer" aria-label={`Shared page of ${n.title}`} title="Open the shared page" className={buttonClass({ variant: "ghost", size: "sm" })}>
+                      <IconExternal className="size-4" />
+                    </Link>
+                  )}
+                </div>
               </div>
             </li>
           );

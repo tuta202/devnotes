@@ -39,7 +39,9 @@ export function FormatToolbar({
 }) {
   const imageRef = useRef<HTMLInputElement>(null);
   return (
-    <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Markdown formatting">
+    <div className="flex items-center gap-2">
+      {/* One row that scrolls sideways on a phone, so the tools do not push the text down the screen. */}
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [mask-image:linear-gradient(to_right,black_85%,transparent)] [scrollbar-width:none]! lg:flex-wrap lg:overflow-visible lg:[mask-image:none]" role="toolbar" aria-label="Markdown formatting">
       {TOOLS.map((t) => (
         <button
           key={t.id}
@@ -48,7 +50,7 @@ export function FormatToolbar({
           aria-label={t.title}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onTool(t.id)}
-          className={cn("h-8 min-w-8 rounded-md px-2 text-label font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg pointer-coarse:h-10 pointer-coarse:min-w-10", t.className)}
+          className={cn("h-8 min-w-8 shrink-0 whitespace-nowrap rounded-md px-2 text-label font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg pointer-coarse:h-10 pointer-coarse:min-w-10", t.className)}
         >
           {t.label}
         </button>
@@ -70,7 +72,7 @@ export function FormatToolbar({
         aria-label="Insert image"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => imageRef.current?.click()}
-        className="flex h-8 items-center gap-1 rounded-md px-2 text-label font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
+        className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 pointer-coarse:h-10 text-label font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
       >
         <IconImage className="size-4" /> Image
       </button>
@@ -79,7 +81,8 @@ export function FormatToolbar({
           Uploading {uploading} image…
         </span>
       )}
-      <div className="ml-auto flex gap-1 rounded-lg bg-surface-2 p-0.5 lg:hidden" role="tablist">
+      </div>
+      <div className="flex shrink-0 gap-1 rounded-lg bg-surface-2 p-0.5 lg:hidden" role="tablist">
         {(["write", "preview"] as const).map((k) => (
           <button
             key={k}

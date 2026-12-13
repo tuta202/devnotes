@@ -57,3 +57,19 @@ tester.run("form-post-fallback", rule("form-post-fallback"), {
   valid: ['const a = <form method="post" onSubmit={submit} />;', "const a = <form action={save} />;", "const a = <form onSubmit={submit} action={save} />;"],
   invalid: [{ code: "const a = <form onSubmit={submit} className=\"x\" />;", errors: [{ messageId: "post" }] }],
 });
+
+tester.run("one-date-format", rule("one-date-format"), {
+  valid: [
+    'd.toLocaleDateString("en-GB", { day: "numeric" });',
+    'n.toLocaleString("en-US");',
+    'n.toLocaleString("en-US", { maximumFractionDigits: 1 });',
+    'new Intl.DateTimeFormat("en-CA", { timeZone });',
+    "Intl.DateTimeFormat().resolvedOptions();",
+  ],
+  invalid: [
+    { code: 'd.toLocaleDateString("en-US");', errors: [{ messageId: "locale" }] },
+    { code: "d.toLocaleDateString();", errors: [{ messageId: "locale" }] },
+    { code: 'd.toLocaleString("en-US", { dateStyle: "short" });', errors: [{ messageId: "locale" }] },
+    { code: 'new Intl.DateTimeFormat("en-US", { month: "short" });', errors: [{ messageId: "locale" }] },
+  ],
+});

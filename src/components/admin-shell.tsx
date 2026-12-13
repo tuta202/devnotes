@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useState, ViewTransition } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { LogoMark } from "@/components/logo-mark";
 import { ThemeMenu } from "@/components/theme-menu";
@@ -90,7 +90,7 @@ function Logo() {
 function Breadcrumbs() {
   const pathname = usePathname();
   const crumbs: { label: string; href?: string }[] =
-    pathname === "/admin/series" ? [{ label: "Series" }] : pathname.startsWith("/admin/series/") ? [{ label: "Series", href: "/admin/series" }, { label: "Order" }] : pathname === "/admin/review" ? [{ label: "Review" }] : pathname.startsWith("/admin/review/") ? [{ label: "Review", href: "/admin/review" }, { label: "Read again" }] : pathname === "/admin" ? [{ label: "Posts" }] : pathname === "/admin/users" ? [{ label: "People" }] : pathname === "/admin/users/new" ? [{ label: "People", href: "/admin/users" }, { label: "New person" }] : pathname.startsWith("/admin/users/") ? [{ label: "People", href: "/admin/users" }, { label: "Person" }] : pathname === "/admin/account" ? [{ label: "Account" }] : pathname === "/admin/new" ? [{ label: "Posts", href: "/admin" }, { label: "New post" }] : [{ label: "Posts", href: "/admin" }, { label: "Edit post" }];
+    pathname === "/admin/series" ? [{ label: "Series" }] : pathname.startsWith("/admin/series/") ? [{ label: "Series", href: "/admin/series" }, { label: "Order" }] : pathname === "/admin/review" ? [{ label: "Review" }] : pathname.startsWith("/admin/review/") ? [{ label: "Review", href: "/admin/review" }, { label: "Read again" }] : pathname === "/admin" ? [{ label: "Posts" }] : pathname === "/admin/users" ? [{ label: "People" }] : pathname === "/admin/users/new" ? [{ label: "People", href: "/admin/users" }, { label: "New person" }] : pathname.startsWith("/admin/users/") ? [{ label: "People", href: "/admin/users" }, { label: "Person" }] : pathname === "/admin/account" ? [{ label: "Account" }] : []; // the editor has its own way back, in the bar that stays in view
   // A top-level page already names itself in its title: a breadcrumb of one item would only repeat it.
   if (crumbs.length < 2) return null;
   return (
@@ -174,7 +174,7 @@ export function AdminShell({ user, dueCount = 0, isOwner = false, children }: { 
           </Dialog>
 
           <div className="min-w-0 flex-1 lg:px-8">
-            <header data-focus-hide className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border-subtle bg-surface/90 px-4 backdrop-blur sm:px-6 lg:static lg:h-16 lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
+            <header data-focus-hide className="[view-transition-name:shell-header] sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border-subtle bg-surface/90 px-4 backdrop-blur sm:px-6 lg:static lg:h-16 lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none">
               <button onClick={() => setDrawer(true)} aria-label="Open navigation" className="-ml-1.5 flex size-10 items-center justify-center rounded-xl text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg lg:hidden">
                 <IconMenu />
               </button>
@@ -190,7 +190,9 @@ export function AdminShell({ user, dueCount = 0, isOwner = false, children }: { 
 
             <main id="main-content" className="px-4 pb-10 pt-4 sm:px-6 lg:px-0 lg:pt-2">
               <Breadcrumbs />
-              {children}
+              <ViewTransition default="none" update="page">
+                <div>{children}</div>
+              </ViewTransition>
             </main>
           </div>
         </div>

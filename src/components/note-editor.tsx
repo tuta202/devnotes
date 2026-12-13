@@ -7,8 +7,9 @@ import { deleteNote, saveNote, snapshotNote } from "@/app/admin/actions";
 import { MarkdownPreview } from "@/components/markdown-preview";
 import { Button, buttonClass } from "@/components/ui/button";
 import { useLeaveWarning } from "@/components/use-leave-warning";
-import { IconClock, IconDownload, IconExternal, IconEye, IconMenu, IconTrash, IconUpload } from "@/components/ui/icons";
-import { Field, Input, RequiredMark, inputClass } from "@/components/ui/input";
+import { ActionMenu, IconMore, menuItem } from "@/components/action-menu";
+import { IconArrowLeft, IconChevronRight, IconClock, IconDownload, IconExternal, IconEye, IconMenu, IconTrash, IconUpload } from "@/components/ui/icons";
+import { Field, Input, inputClass } from "@/components/ui/input";
 import { FixHeadingsDialog } from "@/components/fix-headings-dialog";
 import { RestructureDialog, IconSparkle } from "@/components/restructure-dialog";
 import { ReviewToggle } from "@/components/review-toggle";
@@ -87,6 +88,8 @@ export function NoteEditor({
   const [slugTouched, setSlugTouched] = useState(Boolean(initial));
   // The name is tucked away; it opens by itself when a save was refused because of it.
   const [slugOpen, setSlugOpen] = useState(false);
+  // Tags, series and sharing are folded under the title so that the text comes first.
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
   const [shareToken, setShareToken] = useState<string | null>(initial?.share_token ?? null);
   const [content, setContent] = useState(initial?.content_md ?? "");
@@ -158,6 +161,7 @@ export function NoteEditor({
     const order = seriesOrder.trim() === "" ? null : Number(seriesOrder);
     if (order !== null && !Number.isInteger(order)) {
       setError("The order in the series must be a whole number.");
+      setDetailsOpen(true);
       return;
     }
     const input: NoteInput = { id, title, slug: slug.trim() || slugify(title, 100), content_md: content, tags: parseTags(tags), series, series_order: order };
@@ -165,7 +169,11 @@ export function NoteEditor({
       const res = await saveNote(input);
       if (!res.ok) {
         setError(res.error);
-        if (/slug/i.test(res.error)) setSlugOpen(true);
+        if (/slug/i.test(res.error)) {
+          setDetailsOpen(true);
+          setSlugOpen(true);
+        }
+        if (/series/i.test(res.error)) setDetailsOpen(true);
         toast(res.error, "danger");
         return;
       }
@@ -357,106 +365,131 @@ export function NoteEditor({
   }
 
   const titleMessage = titleError && !title.trim() ? titleError : null;
+  const tagList = parseTags(tags);
+  const summary = [
+    tagList.length > 0 ? tagList.map((t) => `#${t}`).join(" ") : "No tags",
+    series.trim() ? `${series.trim()}${seriesOrder.trim() ? ` #${seriesOrder.trim()}` : ""}` : "No series",
+    shareToken ? "Shared with a link" : "Private",
+  ].join(" · ");
   const aiOffHint = aiHint ?? "AI is not available";
-  const leftNote = aiLeft === null ? "" : ` (${aiLeft} AI ${aiLeft === 1 ? "use" : "uses"} left today)`;
 
   return (
-    <div className="space-y-5" onKeyDown={onKeyDown}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Link href="/admin" className={buttonClass({ variant: "ghost", size: "sm" })}>
-          ← Posts
+    <div className="space-y-4" onKeyDown={onKeyDown}>
+      <input ref={fileRef} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} />
+      {/* Stays in view while the page scrolls: Save is never out of reach. Below the top bar on a phone, at the top on a wide screen. */}
+      <div className="sticky top-16 z-10 -mx-4 flex flex-wrap items-center gap-1.5 border-b border-border-subtle bg-surface/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:gap-2 sm:px-6 lg:top-0 lg:mx-0 lg:px-0">
+        <Link href="/admin" aria-label="Back to posts" className={buttonClass({ variant: "ghost", size: "sm" })}>
+          <IconArrowLeft className="size-4" />
+          <span className="hidden sm:inline">Posts</span>
         </Link>
-        <span className={cn("text-label", dirty ? "text-warning-fg" : "text-fg-muted")} role="status">
+        <span className={cn("mr-auto text-label", dirty ? "text-warning-fg" : "text-fg-muted")} role="status">
           {dirty ? "Unsaved changes" : id ? "Saved" : ""}
         </span>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <input ref={fileRef} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} />
-          <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
-            <IconUpload className="size-4" /> Import .md file
+        {aiUndo && (
+          <Button type="button" variant="ghost" size="sm" onClick={undoAi}>
+            Undo AI
           </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setFixHeadingsOpen(true)} disabled={content.trim() === ""} title={content.trim() === "" ? "Write or paste some text first" : "Put the headings at consistent levels (no AI)"}>
-            <IconMenu className="size-4" /> Fix heading levels
+        )}
+        {headingUndo && content === headingUndo.after && (
+          <Button type="button" variant="ghost" size="sm" onClick={undoHeadingFix}>
+            Undo heading fix
           </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setAiRun((n) => n + 1);
-              setAiOpen(true);
-            }}
-            disabled={!aiEnabled || content.trim() === ""}
-            title={!aiEnabled ? aiOffHint : content.trim() === "" ? "Write or paste some text first" : `Reorganise this text into a well-structured post${leftNote}`}
-          >
-            <IconSparkle className="size-4" /> Restructure with AI
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setSuggestRun((n) => n + 1);
-              setSuggestOpen(true);
-            }}
-            disabled={!aiEnabled || content.trim() === ""}
-            title={!aiEnabled ? aiOffHint : content.trim() === "" ? "Write or paste some text first" : `Suggest a title, tags and series${leftNote}`}
-          >
-            <IconSparkle className="size-4" /> Suggest details
-          </Button>
-          {id && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setQuizRun((n) => n + 1);
-                setQuizOpen(true);
-              }}
-              disabled={!aiEnabled}
-              title={aiEnabled ? "Test yourself on the saved version of this post" : aiOffHint}
-            >
-              <IconSparkle className="size-4" /> Quiz me
-            </Button>
+        )}
+        {id && (
+          <Link href={`/admin/${id}/read`} target="_blank" rel="noopener noreferrer" title="Opens the saved version of this post" className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <IconEye className="size-4" />
+            <span className="sr-only sm:not-sr-only">Read</span>
+          </Link>
+        )}
+        <ActionMenu
+          label="AI tools"
+          trigger={
+            <>
+              <IconSparkle className="size-4" /> AI
+            </>
+          }
+        >
+          {(run) => (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                disabled={!aiEnabled || content.trim() === ""}
+                onClick={run(() => {
+                  setAiRun((n) => n + 1);
+                  setAiOpen(true);
+                })}
+              >
+                <IconSparkle className="size-4" /> Restructure with AI
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={menuItem}
+                disabled={!aiEnabled || content.trim() === ""}
+                onClick={run(() => {
+                  setSuggestRun((n) => n + 1);
+                  setSuggestOpen(true);
+                })}
+              >
+                <IconSparkle className="size-4" /> Suggest details
+              </button>
+              {id && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={menuItem}
+                  disabled={!aiEnabled}
+                  onClick={run(() => {
+                    setQuizRun((n) => n + 1);
+                    setQuizOpen(true);
+                  })}
+                >
+                  <IconSparkle className="size-4" /> Quiz me
+                </button>
+              )}
+              {/* Why the items are off, or what is left, said in words: a tooltip is out of reach on a touch screen. */}
+              <p className="px-2.5 py-1.5 text-label text-fg-muted">
+                {!aiEnabled ? aiOffHint : content.trim() === "" ? "Write or paste some text first." : aiLeft === null ? "They work on the text in the editor." : `${aiLeft} AI ${aiLeft === 1 ? "use" : "uses"} left today.`}
+              </p>
+            </>
           )}
-          {aiUndo && (
-            <Button type="button" variant="ghost" size="sm" onClick={undoAi}>
-              Undo AI
-            </Button>
+        </ActionMenu>
+        <ActionMenu label="More actions" trigger={<IconMore />}>
+          {(run) => (
+            <>
+              <button type="button" role="menuitem" className={menuItem} onClick={run(() => fileRef.current?.click())}>
+                <IconUpload className="size-4" /> Import .md file
+              </button>
+              <button type="button" role="menuitem" className={menuItem} disabled={content.trim() === ""} onClick={run(() => setFixHeadingsOpen(true))}>
+                <IconMenu className="size-4" /> Fix heading levels
+              </button>
+              {id && (
+                <>
+                  <button type="button" role="menuitem" className={menuItem} onClick={run(() => setHistoryOpen(true))}>
+                    <IconClock className="size-4" /> History
+                  </button>
+                  <a role="menuitem" href={`/admin/export?id=${id}`} className={menuItem} onClick={run()}>
+                    <IconDownload className="size-4" /> Download .md
+                  </a>
+                  {shareToken && (
+                    <Link role="menuitem" href={`/p/${shareToken}`} target="_blank" rel="noopener noreferrer" className={menuItem} onClick={run()}>
+                      <IconExternal className="size-4" /> Open shared page
+                    </Link>
+                  )}
+                  <div role="separator" className="my-1 h-px bg-border" />
+                  <button type="button" role="menuitem" className={cn(menuItem, "text-danger-fg! hover:bg-danger-subtle")} onClick={run(() => setConfirmDelete(true))}>
+                    <IconTrash className="size-4" /> Delete post
+                  </button>
+                </>
+              )}
+            </>
           )}
-          {headingUndo && content === headingUndo.after && (
-            <Button type="button" variant="ghost" size="sm" onClick={undoHeadingFix}>
-              Undo heading fix
-            </Button>
-          )}
-          {id && (
-            <Button type="button" variant="secondary" size="sm" onClick={() => setHistoryOpen(true)}>
-              <IconClock className="size-4" /> History
-            </Button>
-          )}
-          {id && (
-            <a href={`/admin/export?id=${id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>
-              <IconDownload className="size-4" /> Download .md
-            </a>
-          )}
-          {id && (
-            <Link href={`/admin/${id}/read`} target="_blank" rel="noopener noreferrer" title="Opens the saved version of this post" className={buttonClass({ variant: "secondary", size: "sm" })}>
-              <IconEye className="size-4" /> Read
-            </Link>
-          )}
-          {id && shareToken && (
-            <Link href={`/p/${shareToken}`} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "secondary", size: "sm" })}>
-              <IconExternal className="size-4" /> Open shared page
-            </Link>
-          )}
-          {id && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDelete(true)} className="text-danger-fg">
-              <IconTrash className="size-4" /> Delete
-            </Button>
-          )}
-          <Button type="button" size="sm" onClick={save} disabled={pending}>
-            {pending ? "Saving…" : "Save (Ctrl+S)"}
-          </Button>
-        </div>
+        </ActionMenu>
+        <Button type="button" size="sm" onClick={save} disabled={pending} title="Save (Ctrl+S)">
+          {pending ? "Saving…" : "Save"}
+        </Button>
       </div>
 
       {error && (
@@ -479,16 +512,10 @@ export function NoteEditor({
         </div>
       )}
 
-      <div className="space-y-4">
-        <p className="text-label text-fg-muted">
-          <span aria-hidden className="text-danger-fg">
-            *
-          </span>{" "}
-          Required
-        </p>
-        <div className="space-y-1.5">
-          <label htmlFor="note-title" className="block text-meta font-medium text-fg">
-            Title <RequiredMark />
+      <div className="space-y-2">
+        <div>
+          <label htmlFor="note-title" className="sr-only">
+            Title
           </label>
           <input
             id="note-title"
@@ -500,7 +527,7 @@ export function NoteEditor({
             aria-invalid={titleMessage ? true : undefined}
             aria-describedby={titleMessage ? "note-title-error" : undefined}
             maxLength={200}
-            className="w-full border-b-2 border-transparent bg-transparent pb-1 font-serif text-2xl font-semibold tracking-tight text-fg placeholder:text-fg-subtle focus-visible:outline-none aria-[invalid=true]:border-danger sm:text-3xl"
+            className="w-full border-b-2 border-transparent bg-transparent pb-1 font-serif text-2xl font-semibold tracking-tight text-fg placeholder:text-fg-subtle focus-visible:border-border focus-visible:outline-none aria-[invalid=true]:border-danger sm:text-3xl"
           />
           {titleMessage && (
             <p id="note-title-error" role="alert" className="text-meta text-danger-fg">
@@ -508,41 +535,52 @@ export function NoteEditor({
             </p>
           )}
         </div>
-        <Field label="Tag" hint="Separate with commas, up to 10.">
-          <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="docker, linux, devops" spellCheck={false} />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Series (optional)" hint="Group posts into a sequence, for example “Learn Kubernetes from 0”." className="sm:col-span-2">
-            <Input value={series} onChange={(e) => setSeries(e.target.value)} list="series-titles" maxLength={100} placeholder="Leave empty if the post is not part of a series" />
-            <datalist id="series-titles">
-              {seriesTitles.map((t) => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label="Order in series" hint="Leave empty to put it last in the series.">
-            <Input type="number" inputMode="numeric" min={0} max={9999} step={1} value={seriesOrder} onChange={(e) => setSeriesOrder(e.target.value)} disabled={!series.trim()} className="no-spin" />
-          </Field>
-        </div>
-        <SharePanel noteId={id} token={shareToken} onToken={setShareToken} />
-        <ReviewToggle noteId={id} initialDueOn={reviewDueOn} />
-        <details open={slugOpen} onToggle={(e) => setSlugOpen(e.currentTarget.open)} className="rounded-xl border border-border px-4 py-3">
-          <summary className="cursor-pointer py-1.5 text-meta font-medium text-fg-muted hover:text-fg">
-            Advanced: name for [[links]] <code className="ml-1 font-mono text-label text-fg">{slug || "(made from the title)"}</code>
+
+        {/* A native <details>: the fields stay mounted while folded, so what was typed or switched in them is kept. */}
+        <details open={detailsOpen} onToggle={(e) => setDetailsOpen(e.currentTarget.open)} className="group rounded-xl border border-border">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 text-meta [&::-webkit-details-marker]:hidden">
+            <IconChevronRight className="size-4 shrink-0 text-fg-muted transition-transform group-open:rotate-90" />
+            <span className="shrink-0 font-semibold text-fg">Details</span>
+            <span className="min-w-0 truncate text-fg-muted">{summary}</span>
           </summary>
-          <div className="mt-3 max-w-xl">
-            <Field label="Name (slug)" hint="Made from the title. It is what [[name]] links and file names use; it is not part of a share link, and changing it breaks [[links]] to this post that use the old name.">
-              <Input
-                value={slug}
-                onChange={(e) => {
-                  setSlugTouched(true);
-                  setSlug(e.target.value.toLowerCase());
-                }}
-                maxLength={100}
-                spellCheck={false}
-                className="font-mono text-meta"
-              />
+          <div className="space-y-4 border-t border-border p-4">
+            <Field label="Tag" hint="Separate with commas, up to 10.">
+              <Input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="docker, linux, devops" spellCheck={false} />
             </Field>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Series (optional)" hint="Group posts into a sequence, for example “Learn Kubernetes from 0”." className="sm:col-span-2">
+                <Input value={series} onChange={(e) => setSeries(e.target.value)} list="series-titles" maxLength={100} placeholder="Leave empty if the post is not part of a series" />
+                <datalist id="series-titles">
+                  {seriesTitles.map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+              </Field>
+              <Field label="Order in series" hint="Leave empty to put it last in the series.">
+                <Input type="number" inputMode="numeric" min={0} max={9999} step={1} value={seriesOrder} onChange={(e) => setSeriesOrder(e.target.value)} disabled={!series.trim()} className="no-spin" />
+              </Field>
+            </div>
+            <SharePanel noteId={id} token={shareToken} onToken={setShareToken} />
+            <ReviewToggle noteId={id} initialDueOn={reviewDueOn} />
+            <details open={slugOpen} onToggle={(e) => setSlugOpen(e.currentTarget.open)} className="rounded-xl border border-border px-4 py-3">
+              <summary className="cursor-pointer py-1.5 text-meta font-medium text-fg-muted hover:text-fg">
+                Advanced: name for [[links]] <code className="ml-1 font-mono text-label text-fg">{slug || "(made from the title)"}</code>
+              </summary>
+              <div className="mt-3 max-w-xl">
+                <Field label="Name (slug)" hint="Made from the title. It is what [[name]] links and file names use; it is not part of a share link, and changing it breaks [[links]] to this post that use the old name.">
+                  <Input
+                    value={slug}
+                    onChange={(e) => {
+                      setSlugTouched(true);
+                      setSlug(e.target.value.toLowerCase());
+                    }}
+                    maxLength={100}
+                    spellCheck={false}
+                    className="font-mono text-meta"
+                  />
+                </Field>
+              </div>
+            </details>
           </div>
         </details>
       </div>
@@ -579,21 +617,18 @@ export function NoteEditor({
               placeholder={"Write in Markdown, paste the contents of a .md file, or paste / drag images here…\n\n## A heading\n\nA paragraph, `code`, a list, a table…"}
               aria-label="Content (Markdown)"
               spellCheck={false}
-              className={cn(inputClass, "h-[70dvh] min-h-80 resize-none py-3 font-mono text-meta leading-6")}
+              className={cn(inputClass, "block h-[60dvh] min-h-80 resize-none py-3 font-mono text-meta leading-6 lg:h-[calc(100dvh-17.5rem)]")}
             />
             {md.wiki.open && <WikiSuggestions matches={md.wiki.matches} row={md.wiki.row} onPick={(n) => taRef.current && md.wiki.accept(taRef.current, n)} />}
-            <p className="mt-1.5 text-label text-fg-muted" aria-live="off">
-              {words.toLocaleString("en-US")} {words === 1 ? "word" : "words"} · {readingMinutes(content)} min read
-            </p>
           </div>
           <div className={cn(tab === "preview" ? "block" : "hidden", "lg:block")}>
-            <div className="h-[70dvh] min-h-80 overflow-y-auto rounded-lg border border-border bg-surface p-5" aria-label="Preview">
+            <div className="h-[60dvh] min-h-80 overflow-y-auto rounded-lg border border-border bg-surface p-5 lg:h-[calc(100dvh-17.5rem)]" aria-label="Preview">
               {content.trim() ? <MarkdownPreview>{resolveWikilinks(content, noteIndex, { keepUnresolved: true, href: (n) => (n.id ? `/admin/${n.id}` : "") })}</MarkdownPreview> : <p className="text-fg-subtle">The preview will appear here.</p>}
             </div>
           </div>
         </div>
-        <p className="text-label text-fg-muted">
-          {content.length.toLocaleString("en-US")} characters · about {readingMinutes(content)} min read
+        <p className="text-label tabular-nums text-fg-muted">
+          {words.toLocaleString("en-US")} {words === 1 ? "word" : "words"} · {content.length.toLocaleString("en-US")} characters · {readingMinutes(content)} min read
         </p>
       </div>
 

@@ -370,3 +370,15 @@ html[data-focus] [data-focus-hide] { display: none !important; }
 html[data-focus] #note-layout { display: block; }
 html[data-focus] body { background: var(--surface); }
 html[data-focus] #note-article { width: 100%; max-width: 44rem; margin-inline: auto; border-color: transparent; background: transparent; }
+
+/* Moving between pages (and, on the exam screen, between questions) cross-fades: React's <ViewTransition> around the content
+   of the shell runs it, and a browser without the View Transitions API just swaps. The browser's own cross-fade is kept
+   (what did not change stays still); only the resize motion is off and the fade is short. */
+::view-transition { pointer-events: none; }
+::view-transition-group(.page) { animation: none; }
+::view-transition-old(.page), ::view-transition-new(.page) { animation-duration: 160ms; }
+/* The top bar stays above the fading content. */
+::view-transition-group(shell-header) { z-index: 10; animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
