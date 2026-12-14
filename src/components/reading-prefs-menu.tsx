@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { keepOnScreen } from "@/lib/keep-on-screen";
 import { DEFAULT_READ_PREFS, FONTS, LEADINGS, WIDTHS, isDefaultReadPrefs, type ReadPrefs } from "@/lib/reading-prefs";
 import { setReadPrefs, updateReadPrefs, useReadPrefs } from "@/lib/use-reading-prefs";
 
@@ -44,7 +45,7 @@ export function ReadingPrefsMenu({ className }: { className?: string }) {
         Aa
       </button>
       {open && (
-        <div role="dialog" aria-label="Reading preferences" className="absolute right-0 top-full z-50 mt-2 w-64 space-y-3 rounded-xl border border-border bg-surface p-3 shadow-lg">
+        <div ref={keepOnScreen} role="dialog" aria-label="Reading preferences" className="absolute right-0 top-full z-50 mt-2 w-64 space-y-3 rounded-xl border border-border bg-surface p-3 shadow-lg">
           {GROUPS.map((g) => (
             <div key={g.key} role="radiogroup" aria-label={g.label}>
               <p className="mb-1 text-label font-semibold text-fg-muted">{g.label}</p>

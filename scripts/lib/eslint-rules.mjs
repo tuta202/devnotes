@@ -153,6 +153,29 @@ const oneDateFormat = {
   },
 };
 
+// A menu that hung off its button ran off a phone's screen (reading preferences, the bulk menus). A panel as wide as
+// what it hangs from (inset-x-0, or left-0 with right-0) cannot.
+const popupOnScreen = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      screen: "A panel placed with `top-full` or `bottom-full` can run off a narrow screen: give it `ref={keepOnScreen}` (@/lib/keep-on-screen).",
+    },
+  },
+  create(context) {
+    return {
+      JSXAttribute(node) {
+        if (node.name.name !== "className" || !node.value) return;
+        const classes = context.sourceCode.getText(node.value);
+        if (!/\b(top|bottom)-full\b/.test(classes) || /\binset-x-0\b/.test(classes) || (/\bleft-0\b/.test(classes) && /\bright-0\b/.test(classes))) return;
+        const ref = node.parent.attributes.find((a) => a.type === "JSXAttribute" && a.name.name === "ref");
+        if (!ref || !context.sourceCode.getText(ref).includes("keepOnScreen")) context.report({ node, messageId: "screen" });
+      },
+    };
+  },
+};
+
 export const localRules = {
   rules: {
     "disable-needs-reason": disableNeedsReason,
@@ -161,5 +184,6 @@ export const localRules = {
     "form-through-use-submit": formThroughUseSubmit,
     "form-post-fallback": formPostFallback,
     "one-date-format": oneDateFormat,
+    "popup-on-screen": popupOnScreen,
   },
 };

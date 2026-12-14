@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Fixed (Menus on a phone)
+- **Reading preferences (Aa)**, the shared **Link** menu and the bulk **Bookmarks** / **Reminders** menus no longer run off the side of a phone, and the **Highlight** / **Add note** bar is no longer squeezed at the right edge. A menu that would stick out moves sideways; a lint rule asks for this on every new one.
+
 ### Changed (Logo)
 - The mark is a **notebook with a bookmark** instead of `#`: tab, installed app, header and share card. A home screen icon saved earlier may keep the old one until it is added again.
 

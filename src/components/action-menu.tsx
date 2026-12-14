@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { useMenu } from "@/components/use-menu";
 import { cn } from "@/lib/cn";
+import { keepOnScreen } from "@/lib/keep-on-screen";
 
 export const menuItem =
   "flex min-h-10 w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-left text-meta font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-50";
@@ -55,7 +56,7 @@ export function ActionMenu({
       <button ref={button} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} className={buttonClass({ variant: "secondary", size: "sm" })}>
         {trigger}
       </button>
-      <div role="menu" aria-label={label} hidden={!open} className={cn("absolute top-full z-30 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1 shadow-lg", panelClassName)}>
+      <div ref={open ? keepOnScreen : undefined} role="menu" aria-label={label} hidden={!open} className={cn("absolute top-full z-30 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1 shadow-lg", panelClassName)}>
         {children(run)}
       </div>
     </div>

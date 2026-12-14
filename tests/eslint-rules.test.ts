@@ -73,3 +73,17 @@ tester.run("one-date-format", rule("one-date-format"), {
     { code: 'new Intl.DateTimeFormat("en-US", { month: "short" });', errors: [{ messageId: "locale" }] },
   ],
 });
+
+tester.run("popup-on-screen", rule("popup-on-screen"), {
+  valid: [
+    'const a = <div ref={keepOnScreen} className="absolute right-0 top-full" />;',
+    'const a = <div ref={open ? keepOnScreen : undefined} className={cn("absolute top-full", side)} />;',
+    'const a = <div className="absolute inset-x-0 top-full" />;',
+    'const a = <div className="absolute left-0 right-0 bottom-full" />;',
+    'const a = <div className="absolute right-0 top-0 -translate-y-full" />;',
+  ],
+  invalid: [
+    { code: 'const a = <div className="absolute right-0 top-full" />;', errors: [{ messageId: "screen" }] },
+    { code: 'const a = <div ref={box} className={cn("absolute", up ? "bottom-full" : "top-full")} />;', errors: [{ messageId: "screen" }] },
+  ],
+});

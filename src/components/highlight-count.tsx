@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
+import { keepOnScreen } from "@/lib/keep-on-screen";
 import { noteToPlainText } from "@/lib/note-markdown";
 import { countHighlights, type Highlight, type HighlightCounts } from "@/lib/highlights";
 
@@ -85,7 +86,7 @@ export function HighlightCount({ initial }: { initial?: Highlight[] }) {
         {label}
       </button>
       {open && (
-        <div role="dialog" aria-label="Highlights in this post" className="z-50 rounded-xl border border-border bg-surface p-3 shadow-lg max-sm:fixed max-sm:inset-x-4 max-sm:bottom-4 sm:absolute sm:left-0 sm:top-full sm:mt-2 sm:w-96">
+        <div ref={keepOnScreen} role="dialog" aria-label="Highlights in this post" className="z-50 rounded-xl border border-border bg-surface p-3 shadow-lg max-sm:fixed max-sm:inset-x-4 max-sm:bottom-4 sm:absolute sm:left-0 sm:top-full sm:mt-2 sm:w-96">
           <div className="mb-2 flex items-center justify-between gap-3">
             <p className="text-label font-semibold uppercase tracking-wide text-fg-muted">In this post</p>
             {counts.noted > 0 && (

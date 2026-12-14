@@ -7,6 +7,7 @@ import { IconCheck, IconChevronDown, IconCopy, IconExternal } from "@/components
 import { useToast } from "@/components/ui/toast";
 import { useMenu } from "@/components/use-menu";
 import { cn } from "@/lib/cn";
+import { keepOnScreen } from "@/lib/keep-on-screen";
 import { shareUrl } from "@/lib/share-token";
 
 const noSubscription = () => () => {};
@@ -41,7 +42,7 @@ export function ShareMenu({ token }: { token: string }) {
         {copied ? <IconCheck className="size-4" /> : <IconCopy className="size-4" />} <span className="max-sm:sr-only">Link</span> <IconChevronDown className={cn("size-4 transition-transform max-sm:hidden", open && "rotate-180")} />
       </Button>
       {open && (
-        <div role="menu" aria-label="Shared link" className="absolute left-0 top-full z-50 mt-2 w-48 rounded-xl border border-border bg-surface p-1 shadow-lg">
+        <div ref={keepOnScreen} role="menu" aria-label="Shared link" className="absolute left-0 top-full z-50 mt-2 w-48 rounded-xl border border-border bg-surface p-1 shadow-lg">
           <button type="button" role="menuitem" onClick={() => void copy()} disabled={!origin} className={itemClass}>
             <IconCopy className="size-4" /> Copy link
           </button>

@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
       "local/no-zero-timeout": "error",
       "local/tailwind-literal": "error",
       "local/form-post-fallback": "error",
+      "local/popup-on-screen": "error",
       "local/one-date-format": "error",
     },
   },

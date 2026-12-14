@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { loadHighlightDoc, loadLostSince, storeHighlightDoc, storeLostSince } from "@/lib/highlight-storage";
 import { MAX_HIGHLIGHTS, MAX_NOTE, addHighlight, cleanNote, findHighlight, joinPieces, makeHighlight, nextGeneration, removeHighlights, resolveOffset, sameSpot, trackLost, withNote, type Highlight } from "@/lib/highlights";
+import { keepOnScreen } from "@/lib/keep-on-screen";
 
 const NAME = "note-highlight";
 /** A highlight that carries a note is painted a little stronger, so the reader can tell which ones to click. */
@@ -469,7 +470,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       {float && (
         <div
           data-highlight-popup
-          className="fixed z-50 print:hidden"
+          className="fixed z-50 w-max print:hidden"
           style={{ top: float.top, left: float.left }}
           // A long note near the foot of the window would run off it: the box goes above the line that was pressed, so that the
           // passage stays readable, and only when there is no room there either does it move up over it.
@@ -479,6 +480,7 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
             const above = float.top - 28 - height;
             const fits = float.top + height <= window.innerHeight - 8;
             box.style.top = `${fits ? float.top : above >= 8 ? above : Math.max(8, window.innerHeight - 8 - height)}px`;
+            keepOnScreen(box);
           }}
         >
           {float.kind === "add" && (

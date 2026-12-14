@@ -17,6 +17,7 @@ import { useToast } from "@/components/ui/toast";
 import { useMenu } from "@/components/use-menu";
 import { cn } from "@/lib/cn";
 import { MAX_BULK } from "@/lib/bulk";
+import { keepOnScreen } from "@/lib/keep-on-screen";
 import { MAX_TAGS } from "@/lib/text";
 import { STATUS_LABEL } from "@/lib/note-schema";
 import { parseSnippet } from "@/lib/snippet";
@@ -211,7 +212,7 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                 <IconBookmark className="size-4" /> Bookmarks <IconChevronDown className="size-4" />
               </Button>
               {bookmarkOpen && (
-                <div role="menu" aria-label="Bookmarks" className="absolute right-0 top-full z-20 mt-2 w-56 rounded-xl border border-border bg-surface p-1 shadow-lg">
+                <div ref={keepOnScreen} role="menu" aria-label="Bookmarks" className="absolute right-0 top-full z-20 mt-2 w-56 rounded-xl border border-border bg-surface p-1 shadow-lg">
                   <button type="button" role="menuitem" onClick={() => bookmark(true)} className="flex h-10 w-full items-center justify-start whitespace-nowrap rounded-lg px-2.5 text-left text-meta font-medium text-fg-muted hover:bg-surface-2 hover:text-fg">
                     Bookmark them
                   </button>
@@ -226,7 +227,7 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                 <IconClock className="size-4" /> Reminders <IconChevronDown className="size-4" />
               </Button>
               {remindOpen && (
-                <div role="menu" aria-label="Reminders" className="absolute right-0 top-full z-20 mt-2 w-64 rounded-xl border border-border bg-surface p-1 shadow-lg">
+                <div ref={keepOnScreen} role="menu" aria-label="Reminders" className="absolute right-0 top-full z-20 mt-2 w-64 rounded-xl border border-border bg-surface p-1 shadow-lg">
                   <button type="button" role="menuitem" onClick={() => remind(true)} className="flex h-10 w-full items-center justify-start whitespace-nowrap rounded-lg px-2.5 text-left text-meta font-medium text-fg-muted hover:bg-surface-2 hover:text-fg">
                     Remind me to read them again
                   </button>

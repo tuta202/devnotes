@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useMenu } from "@/components/use-menu";
 import { IconCheck, IconMonitor, IconMoon, IconSun } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
+import { keepOnScreen } from "@/lib/keep-on-screen";
 import { setThemeMode, useThemeMode, type ThemeMode } from "@/lib/theme";
 
 const OPTIONS: { mode: ThemeMode; label: string; icon: React.ReactNode }[] = [
@@ -35,7 +36,7 @@ export function ThemeMenu({ className, placement = "below" }: { className?: stri
         {mode === "dark" ? <IconMoon className="size-5" /> : mode === "light" ? <IconSun className="size-5" /> : <IconMonitor className="size-5" />}
       </button>
       {open && (
-        <div role="menu" aria-label="Theme" className={cn("absolute z-50 w-40 rounded-xl border border-border bg-surface p-1 shadow-lg", placement === "rail" ? "left-full top-0 ml-3" : "right-0 top-full mt-2")}>
+        <div ref={keepOnScreen} role="menu" aria-label="Theme" className={cn("absolute z-50 w-40 rounded-xl border border-border bg-surface p-1 shadow-lg", placement === "rail" ? "left-full top-0 ml-3" : "right-0 top-full mt-2")}>
           {OPTIONS.map((o) => (
             <button
               key={o.mode}
