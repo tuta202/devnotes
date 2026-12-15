@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Fixed (Errors a page was swallowing)
+- A page that can do without something (read marks, highlights, series, quiz) no longer catches Next.js's own signals along with real failures, so the build no longer prints `Dynamic server usage` for the Series page. A lint rule keeps it so.
+
 ### Fixed (Menus on a phone)
 - **Reading preferences (Aa)**, the shared **Link** menu and the bulk **Bookmarks** / **Reminders** menus no longer run off the side of a phone, and the **Highlight** / **Add note** bar is no longer squeezed at the right edge. A menu that would stick out moves sideways; a lint rule asks for this on every new one.
 

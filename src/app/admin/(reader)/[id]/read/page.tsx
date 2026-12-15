@@ -13,6 +13,7 @@ import { buttonClass } from "@/components/ui/button";
 import { IconEdit } from "@/components/ui/icons";
 import { getAdminSeries, getNoteById, getNoteHighlights, isNoteRead, listOwnNoteIndex } from "@/lib/notes";
 import { resolveWikilinks } from "@/lib/wikilinks";
+import { orElse } from "@/lib/or-else";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,10 +28,10 @@ export async function generateMetadata({ params }: PageProps<"/admin/[id]/read">
 /** A private note has no shared page, so it is read here, with the same tools as a shared note. Somebody else's id is "not found". */
 export default async function ReadOwnNotePage({ params }: PageProps<"/admin/[id]/read">) {
   const { id } = await params;
-  const [note, index, highlights, read] = await Promise.all([loadNote(id), listOwnNoteIndex(), getNoteHighlights(id).catch(() => []), isNoteRead(id).catch(() => false)]);
+  const [note, index, highlights, read] = await Promise.all([loadNote(id), listOwnNoteIndex(), getNoteHighlights(id).catch(orElse([])), isNoteRead(id).catch(orElse(false))]);
   if (!note) notFound();
   // A post of a series shows its place in it, with the posts before and after (they open for reading, the same way).
-  const series = note.series_slug ? await getAdminSeries(note.series_slug).catch(() => null) : null;
+  const series = note.series_slug ? await getAdminSeries(note.series_slug).catch(orElse(null)) : null;
 
   const md = resolveWikilinks(note.content_md, index);
   const shareToken = note.share_token;

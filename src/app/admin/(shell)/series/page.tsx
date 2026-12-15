@@ -3,13 +3,14 @@ import Link from "next/link";
 import { IconCheck, IconChevronRight } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/page-header";
 import { countReadBySeries, listAdminSeries } from "@/lib/notes";
+import { orElse } from "@/lib/or-else";
 import { formatDate } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Series" };
 
 export default async function SeriesList() {
   // a failure to count the read posts only hides the progress, not the series
-  const [series, readBy] = await Promise.all([listAdminSeries(), countReadBySeries().catch((e) => { console.error("series: read marks not counted", e); return {} as Record<string, number>; })]);
+  const [series, readBy] = await Promise.all([listAdminSeries(), countReadBySeries().catch(orElse<Record<string, number>>({}, "series: read marks not counted"))]);
 
   return (
     <div className="space-y-6">

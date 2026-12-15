@@ -18,6 +18,7 @@ import { getReview } from "@/lib/reviews";
 import { STATUS_LABEL } from "@/lib/note-schema";
 import { formatDate } from "@/lib/text";
 import { resolveWikilinks } from "@/lib/wikilinks";
+import { orElse } from "@/lib/or-else";
 
 export const metadata: Metadata = { title: "Review" };
 
@@ -40,7 +41,7 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
   const md = resolveWikilinks(note.content_md, index);
   // The saved questions with how each went, whether the note was edited since, and the last quiz: from the database only, no AI call.
   // When this fails the panel asks again by itself (and says so if it cannot).
-  const quiz = ai.enabled ? await quizOverview(note.id, note.content_md).catch(() => undefined) : undefined;
+  const quiz = ai.enabled ? await quizOverview(note.id, note.content_md).catch(orElse(undefined)) : undefined;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

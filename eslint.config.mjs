@@ -18,6 +18,18 @@ const eslintConfig = defineConfig([
       "local/one-date-format": "error",
     },
   },
+  {
+    files: ["src/app/**/page.tsx", "src/app/**/layout.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name='catch']:not([arguments.0.callee.name='orElse'])",
+          message: "A bare `.catch` in a page also swallows Next.js's own signals (cookies, notFound, redirect). Use `.catch(orElse(fallback))` from `@/lib/or-else`.",
+        },
+      ],
+    },
+  },
   globalIgnores([
     ".next/**",
     "out/**",
