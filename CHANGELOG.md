@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (Headings in highlight notes)
+- A line such as `### Title` in a note on a highlighted passage shows as a bold title instead of as typed. Stored notes are unchanged.
+
 ### Fixed (Errors a page was swallowing)
 - A page that can do without something (read marks, highlights, series, quiz) no longer catches Next.js's own signals along with real failures, so the build no longer prints `Dynamic server usage` for the Series page. A lint rule keeps it so.
 

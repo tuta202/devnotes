@@ -44,6 +44,13 @@ export function NoteText({ text, className }: { text: string; className?: string
             </pre>
           );
         }
+        if (b.type === "heading") {
+          return (
+            <p key={i} className="font-semibold">
+              {inline(b.text)}
+            </p>
+          );
+        }
         if (b.type === "list") {
           const List = b.ordered ? "ol" : "ul";
           return (

@@ -1,5 +1,5 @@
 /**
- * The little of Markdown a highlight note understands: `code`, **bold**, *italic*, links, lists and fenced code. No headings,
+ * The little of Markdown a highlight note understands: `code`, **bold**, *italic*, links, headings, lists and fenced code. No
  * tables, images or HTML: a note is read in a small box beside the text. Everything else stays as typed.
  */
 export type Inline =
@@ -8,7 +8,7 @@ export type Inline =
   | { type: "strong" | "em"; children: Inline[] }
   | { type: "link"; href: string; children: Inline[] };
 
-export type Block = { type: "p"; lines: Inline[][] } | { type: "list"; ordered: boolean; start: number; items: Inline[][] } | { type: "code"; text: string };
+export type Block = { type: "p"; lines: Inline[][] } | { type: "heading"; text: Inline[] } | { type: "list"; ordered: boolean; start: number; items: Inline[][] } | { type: "code"; text: string };
 
 // An address may hold one level of brackets, as Wikipedia's do.
 const URL_PART = String.raw`https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+`;
@@ -73,6 +73,13 @@ export function parseNote(note: string): Block[] {
       open = null;
       continue;
     }
+    // Every level looks the same: the box is small. `#tag` without a space stays text.
+    const heading = /^ {0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$/.exec(line);
+    if (heading?.[1]) {
+      blocks.push({ type: "heading", text: parseInline(heading[1]) });
+      open = null;
+      continue;
+    }
     const item = /^\s*(?:[-*]|(\d{1,3})\.)\s+(.*)$/.exec(line);
     if (item) {
       const ordered = item[1] !== undefined;
@@ -99,6 +106,7 @@ export function noteToPlainText(note: string): string {
   return parseNote(note)
     .map((b) => {
       if (b.type === "code") return b.text;
+      if (b.type === "heading") return inlineText(b.text);
       if (b.type === "p") return b.lines.map(inlineText).join("\n");
       return b.items.map((item, i) => `${b.ordered ? `${b.start + i}.` : "•"} ${inlineText(item)}`).join("\n");
     })

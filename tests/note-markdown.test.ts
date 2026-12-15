@@ -29,7 +29,7 @@ describe("parseNote: inline", () => {
   });
 
   it("leaves what only looks like Markdown as it was typed", () => {
-    for (const note of ["snake_case_name and __init__", "2*3*4 = 24", "a * b * c", "# not a heading", "<img src=x onerror=alert(1)>", "[x](javascript:alert(1))", "**", "a ` b"]) {
+    for (const note of ["snake_case_name and __init__", "2*3*4 = 24", "a * b * c", "#not-a-heading", "#", "C# và F#", "<img src=x onerror=alert(1)>", "[x](javascript:alert(1))", "**", "a ` b"]) {
       expect(line(note), note).toEqual([t(note)]);
     }
   });
@@ -41,6 +41,16 @@ describe("parseNote: blocks", () => {
       { type: "p", lines: [[t("one")], [t("two")]] },
       { type: "p", lines: [[t("three")]] },
     ]);
+  });
+
+  it("reads headings of any level, also between other lines", () => {
+    expect(parseNote("### Khác biệt **thực tế**\n* a\n# Hai ##\nvăn bản")).toEqual([
+      { type: "heading", text: [t("Khác biệt "), { type: "strong", children: [t("thực tế")] }] },
+      { type: "list", ordered: false, start: 1, items: [[t("a")]] },
+      { type: "heading", text: [t("Hai")] },
+      { type: "p", lines: [[t("văn bản")]] },
+    ]);
+    expect(noteToPlainText("## Nhớ\nchạy lại")).toBe("Nhớ\nchạy lại");
   });
 
   it("reads lists", () => {
