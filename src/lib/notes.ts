@@ -1,3 +1,4 @@
+import { passesReadFilter, type ReadFilter } from "@/lib/read-filter";
 import "server-only";
 import { cache } from "react";
 import { currentUserId } from "@/lib/admin-guard";
@@ -96,7 +97,7 @@ export async function isNoteRead(noteId: string): Promise<boolean> {
   return (await readIds(supabase, [noteId])).has(noteId);
 }
 
-/** The page of posts with their read marks. A failure to load the marks does not hide the posts: they show as not read. */
+/** The page of posts with their read marks. A failure to load the marks does not hide the posts: they show as not read. (A list narrowed to read or unread posts needs the marks, and fails without them.) */
 export async function listAllNotes(args: Parameters<typeof findNotes>[0] = {}): Promise<{ rows: ListedNote[]; total: number }> {
   const { rows, total } = await findNotes(args);
   const supabase = await createClient();
@@ -108,11 +109,12 @@ export async function listAllNotes(args: Parameters<typeof findNotes>[0] = {}): 
 }
 
 /** Without `q`: newest edit first. With `q`: title, slug or text match (accents do not matter), best match first. Bookmarked without a search: most recently bookmarked first. */
-async function findNotes({ status, tag, q, bookmarked, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; tag?: string; q?: string; bookmarked?: boolean; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
+async function findNotes({ status, tag, q, bookmarked, read, page = 1, pageSize = ADMIN_NOTES_PER_PAGE }: { status?: NoteStatus; tag?: string; q?: string; bookmarked?: boolean; read?: ReadFilter; page?: number; pageSize?: number } = {}): Promise<{ rows: AdminNoteRow[]; total: number }> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
   const from = (page - 1) * pageSize;
   const term = q?.trim().slice(0, MAX_SEARCH_LENGTH);
+  if (term && read) return searchByRead(supabase, { term, status, tag, bookmarked, read, from, pageSize });
   if (term) {
     const { data, error } = await supabase.rpc("search_my_notes", { p_query: term, p_status: status ?? null, p_tag: tag ?? null, p_limit: pageSize, p_offset: from, p_bookmarked: bookmarked ? true : null });
     if (error) fail("Could not search the notes", error.message);
@@ -120,9 +122,13 @@ async function findNotes({ status, tag, q, bookmarked, page = 1, pageSize = ADMI
     // every row also carries the total (the same number): it is read once, from the first
     return { rows: found, total: found[0]?.total ?? 0 };
   }
+  // a plain string (not a literal) so the client does not try to type the embed: the rows are cast below
+  const columns: string = `id,slug,title,status,share_token,tags,updated_at,series_slug,series_title,series_order,bookmarked_at${read === "read" ? ",note_reads!inner(note_id)" : read === "unread" ? ",note_reads(note_id)" : ""}`;
   let query = supabase
     .from("notes")
-    .select("id,slug,title,status,share_token,tags,updated_at,series_slug,series_title,series_order,bookmarked_at", { count: "exact" })
+    // The read marks are in a table of their own: joined (only the posts that have one) to keep the read posts, left joined and asked
+    // for "no mark" to keep the others. The mark itself is not wanted in the rows.
+    .select(columns, { count: "exact" })
     .eq("owner_id", owner)
     .range(from, from + pageSize - 1);
   // the same bookmark time can be on many rows (a bulk action), so the edit date and the id keep the order steady from page to page
@@ -130,19 +136,48 @@ async function findNotes({ status, tag, q, bookmarked, page = 1, pageSize = ADMI
   if (status) query = query.eq("status", status);
   if (tag) query = query.contains("tags", [tag]);
   if (bookmarked) query = query.not("bookmarked_at", "is", null);
+  if (read === "unread") query = query.is("note_reads", null);
   const { data, error, count } = await query;
   if (pastTheEnd(error)) return { rows: [], total: 0 };
   if (error) fail("Could not load notes", error.message);
-  return { rows: data as AdminNoteRow[], total: count ?? 0 };
+  const rows = read ? (data as unknown as (AdminNoteRow & { note_reads?: unknown })[]).map((row) => {
+    const { note_reads, ...rest } = row;
+    void note_reads;
+    return rest as AdminNoteRow;
+  }) : (data as unknown as AdminNoteRow[]);
+  return { rows, total: count ?? 0 };
 }
 
-export async function listMatchingNoteIds({ status, tag, q, bookmarked }: { status?: NoteStatus; tag?: string; q?: string; bookmarked?: boolean }, limit: number): Promise<{ ids: string[]; total: number }> {
+/** The most matches of a search that are looked through to find the read (or the unread) ones. */
+const SEARCH_SCAN_LIMIT = 500;
+
+/**
+ * A search narrowed to read or unread posts. The search function in the database does not know about read marks and hands out at most
+ * 100 rows a time, so the matches (best first) are read in pages, kept or dropped by their mark here, and the page asked for is cut from
+ * what is kept. Beyond SEARCH_SCAN_LIMIT matches the rest are not looked at, which only matters for a search that matches a great many
+ * posts; the total is then of the ones looked at.
+ */
+async function searchByRead(supabase: Awaited<ReturnType<typeof createClient>>, { term, status, tag, bookmarked, read, from, pageSize }: { term: string; status?: NoteStatus; tag?: string; bookmarked?: boolean; read: ReadFilter; from: number; pageSize: number }): Promise<{ rows: AdminNoteRow[]; total: number }> {
+  const kept: AdminNoteRow[] = [];
+  const PAGE = 100;
+  for (let offset = 0; offset < SEARCH_SCAN_LIMIT; offset += PAGE) {
+    const { data, error } = await supabase.rpc("search_my_notes", { p_query: term, p_status: status ?? null, p_tag: tag ?? null, p_limit: PAGE, p_offset: offset, p_bookmarked: bookmarked ? true : null });
+    if (error) fail("Could not search the notes", error.message);
+    const found = (data ?? []) as (AdminNoteRow & { total: number })[];
+    const marked = await readIds(supabase, found.map((r) => r.id));
+    for (const r of found) if (passesReadFilter(marked.has(r.id), read)) kept.push(r);
+    if (found.length < PAGE) break;
+  }
+  return { rows: kept.slice(from, from + pageSize), total: kept.length };
+}
+
+export async function listMatchingNoteIds({ status, tag, q, bookmarked, read }: { status?: NoteStatus; tag?: string; q?: string; bookmarked?: boolean; read?: ReadFilter }, limit: number): Promise<{ ids: string[]; total: number }> {
   // The search function hands out at most 100 rows at a time, so ask for pages of 100.
   const pageSize = 100;
   const ids: string[] = [];
   let total = 0;
   for (let page = 1; ids.length < limit; page++) {
-    const got = await findNotes({ status, tag, q, bookmarked, page, pageSize });
+    const got = await findNotes({ status, tag, q, bookmarked, read, page, pageSize });
     if (page === 1) total = got.total;
     ids.push(...got.rows.map((r) => r.id));
     if (got.rows.length < pageSize) break;
@@ -168,6 +203,15 @@ export async function countBookmarkedNotes(): Promise<number> {
   const owner = await ownerOrFail(supabase);
   const { count, error } = await supabase.from("notes").select("id", { count: "exact", head: true }).eq("owner_id", owner).not("bookmarked_at", "is", null);
   if (error) fail("Could not count bookmarks", error.message);
+  return count ?? 0;
+}
+
+/** How many of the person's posts they have marked as read. */
+export async function countReadNotes(): Promise<number> {
+  const supabase = await createClient();
+  const owner = await ownerOrFail(supabase);
+  const { count, error } = await supabase.from("notes").select("id,note_reads!inner(note_id)", { count: "exact", head: true }).eq("owner_id", owner);
+  if (error) fail("Could not count the read posts", error.message);
   return count ?? 0;
 }
 

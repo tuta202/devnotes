@@ -5,6 +5,12 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (Read posts are easier to see)
+- The post list, the series order editor and the series navigation show a **mark in front of each title**: a solid dot for a post still to read, a tick in a circle for one already read. A read title is dimmed, an unread one is bold; the `✓ Read` text is gone from the meta line.
+- **Unread** and **Read** filters next to the status and bookmark filters (also in "Select all matching"). With a search they look through the best 500 matches.
+- **"N of M read"** with a thin bar under the Posts heading and on every series in the Series list.
+- No migration needed.
+
 ### Changed (Headings in highlight notes)
 - A line such as `### Title` in a note on a highlighted passage shows as a bold title instead of as typed. Stored notes are unchanged.
 

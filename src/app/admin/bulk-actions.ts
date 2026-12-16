@@ -1,5 +1,6 @@
 "use server";
 
+import { parseReadParam } from "@/lib/read-filter";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/admin-guard";
 import { bookmarkValue } from "@/lib/bookmarks";
@@ -14,14 +15,14 @@ export type BulkResult = { ok: true; count: number; skipped: number } | { ok: fa
 
 const refreshPages = () => revalidatePath("/", "layout");
 
-export async function findMatchingNoteIds(input: { status?: string; tag?: string; q?: string; bookmarked?: boolean }): Promise<{ ok: true; ids: string[]; total: number } | { ok: false; error: string }> {
+export async function findMatchingNoteIds(input: { status?: string; tag?: string; q?: string; bookmarked?: boolean; read?: string }): Promise<{ ok: true; ids: string[]; total: number } | { ok: false; error: string }> {
   const guard = await requireUser();
   if (!guard.ok) return guard;
   const status = NOTE_STATUSES.find((s) => s === input.status) as NoteStatus | undefined;
   const tag = typeof input.tag === "string" ? input.tag.trim().slice(0, MAX_TAG_LENGTH) || undefined : undefined;
   const q = typeof input.q === "string" ? input.q.trim().slice(0, MAX_SEARCH_LENGTH) : "";
   try {
-    const { ids, total } = await listMatchingNoteIds({ status, tag, q, bookmarked: input.bookmarked === true }, MAX_BULK);
+    const { ids, total } = await listMatchingNoteIds({ status, tag, q, bookmarked: input.bookmarked === true, read: parseReadParam(input.read) }, MAX_BULK);
     return { ok: true, ids, total };
   } catch {
     return { ok: false, error: "Could not select the posts. Try again later." };

@@ -8,10 +8,12 @@ import { moveNotesToSeries, removeNotesFromSeries } from "@/app/admin/(shell)/se
 import { SeriesDialog } from "@/components/admin/series-dialog";
 import { bookmarkNotes, changeNoteTags, deleteNotes, findMatchingNoteIds, makeNotesPrivate, setNotesReview, type BulkResult } from "@/app/admin/bulk-actions";
 import { BookmarkButton } from "@/components/bookmark-button";
+import { ReadMark, titleTone } from "@/components/read-mark";
+import type { ReadFilter } from "@/lib/read-filter";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { IconBookmark, IconCheck, IconChevronDown, IconClock, IconGrid, IconDownload, IconEdit, IconExternal, IconEye, IconTag, IconTrash } from "@/components/ui/icons";
+import { IconBookmark, IconChevronDown, IconClock, IconGrid, IconDownload, IconEdit, IconExternal, IconEye, IconTag, IconTrash } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { useMenu } from "@/components/use-menu";
@@ -30,7 +32,7 @@ type Props = {
   notes: ListedNote[];
   /** How many posts the list's filters match in all (they may run over several pages). */
   total: number;
-  filters: { status?: string; tag?: string; q: string; bookmarked?: boolean };
+  filters: { status?: string; tag?: string; q: string; bookmarked?: boolean; read?: ReadFilter };
   tagHrefs: Record<string, string>;
   seriesTitles: string[];
 };
@@ -272,8 +274,9 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                 aria-label={`Select ${n.title}`}
                 className={cn(box, "mt-1 sm:mt-0")}
               />
+              <ReadMark read={n.read} className="mt-0.5 sm:mt-0" />
               <div className="min-w-0 flex-1 space-y-1">
-                <Link href={`/admin/${n.id}`} className="line-clamp-2 break-words text-card font-semibold text-fg hover:underline">
+                <Link href={`/admin/${n.id}`} className={cn("line-clamp-2 break-words text-card hover:underline", titleTone(n.read))}>
                   {n.title}
                 </Link>
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-fg-muted">
@@ -282,11 +285,6 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                     <Badge tone={TONE[n.status]}>{STATUS_LABEL[n.status]}</Badge>
                   </span>
                   <span>Edited {formatDate(n.updated_at)}</span>
-                  {n.read && (
-                    <span className="inline-flex items-center gap-1 text-success-fg">
-                      <IconCheck className="size-3.5" /> Read
-                    </span>
-                  )}
                   {n.series_slug && (
                     <Link href={`/admin/series/${n.series_slug}`} className="inline-flex min-h-6 min-w-0 items-center truncate hover:text-fg hover:underline" title="Put the posts of this series in order">
                       Series: {n.series_title}{n.series_order !== null && <> · #{n.series_order}</>}

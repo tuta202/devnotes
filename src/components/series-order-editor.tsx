@@ -8,7 +8,8 @@ import { SeriesDialog } from "@/components/admin/series-dialog";
 import { useLeaveWarning } from "@/components/use-leave-warning";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { IconCheck, IconChevronDown } from "@/components/ui/icons";
+import { ReadMark, titleTone } from "@/components/read-mark";
+import { IconChevronDown } from "@/components/ui/icons";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { STATUS_LABEL } from "@/lib/note-schema";
@@ -203,18 +204,14 @@ export function SeriesOrderEditor({ slug, posts, otherTitles }: Props) {
               </span>
               <span className="w-6 shrink-0 text-right text-meta font-semibold tabular-nums text-fg-muted" aria-hidden>{i + 1}</span>
 
+              <ReadMark read={post.read} />
               <div className="min-w-0 flex-1">
-                <Link href={`/admin/${post.id}`} draggable={false} className="line-clamp-2 break-words font-medium text-fg hover:underline sm:line-clamp-1">
+                <Link href={`/admin/${post.id}`} draggable={false} className={cn("line-clamp-2 break-words hover:underline sm:line-clamp-1", titleTone(post.read))}>
                   {post.title}
                 </Link>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-label text-fg-muted">
                   <Badge tone={TONE[post.status]}>{STATUS_LABEL[post.status]}</Badge>
                   <span className="hidden sm:inline">Edited {formatDate(post.updated_at)}</span>
-                  {post.read && (
-                    <span className="inline-flex items-center gap-1 text-success-fg">
-                      <IconCheck className="size-3.5" /> Read
-                    </span>
-                  )}
                 </p>
               </div>
 
