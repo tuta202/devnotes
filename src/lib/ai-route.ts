@@ -32,25 +32,40 @@ export function aiSettings(apiKey: string, { light = false }: { light?: boolean 
 
 export const aiConfigured = () => Boolean(process.env.OPENAI_API_KEY);
 
-export type AiAccess = { enabled: boolean; reason: string | null; left: number | null };
+export type AiAccess = { enabled: boolean; reason: string | null; left: number | null; /** the daily allowance; null for the owner (no limit) and when it could not be read */ limit: number | null };
 
 /**
  * The AI buttons are offered when a key is configured AND the person has an allowance (the owner of the site always does). `left` is the uses
  * remaining today, or null for the owner (no limit). Read from the database: the same numbers aiSpend enforces.
  */
 export async function aiAccess(): Promise<AiAccess> {
-  if (!aiConfigured()) return { enabled: false, reason: "AI is not set up on this server (OPENAI_API_KEY)", left: null };
+  if (!aiConfigured()) return { enabled: false, reason: "AI is not set up on this server (OPENAI_API_KEY)", left: null, limit: null };
   try {
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("my_account");
-    if (error || !data) return { enabled: false, reason: "Could not check your AI allowance", left: null };
+    if (error || !data) return { enabled: false, reason: "Could not check your AI allowance", left: null, limit: null };
     const a = data as { ai_limit: number | null; ai_used: number };
-    if (a.ai_limit === null) return { enabled: true, reason: null, left: null };
-    if (a.ai_limit === 0) return { enabled: false, reason: "AI is not turned on for your account. Ask the owner of the site.", left: 0 };
+    if (a.ai_limit === null) return { enabled: true, reason: null, left: null, limit: null };
+    if (a.ai_limit === 0) return { enabled: false, reason: "AI is not turned on for your account. Ask the owner of the site.", left: 0, limit: 0 };
     const left = Math.max(0, a.ai_limit - a.ai_used);
-    return { enabled: true, reason: null, left };
+    return { enabled: true, reason: null, left, limit: a.ai_limit };
   } catch {
-    return { enabled: false, reason: "Could not check your AI allowance", left: null };
+    return { enabled: false, reason: "Could not check your AI allowance", left: null, limit: null };
+  }
+}
+
+/**
+ * The uses left today, read after a route has taken, kept or given back its uses, so the page can show the number that is true now.
+ * Undefined when it cannot be read (the page then keeps what it had); null for the owner (no limit).
+ */
+export async function aiLeftNow(g: AiGuarded): Promise<number | null | undefined> {
+  try {
+    const { data, error } = await g.supabase.rpc("my_account");
+    if (error || !data) return undefined;
+    const a = data as { ai_limit: number | null; ai_used: number };
+    return a.ai_limit === null ? null : Math.max(0, a.ai_limit - a.ai_used);
+  } catch {
+    return undefined;
   }
 }
 
@@ -84,8 +99,8 @@ export async function aiSpend(g: AiGuarded) {
   }
   const r = data as { allowed: boolean; limit: number | null; used: number };
   if (!r.allowed) {
-    const text = !r.limit ? "AI is not turned on for your account. Ask the owner of the site." : `You have used your ${r.limit} AI ${r.limit === 1 ? "use" : "uses"} for today. They come back tomorrow (Vietnam time).`;
-    return { ok: false as const, response: aiFail(429, "limit", text) };
+    const text = !r.limit ? "AI is not turned on for your account. Ask the owner of the site." : `You have used your ${r.limit} AI ${r.limit === 1 ? "use" : "uses"} for today. They come back at midnight (Vietnam time).`;
+    return { ok: false as const, response: aiReply(429, { ok: false, code: "limit", error: text, ...(r.limit ? { left: 0 } : {}) }) };
   }
   const record = async (tokens: number) => {
     await g.supabase.rpc("ai_add_tokens", { p_tokens: Math.round(tokens) });

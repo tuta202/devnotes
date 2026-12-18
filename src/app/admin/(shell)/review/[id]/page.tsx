@@ -64,7 +64,7 @@ export default async function ReviewNotePage({ params, searchParams }: PageProps
             </h2>
             <p className="text-meta text-fg-muted">Reading again is easy to mistake for remembering. Try the questions first, from memory, then read the note below to see what you missed.</p>
           </div>
-          <QuizPanel noteId={note.id} showReminderHint initial={quiz} />
+          <QuizPanel noteId={note.id} showReminderHint initial={quiz} aiLeft={ai.left} aiLimit={ai.limit} />
         </section>
       )}
 

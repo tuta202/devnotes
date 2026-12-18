@@ -32,6 +32,7 @@ export default async function EditNotePage({ params }: PageProps<"/admin/[id]">)
       aiEnabled={ai.enabled}
       aiHint={ai.reason ?? undefined}
       aiLeft={ai.left}
+      aiLimit={ai.limit}
     />
   );
 }

@@ -5,6 +5,7 @@ import { QUIZ_KINDS, type QuizKind } from "@/lib/quiz";
 import type { LeftOut } from "@/lib/quiz-check";
 import type { QuizOverview } from "@/lib/quiz-store";
 import type { ReviewGrade } from "@/lib/review";
+import { reportAiLeft } from "@/lib/ai-left";
 
 export type Summary = { points: number; total: number; percent: number; suggestion: ReviewGrade | null };
 /**
@@ -23,7 +24,9 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 export async function post<T>(path: string, body: object, signal: AbortSignal): Promise<{ ok: true; data: T } | { ok: false; error: string; code?: string }> {
   try {
     const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
-    const json = (await res.json().catch(() => null)) as ({ ok: true } & T) | { ok: false; error?: string; code?: string } | null;
+    const json = (await res.json().catch(() => null)) as (({ ok: true } & T) | { ok: false; error?: string; code?: string }) & { left?: number | null } | null;
+    // Every AI answer says how many uses are left now; the places that show the count follow it.
+    if (json) reportAiLeft(json.left);
     if (!json || !json.ok) return { ok: false, error: (json && !json.ok && json.error) || "Something went wrong. Please try again.", code: (json && !json.ok && json.code) || undefined };
     return { ok: true, data: json as T };
   } catch (e) {

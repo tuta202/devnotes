@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AI_ERROR_TEXT, AiError } from "@/lib/ai";
-import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSettings, aiSignal, aiSpend } from "@/lib/ai-route";
+import { aiError, aiFail, aiGuard, aiLeftNow, aiNote, aiReply, aiSettings, aiSignal, aiSpend } from "@/lib/ai-route";
 import type { Usage } from "@/lib/ai";
 import { QUIZ_KINDS, QUIZ_MAX_CHARS, QUIZ_MIN_CHARS, allocateQuestions, callQuestionGroups, splitIntoGroups, worthReplacing, type QuizKind, type StoredQuestion } from "@/lib/quiz";
 import { callKindGroups, kindCounts } from "@/lib/quiz-kinds";
@@ -142,6 +142,7 @@ export async function POST(request: Request) {
       failed: Object.fromEntries(failed.map((o) => [o.kind, o.error instanceof AiError ? (o.error.message === "no usable questions" ? `No usable ${KIND_LABEL[o.kind]} questions came back.` : failText(o.error)) : o.error instanceof Kept ? o.error.message : "Could not save them."])),
       overview: { ...(await quizOverview(note.id, note.content_md)), generating: false },
       usage,
+      left: await aiLeftNow(g),
     });
   } catch (e) {
     if (e instanceof Error && e.message.startsWith("quiz store")) {

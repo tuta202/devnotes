@@ -1,5 +1,7 @@
 "use client";
 
+import { AiLeft } from "@/components/ai-left";
+import { useAiLeft } from "@/lib/ai-left";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -16,7 +18,7 @@ type Asked = AskedQuestion;
 type Phase = "loading" | "loadfailed" | "home" | "writing" | "starting" | "answering" | "grading" | "revealing" | "selfcheck" | "saving" | "done";
 
 /** The questions are written ONCE by the AI (an explicit click that says what it costs) and kept; starting a quiz from them is free. Answers are checked by the AI or self-marked (free). It never answers the reminder for you: it only says which answer it looks like. */
-export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkChange }: { noteId: string; /** told when closing the window would lose something: answers being checked, or answers typed and not checked yet */ onWorkChange?: (working: boolean) => void; /** the three reminder buttons are on the same page: point at them */ showReminderHint?: boolean; /** what the page already knows; without it the panel asks the server when it opens */ initial?: QuizOverview }) {
+export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkChange, aiLeft = null, aiLimit = null }: { noteId: string; /** told when closing the window would lose something: answers being checked, or answers typed and not checked yet */ onWorkChange?: (working: boolean) => void; /** the three reminder buttons are on the same page: point at them */ showReminderHint?: boolean; /** what the page already knows; without it the panel asks the server when it opens */ initial?: QuizOverview; /** the uses left today and the daily allowance, when the page knows them (null: no limit) */ aiLeft?: number | null; aiLimit?: number | null }) {
   const [overview, setOverview] = useState<QuizOverview | null>(initial ?? null);
   const [phase, setPhase] = useState<Phase>(initial ? (initial.generating || writingNow.has(noteId) ? "writing" : "home") : "loading");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -43,6 +45,9 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const report = useReportQuizSuggestion();
+  /** No AI use left today: writing questions would only be refused, so its buttons are off (the line at the top says why). */
+  const usesLeft = useAiLeft(aiLeft);
+  const noUses = usesLeft === 0;
 
   const controller = () => {
     abort.current?.abort();
@@ -280,6 +285,8 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
 
   return (
     <div className="space-y-4">
+      {/* Writing questions takes one use for each kind; checking answers with the AI takes one. Starting a quiz from saved questions is free. */}
+      <AiLeft left={aiLeft} limit={aiLimit} />
       {phase === "loading" && (
         <p role="status" className="text-meta text-fg-muted">
           Loading the saved questions…
@@ -328,7 +335,7 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
               ) : (
                 <>
                   <p className="text-meta text-fg-muted">The AI reads the post and writes questions with the right answers taken from it. The questions are then saved: every quiz after that is free to start.</p>
-                  <WritePicker overview={overview} disabled={busy} onWrite={writeQuestions} />
+                  <WritePicker overview={overview} usesLeft={usesLeft} disabled={busy || noUses} onWrite={writeQuestions} />
                 </>
               )}
             </div>
@@ -378,11 +385,11 @@ export function QuizPanel({ noteId, showReminderHint = false, initial, onWorkCha
 
               {picker ? (
                 <div className="space-y-3 rounded-xl border border-border px-4 py-3">
-                  <WritePicker overview={overview} disabled={busy || plan.tooShort || plan.tooLong} onWrite={writeQuestions} initial={QUIZ_KINDS.filter((k) => overview.kinds[k].saved === 0 && k !== "essay").slice(0, 1)} onCancel={() => setPicker(false)} />
+                  <WritePicker overview={overview} usesLeft={usesLeft} disabled={busy || noUses || plan.tooShort || plan.tooLong} onWrite={writeQuestions} initial={QUIZ_KINDS.filter((k) => overview.kinds[k].saved === 0 && k !== "essay").slice(0, 1)} onCancel={() => setPicker(false)} />
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2 text-label text-fg-muted">
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setPicker(true)} disabled={busy || plan.tooShort || plan.tooLong}>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setPicker(true)} disabled={busy || noUses || plan.tooShort || plan.tooLong}>
                     Write questions…
                   </Button>
                   <span>{outdatedN > 0 ? `Recommended: ${plural(outdatedN, "question")} out of date.` : overview.stale ? "The post changed; the questions still match its text." : kindsSaved.length < QUIZ_KINDS.length ? "Add fill-in-the-blank or multiple-choice questions, or write a kind again." : "Only if these no longer fit the post."}</span>

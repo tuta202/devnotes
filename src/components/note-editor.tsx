@@ -33,6 +33,7 @@ import { FormatToolbar, WikiSuggestions } from "./editor/format-toolbar";
 import { HistoryDialog } from "./editor/history-dialog";
 import { useMarkdownEditing } from "./editor/use-markdown-editing";
 import { useNoteDraft } from "./editor/use-note-draft";
+import { AiLeft } from "./ai-left";
 
 export type EditorInitial = {
   id: string;
@@ -68,6 +69,7 @@ export function NoteEditor({
   aiEnabled = false,
   aiHint,
   aiLeft = null,
+  aiLimit = null,
 }: {
   initial?: EditorInitial;
   /** The server has an AI key and this person has an allowance, so the AI buttons can work. */
@@ -75,6 +77,8 @@ export function NoteEditor({
   aiHint?: string;
   /** AI uses left today; null when there is no limit (the owner of the site). */
   aiLeft?: number | null;
+  /** the daily allowance, for "N of M" */
+  aiLimit?: number | null;
   /** Due date of the next review reminder, or null when the post is not in the schedule. */
   reviewDueOn?: string | null;
   seriesTitles?: string[];
@@ -453,9 +457,12 @@ export function NoteEditor({
                 </button>
               )}
               {/* Why the items are off, or what is left, said in words: a tooltip is out of reach on a touch screen. */}
-              <p className="px-2.5 py-1.5 text-label text-fg-muted">
-                {!aiEnabled ? aiOffHint : content.trim() === "" ? "Write or paste some text first." : aiLeft === null ? "They work on the text in the editor." : `${aiLeft} AI ${aiLeft === 1 ? "use" : "uses"} left today.`}
-              </p>
+              <div className="space-y-0.5 px-2.5 py-1.5">
+                <p className="text-label text-fg-muted">
+                  {!aiEnabled ? aiOffHint : content.trim() === "" ? "Write or paste some text first." : "They work on the text in the editor."}
+                </p>
+                {aiEnabled && <AiLeft left={aiLeft} limit={aiLimit} />}
+              </div>
             </>
           )}
         </ActionMenu>
@@ -670,7 +677,7 @@ export function NoteEditor({
         />
       )}
 
-      {aiEnabled && id && <QuizDialog noteId={id} title={title} dirty={dirty} open={quizOpen} run={quizRun} onClose={() => setQuizOpen(false)} />}
+      {aiEnabled && id && <QuizDialog noteId={id} title={title} dirty={dirty} open={quizOpen} run={quizRun} onClose={() => setQuizOpen(false)} aiLeft={aiLeft} aiLimit={aiLimit} />}
 
       {id && <HistoryDialog noteId={id} open={historyOpen} onClose={() => setHistoryOpen(false)} onRestore={restoreRevision} />}
 

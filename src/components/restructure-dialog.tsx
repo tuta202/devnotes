@@ -8,6 +8,7 @@ import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/cn";
+import { reportAiLeft } from "@/lib/ai-left";
 import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, SINGLE_CALL_MAX_CHARS, shrunkTo, splitForRestructure, type Added, type Missing, type NoteKind, type RestructureResult, type Usage } from "@/lib/restructure";
 
 export const IconSparkle = ({ className }: { className?: string }) => (
@@ -95,7 +96,8 @@ export function RestructureDialog({
         body: JSON.stringify({ content_md: content, instruction: instruction.trim() || undefined }),
         signal: controller.signal,
       });
-      const json = (await res.json().catch(() => null)) as ({ ok: true } & Answer) | { ok: false; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as (({ ok: true } & Answer) | { ok: false; error?: string }) & { left?: number | null } | null;
+      if (json) reportAiLeft(json.left);
       if (!json || !json.ok) {
         setError((json && !json.ok && json.error) || "Something went wrong. Please try again.");
         setPhase("error");

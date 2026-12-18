@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiError, aiFail, aiGuard, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
+import { aiError, aiFail, aiGuard, aiLeftNow, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
 import { MAX_INPUT_CHARS, MAX_INSTRUCTION_CHARS, MAX_PART_CHARS, addedIn, missingFrom, oversizedPart, restructureNote, splitForRestructure, wordCount } from "@/lib/restructure";
 
 /** A note over 30,000 characters is restructured in parts side by side, so it takes about as long as one part. Keep MAX_SECONDS equal to this (aiSignal ends the call a little before). */
@@ -45,6 +45,7 @@ export async function POST(request: Request) {
       words: { before: wordCount(content_md), after: wordCount(result.content_md) },
       usage,
       parts,
+      left: await aiLeftNow(g),
     });
   } catch (e) {
     await spent.fail(e);

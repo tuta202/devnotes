@@ -166,11 +166,12 @@ export function ReadPoint({ noteId, grade }: { noteId: string; grade: Grade }) {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Each ticked kind is its own set of AI calls and replaces only that kind's questions; a kind that already has questions asks first. */
-export function WritePicker({ overview, disabled, onWrite, initial = ["essay"], onCancel }: { overview: QuizOverview; disabled: boolean; onWrite: (kinds: QuizKind[], replace: boolean) => void; initial?: QuizKind[]; onCancel?: () => void }) {
+export function WritePicker({ overview, disabled, onWrite, initial = ["essay"], onCancel, usesLeft = null }: { overview: QuizOverview; disabled: boolean; /** AI uses left today (null: no limit); each ticked kind takes one */ usesLeft?: number | null; onWrite: (kinds: QuizKind[], replace: boolean) => void; initial?: QuizKind[]; onCancel?: () => void }) {
   const [ticked, setTicked] = useState<Set<QuizKind>>(new Set(initial));
   const [confirming, setConfirming] = useState(false);
   const chosen = QUIZ_KINDS.filter((k) => ticked.has(k));
   const replacing = chosen.filter((k) => overview.kinds[k].saved > 0);
+  const tooMany = usesLeft !== null && chosen.length > usesLeft;
   const calls = chosen.reduce((n, k) => n + overview.kinds[k].calls, 0);
   const questions = chosen.reduce((n, k) => n + overview.kinds[k].questions, 0);
   const savedLost = replacing.reduce((n, k) => n + overview.kinds[k].saved, 0);
@@ -227,10 +228,11 @@ export function WritePicker({ overview, disabled, onWrite, initial = ["essay"], 
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" onClick={() => (replacing.length > 0 ? setConfirming(true) : onWrite(chosen, false))} disabled={disabled || chosen.length === 0}>
+          <Button type="button" onClick={() => (replacing.length > 0 ? setConfirming(true) : onWrite(chosen, false))} disabled={disabled || tooMany || chosen.length === 0}>
             <IconSparkle className="size-4" /> Write {chosen.length === 0 ? "…" : chosen.length === 1 ? KIND_LONG[chosen[0]].title.toLowerCase() : `${chosen.length} kinds`} with AI
           </Button>
-          {chosen.length > 0 && <span className="text-label text-fg-muted">About {plural(questions, "question")}, {plural(calls, "AI call")}. That <strong className="font-semibold text-fg">uses tokens</strong>; every quiz after that is free to start.</span>}
+          {chosen.length > 0 && <span className="text-label text-fg-muted">About {plural(questions, "question")}, {plural(calls, "AI call")}. That <strong className="font-semibold text-fg">uses tokens</strong>, and takes {plural(chosen.length, "use")} of your daily AI allowance (one for each kind). Every quiz after that is free to start.</span>}
+          {tooMany && usesLeft !== null && usesLeft > 0 && <span role="status" className="text-label font-medium text-warning-fg">You have {plural(usesLeft, "use")} left, so tick {usesLeft === 1 ? "one kind" : `at most ${usesLeft} kinds`}.</span>}
           {onCancel && (
             <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
               Cancel

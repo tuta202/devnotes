@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiError, aiFail, aiGuard, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
+import { aiError, aiFail, aiGuard, aiLeftNow, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
 import { listOwnTags, listSeriesTitles } from "@/lib/notes";
 import { buildSuggestMessages, callSuggest } from "@/lib/suggest";
 
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
       signal: aiSignal(request, MAX_SECONDS),
     });
     await spent.record(usage.total);
-    return aiReply(200, { ok: true, result, usage });
+    return aiReply(200, { ok: true, result, usage, left: await aiLeftNow(g) });
   } catch (e) {
     await spent.fail(e);
     return aiError(e);

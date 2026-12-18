@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiError, aiFail, aiGuard, aiNote, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
+import { aiError, aiFail, aiGuard, aiLeftNow, aiNote, aiReply, aiSignal, aiSpend } from "@/lib/ai-route";
 import { AI_ERROR_TEXT } from "@/lib/ai";
 import { MAX_ANSWER_CHARS, QUIZ_MAX_ITEMS, callGrades, notesForGrading, summarize, type Grade, type Item } from "@/lib/quiz";
 import { describeAnswer, gradeByCode, withReadPoint } from "@/lib/quiz-kinds";
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
   } catch (e) {
     // The grading was done and paid for: still show it, and say it was not kept.
     console.error("quiz store failed", e);
-    return aiReply(200, { ok: true, grades: shown, summary: summarize(grades), usage, saved: false });
+    return aiReply(200, { ok: true, grades: shown, summary: summarize(grades), usage, saved: false, left: await aiLeftNow(g) });
   }
-  return aiReply(200, { ok: true, grades: shown, summary: summarize(grades), usage, saved: true });
+  return aiReply(200, { ok: true, grades: shown, summary: summarize(grades), usage, saved: true, left: await aiLeftNow(g) });
 }

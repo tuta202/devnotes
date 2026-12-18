@@ -7,6 +7,7 @@ import { CloseWarning, useCloseGuard } from "@/components/ui/close-guard";
 import { Dialog } from "@/components/ui/dialog";
 import type { Suggestion } from "@/lib/suggest";
 import type { Usage } from "@/lib/ai";
+import { reportAiLeft } from "@/lib/ai-left";
 
 export type SuggestPick = { title: boolean; tags: boolean; series: boolean };
 
@@ -49,7 +50,8 @@ export function SuggestDialog({
         body: JSON.stringify({ content_md: content, title, tags }),
         signal: controller.signal,
       });
-      const json = (await res.json().catch(() => null)) as { ok: true; result: Suggestion; usage: Usage } | { ok: false; error?: string } | null;
+      const json = (await res.json().catch(() => null)) as ({ ok: true; result: Suggestion; usage: Usage } | { ok: false; error?: string }) & { left?: number | null } | null;
+      if (json) reportAiLeft(json.left);
       if (!json || !json.ok) {
         setError((json && !json.ok && json.error) || "Something went wrong. Please try again.");
         setPhase("error");

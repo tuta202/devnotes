@@ -26,7 +26,7 @@ export function DeleteNoteDialog({ open, title, pending, onClose, onDelete }: { 
 }
 
 /** "Quiz me" from the editor: the quiz uses the saved version of the post. Closing while answers wait to be checked asks first. */
-export function QuizDialog({ noteId, title, dirty, open, run, onClose }: { noteId: string; title: string; dirty: boolean; open: boolean; run: number; onClose: () => void }) {
+export function QuizDialog({ noteId, title, dirty, open, run, onClose, aiLeft = null, aiLimit = null }: { noteId: string; title: string; dirty: boolean; open: boolean; run: number; onClose: () => void; aiLeft?: number | null; aiLimit?: number | null }) {
   const [working, setWorking] = useState(false);
   const guard = useCloseGuard(working, onClose);
   return (
@@ -44,7 +44,7 @@ export function QuizDialog({ noteId, title, dirty, open, run, onClose }: { noteI
             You have changes that are not saved. The quiz uses the saved version of this post; save first if the questions should follow your edits.
           </p>
         )}
-        {open && <QuizPanel key={`q${run}`} noteId={noteId} onWorkChange={setWorking} />}
+        {open && <QuizPanel key={`q${run}`} noteId={noteId} onWorkChange={setWorking} aiLeft={aiLeft} aiLimit={aiLimit} />}
       </div>
     </Dialog>
   );
