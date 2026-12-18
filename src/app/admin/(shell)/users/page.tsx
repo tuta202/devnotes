@@ -62,22 +62,22 @@ export default async function PeoplePage({ searchParams }: PageProps<"/admin/use
         ) : (
           <ul className="divide-y divide-border-subtle">
             {users.map((u) => (
-              <li key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,2fr)_8rem_8rem_7rem_6rem] sm:px-5">
+              <li key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 lg:grid-cols-[minmax(0,2fr)_8rem_10.5rem_8rem_6rem] sm:px-5">
                 <div className="min-w-0">
                   <p className="truncate text-meta font-semibold">{u.email}</p>
-                  <p className="text-label text-fg-muted sm:hidden">
-                    {u.is_admin ? "Owner" : "Person"} · joined {formatDate(u.created_at)}
+                  <p className="text-label text-fg-muted lg:hidden">
+                    {u.is_admin ? "Owner" : "Person"} · joined {formatDate(u.created_at)} · {u.last_active ? <>active <LocalDateTime iso={u.last_active} hourOnly /></> : "never signed in"} · {u.is_admin ? "AI: no limit" : `AI: ${aiById.get(u.id)?.used_today ?? 0}/${aiById.get(u.id)?.ai_per_day ?? 0} today`}
                   </p>
                 </div>
-                <span className="hidden text-meta text-fg-muted sm:block">Joined {formatDate(u.created_at)}</span>
-                <span className="hidden whitespace-nowrap text-meta text-fg-muted sm:block">{u.last_active ? <>Active <LocalDateTime iso={u.last_active} hourOnly /></> : "Never signed in"}</span>
-                <span className="hidden text-meta tabular-nums text-fg-muted sm:block">
+                <span className="hidden min-w-0 text-meta text-fg-muted lg:block">Joined {formatDate(u.created_at)}</span>
+                <span className="hidden min-w-0 text-meta text-fg-muted lg:block">{u.last_active ? <>Active <LocalDateTime iso={u.last_active} hourOnly /></> : "Never signed in"}</span>
+                <span className="hidden min-w-0 text-meta tabular-nums text-fg-muted lg:block">
                   {u.is_admin ? "AI: no limit" : `AI: ${aiById.get(u.id)?.used_today ?? 0}/${aiById.get(u.id)?.ai_per_day ?? 0} today`}
                 </span>
                 {u.is_admin ? (
-                  <span className="justify-self-end text-meta font-semibold text-brand-fg sm:justify-self-start">Owner</span>
+                  <span className="justify-self-end text-meta font-semibold text-brand-fg lg:justify-self-start">Owner</span>
                 ) : (
-                  <Link href={`/admin/users/${u.id}`} className={buttonClass({ size: "sm", variant: "secondary", className: "justify-self-end sm:w-full" })}>
+                  <Link href={`/admin/users/${u.id}`} className={buttonClass({ size: "sm", variant: "secondary", className: "justify-self-end lg:w-full" })}>
                     Manage
                   </Link>
                 )}
