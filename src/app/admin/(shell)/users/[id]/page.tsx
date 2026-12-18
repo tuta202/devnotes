@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { isUuid, requireOwnerPage, type TargetUser } from "@/lib/admin-guard";
 import { formatDate } from "@/lib/text";
+import { LocalDateTime } from "@/components/local-time";
 
 export const metadata: Metadata = { title: "Person" };
 
@@ -27,7 +28,7 @@ export default async function ManageUserPage({ params, searchParams }: PageProps
 
   return (
     <div className="space-y-6">
-      <PageHeader title={u.email} description={`Joined ${formatDate(u.created_at)}. ${u.last_sign_in_at ? `Last signed in ${formatDate(u.last_sign_in_at)}.` : "Has not signed in yet."}`} />
+      <PageHeader title={u.email} description={<>Joined {formatDate(u.created_at)}. {u.last_sign_in_at ? <>Last signed in <LocalDateTime iso={u.last_sign_in_at} />.</> : "Has not signed in yet."}</>} />
 
       {sp.created !== undefined && (
         <p role="status" className="rounded-lg bg-success-subtle p-3 text-meta text-success-fg">

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireOwnerPage } from "@/lib/admin-guard";
 import { formatDate } from "@/lib/text";
+import { LocalDateTime } from "@/components/local-time";
 
 export const metadata: Metadata = { title: "People" };
 
@@ -69,7 +70,7 @@ export default async function PeoplePage({ searchParams }: PageProps<"/admin/use
                   </p>
                 </div>
                 <span className="hidden text-meta text-fg-muted sm:block">Joined {formatDate(u.created_at)}</span>
-                <span className="hidden whitespace-nowrap text-meta text-fg-muted sm:block">{u.last_active ? `Active ${formatDate(u.last_active)}` : "Never signed in"}</span>
+                <span className="hidden whitespace-nowrap text-meta text-fg-muted sm:block">{u.last_active ? <>Active <LocalDateTime iso={u.last_active} hourOnly /></> : "Never signed in"}</span>
                 <span className="hidden text-meta tabular-nums text-fg-muted sm:block">
                   {u.is_admin ? "AI: no limit" : `AI: ${aiById.get(u.id)?.used_today ?? 0}/${aiById.get(u.id)?.ai_per_day ?? 0} today`}
                 </span>

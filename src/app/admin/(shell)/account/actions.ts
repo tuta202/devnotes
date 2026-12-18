@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { createClient as createSupabase } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -50,5 +51,7 @@ export async function saveReviewEmail(_prev: PreferenceState, formData: FormData
   if (!data?.claims?.sub) return { error: "Please sign in again." };
   const { error } = await supabase.rpc("set_my_review_email", { p_on: formData.get("on") === "on" });
   if (error) return { error: "Could not save. Please try again." };
+  // The checkbox takes its starting value from the page; React resets a form after its action, so without a new render it snaps back to the old value.
+  revalidatePath("/admin/account");
   return { done: true };
 }

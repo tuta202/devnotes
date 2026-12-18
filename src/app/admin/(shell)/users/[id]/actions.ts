@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminCall, loadManageableUser, logAdmin, requireAdmin } from "@/lib/admin-guard";
 import { emailError, normalizeEmail, passwordError } from "@/lib/auth-validation";
@@ -89,5 +90,8 @@ export async function setAiLimit(_prev: AccountActionState, formData: FormData):
   const { error } = await call.supabase.rpc("admin_set_ai_limit", { p_user_id: found.user.id, p_limit: limit });
   if (error) return { error: "Could not save the limit. Please try again." };
   await logAdmin(call.supabase, "ai_limit_changed", { id: found.user.id, email: found.user.email }, { per_day: limit });
+  // The page's own text ("Today: 0 of N used") and the field's default come from the server; without this the form resets to the old number and the text keeps it.
+  revalidatePath(`/admin/users/${found.user.id}`);
+  revalidatePath("/admin/users");
   return { done: true };
 }
