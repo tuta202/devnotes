@@ -4,7 +4,7 @@ import { cache } from "react";
 import { currentUserId } from "@/lib/admin-guard";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
-import { NOTE_STATUSES, type NoteStatus } from "@/lib/note-schema";
+import { type NoteStatus } from "@/lib/note-schema";
 import { isShareToken } from "@/lib/share-token";
 import { parseHighlightDoc, type Highlight } from "@/lib/highlights";
 import { MAX_SERIES_POSTS, type SeriesPost } from "@/lib/series-order";
@@ -185,34 +185,15 @@ export async function listMatchingNoteIds({ status, tag, q, bookmarked, read }: 
   return { ids: ids.slice(0, limit), total };
 }
 
-export async function countNotesByStatus(): Promise<Record<NoteStatus | "all", number>> {
+/** Every number the posts list shows, from one read: the posts in all, by status, bookmarked and marked as read. */
+export async function getNoteCounts(): Promise<{ counts: Record<NoteStatus | "all", number>; bookmarked: number; read: number }> {
   const supabase = await createClient();
-  const owner = await ownerOrFail(supabase);
-  const head = (status?: NoteStatus) => {
-    const q = supabase.from("notes").select("id", { count: "exact", head: true }).eq("owner_id", owner);
-    return status ? q.eq("status", status) : q;
-  };
-  const [all, ...rest] = await Promise.all([head(), ...NOTE_STATUSES.map((s) => head(s))]);
-  const failed = [all, ...rest].find((r) => r.error);
-  if (failed?.error) fail("Could not count notes", failed.error.message);
-  return { all: all.count ?? 0, ...(Object.fromEntries(NOTE_STATUSES.map((s, i) => [s, rest[i].count ?? 0])) as Record<NoteStatus, number>) };
-}
-
-export async function countBookmarkedNotes(): Promise<number> {
-  const supabase = await createClient();
-  const owner = await ownerOrFail(supabase);
-  const { count, error } = await supabase.from("notes").select("id", { count: "exact", head: true }).eq("owner_id", owner).not("bookmarked_at", "is", null);
-  if (error) fail("Could not count bookmarks", error.message);
-  return count ?? 0;
-}
-
-/** How many of the person's posts they have marked as read. */
-export async function countReadNotes(): Promise<number> {
-  const supabase = await createClient();
-  const owner = await ownerOrFail(supabase);
-  const { count, error } = await supabase.from("notes").select("id,note_reads!inner(note_id)", { count: "exact", head: true }).eq("owner_id", owner);
-  if (error) fail("Could not count the read posts", error.message);
-  return count ?? 0;
+  await ownerOrFail(supabase);
+  const { data, error } = await supabase.rpc("my_note_counts");
+  if (error) fail("Could not count notes", error.message);
+  const row = ((data ?? []) as Record<string, number | string>[])[0] ?? {};
+  const n = (k: string) => Number(row[k] ?? 0);
+  return { counts: { all: n("total"), private: n("private_count"), unlisted: n("unlisted_count") }, bookmarked: n("bookmarked"), read: n("read_count") };
 }
 
 export async function getNoteById(id: string): Promise<AdminNote | null> {
@@ -230,26 +211,32 @@ export async function getNoteHighlights(noteId: string): Promise<Highlight[]> {
   return parseHighlightDoc(JSON.stringify({ items: data?.items ?? [] })).items;
 }
 
+/** The tags in use and how many posts carry each, the most used first. Counted by the database: a list of posts would stop at 1000 rows. */
 export async function listOwnTagCounts(): Promise<{ tag: string; count: number }[]> {
   const supabase = await createClient();
-  const owner = await ownerOrFail(supabase);
-  const { data, error } = await supabase.from("notes").select("tags").eq("owner_id", owner).limit(2000);
+  await ownerOrFail(supabase);
+  const { data, error } = await supabase.rpc("my_tag_counts");
   if (error) fail("Could not load tags", error.message);
-  const counts = new Map<string, number>();
-  for (const row of data as { tags: string[] }[]) for (const t of row.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, count }));
+  return ((data ?? []) as { tag: string; uses: number | string }[]).map((r) => ({ tag: r.tag, count: Number(r.uses) }));
 }
 
 export async function listOwnTags(): Promise<string[]> {
   return (await listOwnTagCounts()).map((t) => t.tag);
 }
 
+/** Every post's id, slug and title, newest edit first. Read in pages of 1000 (the most the API hands out at once), so none is left out. */
 export async function listOwnNoteIndex(): Promise<{ id: string; slug: string; title: string }[]> {
   const supabase = await createClient();
   const owner = await ownerOrFail(supabase);
-  const { data, error } = await supabase.from("notes").select("id,slug,title").eq("owner_id", owner).order("updated_at", { ascending: false }).limit(2000);
-  if (error) fail("Could not load notes", error.message);
-  return data as { id: string; slug: string; title: string }[];
+  const PAGE = 1000;
+  const all: { id: string; slug: string; title: string }[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.from("notes").select("id,slug,title").eq("owner_id", owner).order("updated_at", { ascending: false }).order("id").range(from, from + PAGE - 1);
+    if (error) fail("Could not load notes", error.message);
+    all.push(...(data as { id: string; slug: string; title: string }[]));
+    if (!data || data.length < PAGE) break;
+  }
+  return all;
 }
 
 /** Every series, whatever the status of its posts, most recently edited first. One row per series: the database does the counting. */

@@ -238,6 +238,18 @@ try {
   r = await call("GET", `/storage/v1/object/public/note-images/${A.uid}/a.png`);
   check("images stay readable by everyone (public bucket)", r.status === 200, r.status);
 
+  console.log("== Counts on the posts list ==");
+  const own = (uid) => Number(sql(`select count(*) from public.notes where owner_id = '${uid}'`));
+  const tagsOwn = (uid) => sql(`select coalesce(string_agg(tag || ':' || n, ',' order by n desc, tag collate "C"), '') from (select t.tag, count(*) n from public.notes x cross join lateral unnest(x.tags) as t(tag) where x.owner_id = '${uid}' group by t.tag) q`);
+  r = await a("POST", "/rest/v1/rpc/my_note_counts", { body: {} });
+  check("A's counts are the counts of A's own notes", r.status < 300 && Number(r.json?.[0]?.total) === own(A.uid) && Number(r.json?.[0]?.private_count) + Number(r.json?.[0]?.unlisted_count) === own(A.uid), r);
+  r = await b("POST", "/rest/v1/rpc/my_note_counts", { body: {} });
+  check("B's counts are the counts of B's own notes, A's are not in them", r.status < 300 && Number(r.json?.[0]?.total) === own(B.uid), r);
+  r = await a("POST", "/rest/v1/rpc/my_tag_counts", { body: {} });
+  check("A's tag counts are the tags of A's own notes, with how many notes carry each", r.status < 300 && Array.isArray(r.json) && r.json.map((t) => `${t.tag}:${t.uses}`).join(",") === tagsOwn(A.uid), { got: r.json, want: tagsOwn(A.uid) });
+  r = await b("POST", "/rest/v1/rpc/my_tag_counts", { body: {} });
+  check("B's tag counts never hold A's tags", r.status < 300 && Array.isArray(r.json) && r.json.map((t) => `${t.tag}:${t.uses}`).join(",") === tagsOwn(B.uid), { got: r.json, want: tagsOwn(B.uid) });
+
   console.log("== Not signed in ==");
   r = await call("GET", "/rest/v1/notes?select=id&status=neq.published");
   check("nobody reads a non-public note", emptyOrDenied(r), r);
@@ -251,6 +263,8 @@ try {
     ["snapshot_note", { p_note_id: x.id }],
     ["reorder_series", { p_series_slug: `react-${stamp}`, p_ids: [r1.id] }],
     ["admin_series_summary", {}],
+    ["my_note_counts", {}],
+    ["my_tag_counts", {}],
   ]) {
     r = await call("POST", `/rest/v1/rpc/${fn}`, { body });
     check(`rpc ${fn}: refused`, denied(r), r);

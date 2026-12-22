@@ -9,10 +9,9 @@ import { Pagination } from "@/components/ui/pagination";
 import { BOOKMARKED_PARAM, parseBookmarkedParam } from "@/lib/bookmarks";
 import { cn } from "@/lib/cn";
 import { NOTE_STATUSES, STATUS_LABEL, type NoteStatus } from "@/lib/note-schema";
-import { ADMIN_NOTES_PER_PAGE, MAX_SEARCH_LENGTH, countBookmarkedNotes, countReadNotes, countNotesByStatus, listAllNotes, listOwnTagCounts, listSeriesTitles } from "@/lib/notes";
+import { ADMIN_NOTES_PER_PAGE, MAX_SEARCH_LENGTH, getNoteCounts, listAllNotes, listOwnTagCounts, listSeriesTitles } from "@/lib/notes";
 import { clampPage, pageCount, parsePage } from "@/lib/paging";
 import { READ_PARAM, parseReadParam, type ReadFilter } from "@/lib/read-filter";
-import { orElse } from "@/lib/or-else";
 import { MAX_TAG_LENGTH } from "@/lib/text";
 
 export const metadata: Metadata = { title: "Posts" };
@@ -50,7 +49,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
   const read = parseReadParam(sp[READ_PARAM]);
   const filters: Filters = { status, tag, q, bookmarked, read };
   const wanted = parsePage(pick(sp.page));
-  const [first, counts, tagCounts, seriesTitles, bookmarkCount, readCount] = await Promise.all([listAllNotes({ status, tag, q, bookmarked, read, page: wanted }), countNotesByStatus(), listOwnTagCounts(), listSeriesTitles(), countBookmarkedNotes(), countReadNotes().catch(orElse(0, "posts: read marks not counted"))]);
+  const [first, { counts, bookmarked: bookmarkCount, read: readCount }, tagCounts, seriesTitles] = await Promise.all([listAllNotes({ status, tag, q, bookmarked, read, page: wanted }), getNoteCounts(), listOwnTagCounts(), listSeriesTitles()]);
   let { rows: notes, total } = first;
   let page = wanted;
   // A link to a page past the end (posts were deleted since) comes back empty and without a total: take the total from

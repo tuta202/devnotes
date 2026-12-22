@@ -5,6 +5,14 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (Dependencies)
+- Next.js 16.5.3, React 19.3.1, Tailwind 4.3.5 and the other patch and minor updates. Major versions are left for later.
+
+### Fixed (Tag counts and the post index stopped at 1000 posts)
+- Tags are counted by the database (`my_tag_counts`) and the index behind `[[links]]` is read in pages, so nothing is left out past 1,000 posts.
+- The post list reads its numbers in one call (`my_note_counts`) instead of five.
+- **Migration `20261227000100_note_counts.sql` only adds two functions: apply it to the cloud BEFORE deploying.**
+
 ### Changed (Read posts are easier to see)
 - The post list, the series order editor and the series navigation show a **mark in front of each title**: a solid dot for a post still to read, a tick in a circle for one already read. A read title is dimmed, an unread one is bold; the `✓ Read` text is gone from the meta line.
 - **Unread** and **Read** filters next to the status and bookmark filters (also in "Select all matching"). With a search they look through the best 500 matches.
