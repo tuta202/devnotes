@@ -180,7 +180,7 @@ export function SeriesOrderEditor({ slug, posts, otherTitles }: Props) {
               }}
               onDragEnd={endDrag}
               className={cn(
-                "flex items-center gap-3 rounded-xl border bg-surface p-3 transition-[border-color,box-shadow,opacity] duration-150",
+                "flex items-center gap-2 rounded-xl border bg-surface p-3 transition-[border-color,box-shadow,opacity] duration-150 sm:gap-3",
                 dragging && "opacity-40",
                 target ? "border-brand shadow-md" : "border-border",
               )}
@@ -199,14 +199,15 @@ export function SeriesOrderEditor({ slug, posts, otherTitles }: Props) {
                 aria-label={`Select ${post.title}`}
                 className="size-4 shrink-0 cursor-pointer rounded border-border accent-brand"
               />
-              <span className="cursor-grab text-fg-subtle active:cursor-grabbing" aria-hidden title="Drag to move">
+              <span className="hidden cursor-grab text-fg-subtle active:cursor-grabbing sm:block" aria-hidden title="Drag to move">
                 <Grip />
               </span>
-              <span className="w-6 shrink-0 text-right text-meta font-semibold tabular-nums text-fg-muted" aria-hidden>{i + 1}</span>
-
-              <ReadMark read={post.read} />
+              <div className="flex shrink-0 flex-col items-center gap-1 sm:flex-row sm:gap-3">
+                <span className="w-6 shrink-0 text-center text-meta font-semibold tabular-nums text-fg-muted sm:text-right" aria-hidden>{i + 1}</span>
+                <ReadMark read={post.read} />
+              </div>
               <div className="min-w-0 flex-1">
-                <Link href={`/admin/${post.id}`} draggable={false} className={cn("line-clamp-2 break-words hover:underline sm:line-clamp-1", titleTone(post.read))}>
+                <Link href={`/admin/${post.id}`} draggable={false} className={cn("line-clamp-3 break-words hover:underline sm:line-clamp-1", titleTone(post.read))}>
                   {post.title}
                 </Link>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-label text-fg-muted">
@@ -215,7 +216,7 @@ export function SeriesOrderEditor({ slug, posts, otherTitles }: Props) {
                 </p>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 flex-col sm:flex-row sm:items-center sm:gap-1">
                 <Button
                   variant="ghost" size="sm" disabled={i === 0 || saving}
                   ref={(el: HTMLButtonElement | null) => { if (el) buttons.current.set(`${post.id}:up`, el); else buttons.current.delete(`${post.id}:up`); }}
@@ -240,7 +241,8 @@ export function SeriesOrderEditor({ slug, posts, otherTitles }: Props) {
 
       {error && <p role="alert" className="rounded-lg bg-danger-subtle px-3 py-2 text-meta text-danger-fg">{error}</p>}
 
-      <div className="sticky bottom-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 p-3 shadow-lg backdrop-blur">
+      {/* on a phone it covers two posts, so it floats only while there is something to save */}
+      <div className={cn("bottom-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 p-3 shadow-lg backdrop-blur", dirty ? "sticky" : "sm:sticky")}>
         <p className="text-meta text-fg-muted" aria-live="polite">{dirty ? "You have unsaved changes." : "The order is saved."}</p>
         <div className="flex gap-2">
           <Button variant="ghost" onClick={() => { setItems(saved); setError(null); }} disabled={!dirty || saving}>Reset</Button>
