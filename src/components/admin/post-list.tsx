@@ -316,7 +316,7 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                   <ActionMenu label={`Actions for ${n.title}`} trigger={<IconMore />} className="relative" panelClassName="right-0">
                     {(run) => (
                       <>
-                        <Link role="menuitem" href={`/admin/${n.id}/read`} target="_blank" rel="noopener noreferrer" className={menuItem} onClick={run()}>
+                        <Link role="menuitem" href={`/admin/${n.id}/read`} prefetch={false} target="_blank" rel="noopener noreferrer" className={menuItem} onClick={run()}>
                           <IconEye className="size-4" /> Read in a new tab
                         </Link>
                         <Link role="menuitem" href={`/admin/${n.id}`} className={menuItem} onClick={run()}>
@@ -332,7 +332,7 @@ export function PostList({ notes, total, filters, tagHrefs, seriesTitles }: Prop
                   </ActionMenu>
                 </div>
                 <div className="hidden gap-2 sm:flex">
-                  <Link href={`/admin/${n.id}/read`} target="_blank" rel="noopener noreferrer" title="Opens in a new tab" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                  <Link href={`/admin/${n.id}/read`} prefetch={false} target="_blank" rel="noopener noreferrer" title="Opens in a new tab" className={buttonClass({ variant: "secondary", size: "sm" })}>
                     <IconEye className="size-4" /> Read
                   </Link>
                   <Link href={`/admin/${n.id}`} className={buttonClass({ variant: "secondary", size: "sm" })}>

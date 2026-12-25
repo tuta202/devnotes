@@ -27,7 +27,7 @@ export function SeriesNav({ slug, title, posts, currentId }: { slug: string; tit
       {(prev || next) && (
         <div className="grid gap-3 sm:grid-cols-2">
           {prev ? (
-            <Link href={href(prev)} className={step}>
+            <Link href={href(prev)} prefetch={false} className={step}>
               <span className="flex items-center gap-1.5 text-label font-medium text-fg-muted">
                 <IconArrowLeft className="size-4" /> Previous
               </span>
@@ -40,7 +40,7 @@ export function SeriesNav({ slug, title, posts, currentId }: { slug: string; tit
             <span className="max-sm:hidden" />
           )}
           {next && (
-            <Link href={href(next)} className={cn(step, "sm:items-end sm:text-right")}>
+            <Link href={href(next)} prefetch={false} className={cn(step, "sm:items-end sm:text-right")}>
               <span className="flex items-center gap-1.5 text-label font-medium text-fg-muted">
                 Next <IconArrowRight className="size-4" />
               </span>
@@ -66,7 +66,7 @@ export function SeriesNav({ slug, title, posts, currentId }: { slug: string; tit
                     {p.title}
                   </span>
                 ) : (
-                  <Link href={href(p)} className={cn("min-w-0 truncate hover:text-fg hover:underline", p.read ? "text-fg-subtle" : "text-fg")}>
+                  <Link href={href(p)} prefetch={false} className={cn("min-w-0 truncate hover:text-fg hover:underline", p.read ? "text-fg-subtle" : "text-fg")}>
                     {p.title}
                   </Link>
                 )}

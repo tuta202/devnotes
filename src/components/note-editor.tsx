@@ -3,7 +3,6 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteNote, saveNote } from "@/app/admin/actions";
-import { MarkdownPreview } from "@/components/markdown-preview";
 import { Button } from "@/components/ui/button";
 import { useLeaveWarning } from "@/components/use-leave-warning";
 import { inputClass } from "@/components/ui/input";
@@ -14,11 +13,12 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { countWords } from "@/lib/editor-keys";
 import type { Revision } from "@/lib/notes";
-import { resolveWikilinks } from "@/lib/wikilinks";
+import type { NoteRef } from "@/lib/wikilinks";
 import { type NoteInput } from "@/lib/note-schema";
 import { parseTags, readingMinutes, slugify } from "@/lib/text";
 import { EditorBar } from "./editor/editor-bar";
 import { DeleteNoteDialog, QuizDialog } from "./editor/editor-dialogs";
+import { EditorPreview } from "./editor/editor-preview";
 import { FormatToolbar, WikiSuggestions } from "./editor/format-toolbar";
 import { HistoryDialog } from "./editor/history-dialog";
 import { NoteDetails } from "./editor/note-details";
@@ -30,10 +30,13 @@ import { useNoteFiles } from "./editor/use-note-files";
 
 export type { EditorInitial };
 
+// one list for every render: the preview is drawn again when this changes
+const NO_NOTES: NoteRef[] = [];
+
 export function NoteEditor({
   initial,
   seriesTitles = [],
-  noteIndex = [],
+  noteIndex = NO_NOTES,
   reviewDueOn = null,
   aiEnabled = false,
   aiHint,
@@ -256,7 +259,7 @@ export function NoteEditor({
           </div>
           <div className={cn(tab === "preview" ? "block" : "hidden", "lg:block")}>
             <div className="h-[60dvh] min-h-80 overflow-y-auto rounded-lg border border-border bg-surface p-5 lg:h-[calc(100dvh-17.5rem)]" aria-label="Preview">
-              {content.trim() ? <MarkdownPreview>{resolveWikilinks(content, noteIndex, { keepUnresolved: true, href: (n) => (n.id ? `/admin/${n.id}` : "") })}</MarkdownPreview> : <p className="text-fg-subtle">The preview will appear here.</p>}
+              <EditorPreview content={content} noteIndex={noteIndex} chosen={tab === "preview"} />
             </div>
           </div>
         </div>

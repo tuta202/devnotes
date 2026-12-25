@@ -5,6 +5,12 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Changed (Speed)
+- Typing in the editor lags far less: the preview is drawn only while it is on screen, and after a pause in typing (0.3 s, longer for a long post). On a long post a key pressed just as it is redrawn still waits for it.
+- The post list and the series links no longer load reading pages ahead (each read the whole text of a post).
+- Search no longer cuts each passage more often than needed (about a third to a half faster). **Migration `20261228000100_search_snippet.sql` changes no signature: apply it to the cloud before or after deploying.**
+- A post opened again is served from what the server rendered before (in memory, per server process).
+
 ### Fixed (Post titles could not be read on a phone in the series order page)
 - A row had no room left for its title (about 100px). On a phone the drag handle is gone (the arrows do the job), the number sits above the read mark, the arrows are stacked and the title may take three lines. The save bar floats only while there is something to save.
 

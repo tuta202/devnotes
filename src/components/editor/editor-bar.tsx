@@ -51,7 +51,7 @@ export function EditorBar({ id, dirty, pending, shareToken, empty, ai, aiEnabled
         </Button>
       )}
       {id && (
-        <Link href={`/admin/${id}/read`} target="_blank" rel="noopener noreferrer" title="Opens the saved version of this post" className={buttonClass({ variant: "secondary", size: "sm" })}>
+        <Link href={`/admin/${id}/read`} prefetch={false} target="_blank" rel="noopener noreferrer" title="Opens the saved version of this post" className={buttonClass({ variant: "secondary", size: "sm" })}>
           <IconEye className="size-4" />
           <span className="sr-only sm:not-sr-only">Read</span>
         </Link>

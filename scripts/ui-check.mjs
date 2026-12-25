@@ -332,6 +332,48 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     if (width < 180) throw new Error(`the title is ${Math.round(width)}px wide`);
   });
+  await step("on a phone the preview is drawn only when its tab is chosen, and shows the latest text", async () => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`${BASE}/admin/${noteId}`);
+    const preview = page.locator('[aria-label="Preview"]');
+    await textarea.fill("typed on a **phone**");
+    await page.waitForTimeout(800);
+    const hidden = await preview.locator("p").count();
+    await page.getByRole("button", { name: "Preview", exact: true }).or(page.getByRole("tab", { name: "Preview" })).first().click();
+    await preview.locator("strong", { hasText: "phone" }).waitFor();
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    if (hidden !== 0) throw new Error("the hidden preview was drawn");
+  });
+  await step("the post list loads no reading page ahead", async () => {
+    const asked = [];
+    const note = (r) => {
+      const h = r.headers();
+      if (h["next-router-prefetch"] || h["next-router-segment-prefetch"]) asked.push(new URL(r.url()).pathname);
+    };
+    page.on("request", note);
+    await page.goto(`${BASE}/admin`);
+    await page.waitForTimeout(3000);
+    page.off("request", note);
+    if (asked.length === 0) throw new Error("nothing was loaded ahead at all, so this shows nothing");
+    const read = asked.filter((p) => p.endsWith("/read"));
+    if (read.length) throw new Error(`loaded ahead: ${read.join(" ")}`);
+  });
+  await step("the reading page shows the new text after a change", async () => {
+    const see = async (words) => {
+      await page.goto(`${BASE}/admin/${noteId}/read`);
+      await page.locator("#note-article").getByText(words).waitFor();
+    };
+    sql(`update public.notes set content_md='the first reading' where id='${noteId}'`);
+    await see("the first reading");
+    await see("the first reading"); // the second time from what was kept
+    sql(`update public.notes set content_md='the second reading' where id='${noteId}'`);
+    await see("the second reading");
+  });
+  await step("a search for a tag keeps the accents in the passage it shows", async () => {
+    sql(`update public.notes set content_md='Thẻ div bọc ngoài, viết là <div>, lưu trữ trạng thái của trang' where id='${noteId}'`);
+    await page.goto(`${BASE}/admin?q=${encodeURIComponent("<div>")}`);
+    await page.getByText("bọc ngoài", { exact: false }).first().waitFor();
+  });
   await step("the post can be deleted", async () => {
     await page.goto(`${BASE}/admin/${noteId}`);
     await menu("More actions", "Delete post");
