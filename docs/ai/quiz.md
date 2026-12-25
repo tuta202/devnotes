@@ -300,7 +300,7 @@ Tổng 19 câu (khoảng 2.180 / 120), mỗi nhóm một lần gọi, chạy t�
 **Chống gọi trùng.** Khoá theo bài (`src/lib/quiz-lock.ts`, trong bộ nhớ của instance, đặt trên `globalThis` để mọi route dùng chung một bản) từ chối yêu cầu viết thứ hai khi yêu cầu đầu chưa xong (409 `busy`).
 
 **Đóng cửa sổ khi đang viết.** Đóng popup không ngắt lần viết: server vẫn gọi model và lưu bộ câu hỏi. Để người dùng không tưởng là chưa có gì, panel biết "đang viết" bằng hai cách:
-1. *Cùng tab:* `quiz-panel.tsx` giữ một bảng `writingNow` (theo bài) chứa yêu cầu đang bay. Panel mở lại cho đúng bài sẽ bám vào yêu cầu đó, không hiện nút viết.
+1. *Cùng tab:* `quiz/quiz-api.ts` giữ một bảng `writingNow` (theo bài) chứa yêu cầu đang bay. Panel mở lại cho đúng bài sẽ bám vào yêu cầu đó, không hiện nút viết.
 2. *Cửa sổ khác, hoặc trang đã tải lại:* `quizOverview` trả `generating` (đọc khoá ở trên). Panel thấy `generating: true` thì hỏi `quiz/bank` mỗi 4 giây tới khi xong. Bấm viết mà nhận 409 `busy` cũng vào chế độ chờ này.
 
 Các thao tác còn lại (lấy câu hỏi, chấm, xem đáp án, lưu tự chấm) **bị huỷ** khi panel đóng, giống Restructure và Suggest: không ai đọc kết quả nên không tốn thêm token.

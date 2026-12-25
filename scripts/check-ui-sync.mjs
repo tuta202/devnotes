@@ -14,11 +14,14 @@ const SHARED = [
   "src/components/use-leave-warning.ts",
   "src/components/use-menu.ts",
   "src/lib/cn.ts",
+  "src/lib/highlight-dom.ts",
+  "src/lib/highlight-text.ts",
   "src/lib/keep-on-screen.ts",
   "src/lib/paging.ts",
   "src/lib/theme-init.ts",
   "src/lib/theme.ts",
   "tests/eslint-rules.test.ts",
+  "tests/highlight-text.test.ts",
   "tests/keep-on-screen.test.ts",
 ];
 const REPOS = ["cloud-cert-prep", "devnotes"];

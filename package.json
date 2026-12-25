@@ -12,7 +12,8 @@
     "check:ui-sync": "node scripts/check-ui-sync.mjs",
     "backup": "tsx --env-file=.env.local scripts/backup.mts",
     "check:security": "node scripts/security-check.mjs",
-    "ai:cache-probe": "node --env-file=.env.local scripts/ai-cache-probe.mjs"
+    "ai:cache-probe": "node --env-file=.env.local scripts/ai-cache-probe.mjs",
+    "check:ui": "node scripts/ui-check.mjs"
   },
   "dependencies": {
     "@shikijs/rehype": "^3.0.0",
@@ -41,6 +42,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "^16.5.3",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^5",

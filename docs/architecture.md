@@ -65,6 +65,7 @@ src/
     error.tsx, not-found.tsx, robots.ts
   components/
     note-editor.tsx    trình soạn thảo Markdown (bản nháp, ảnh, lịch sử, nhập .md)
+    editor/            các phần của trình soạn thảo: thanh thao tác, tiêu đề, "Details", và hook cho các ô, tệp, AI
     series-order-editor.tsx   sắp xếp thứ tự series, chọn bài để chuyển hoặc gỡ (client)
     admin/series-dialog.tsx, admin/rename-series.tsx   hộp thoại chuyển series và đổi tên series
     admin-shell.tsx    khung admin (menu, thanh trên; breadcrumb chỉ ở trang con, vì trang gốc đã có tiêu đề)
@@ -72,6 +73,7 @@ src/
     admin/post-list.tsx   danh sách bài: chọn nhiều bài, thao tác hàng loạt, nút bookmark mỗi dòng
     bookmark-button.tsx   nút bookmark (đổi ngay, lưu ngầm, tự hoàn lại khi lỗi)
     restructure-dialog.tsx, suggest-dialog.tsx, quiz-panel.tsx   hộp thoại và bảng AI
+    quiz/              các màn của Quiz và hook cho bộ câu hỏi, chọn câu, lượt làm
     outline-compare.tsx, fix-headings-dialog.tsx   so sánh dàn ý heading trước/sau; nút Fix heading levels (không AI)
     ui/                bộ UI dùng chung với cloud-cert-prep (badge, button, dialog, toast, icons, pagination …)
   lib/

@@ -5,6 +5,15 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Fixed (Post titles could not be read on a phone in the series order page)
+- A row had no room left for its title (about 100px). On a phone the drag handle is gone (the arrows do the job), the number sits above the read mark, the arrows are stacked and the title may take three lines. The save bar floats only while there is something to save.
+
+### Changed (Code only, no change on screen)
+- The post editor and the quiz panel are split into hooks and smaller parts.
+- The matching of highlighted words and its page helpers are one file each, shared with cloud-cert-prep (`highlight-text.ts`, `highlight-dom.ts`, in `check:ui-sync`).
+- Unused icons and helpers are deleted.
+- `npm run check:ui` drives the post editor, highlights and the quiz in a real browser against the local stack (needs a Chromium; see `scripts/ui-check.mjs`).
+
 ### Changed (Dependencies)
 - Next.js 16.5.3, React 19.3.1, Tailwind 4.3.5 and the other patch and minor updates. Major versions are left for later.
 

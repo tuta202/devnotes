@@ -88,9 +88,9 @@ flowchart LR
 | `src/lib/quiz-check.ts` | Kiểm đáp án AI viết (câu mở, câu chọn đáp án) bằng model nhẹ, theo đoạn nguồn, trước khi lưu: `CHECK_PROMPT`, `confirmAnswers` (giữ `supported`/`partly`, bỏ phần còn lại), `askedWithCheck` (xin dư câu). Xem [quiz.md](quiz.md) mục 2.4b |
 | `src/lib/quiz-store.ts` | Đọc/ghi bộ câu hỏi và kết quả trong Supabase (server-only); `quizOverview` là thứ panel hiện khi mở (bộ câu hỏi kèm thống kê, không có đáp án chuẩn) |
 | `src/app/admin/ai/**/route.ts` | Tám route: `restructure`, `suggest`, `quiz` (chọn câu, không AI), `quiz/bank` (xem bộ, không AI), `quiz/generate` (viết bộ, gọi AI), `quiz/grade`, `quiz/answers`, `quiz/self` |
-| `src/components/restructure-dialog.tsx`, `suggest-dialog.tsx`, `quiz-panel.tsx`, `quiz-suggestion.tsx` | Giao diện (`quiz-suggestion.tsx`: chuyển gợi ý của quiz sang nút nhắc ôn) |
+| `src/components/restructure-dialog.tsx`, `suggest-dialog.tsx`, `quiz-panel.tsx`, `quiz/*`, `quiz-suggestion.tsx` | Giao diện (`quiz-suggestion.tsx`: chuyển gợi ý của quiz sang nút nhắc ôn) |
 | `src/lib/outline.ts`, `src/lib/heading-levels.ts`, `src/components/outline-compare.tsx`, `src/components/fix-headings-dialog.tsx` | **Không dùng AI.** Dàn ý heading mọi cấp và so sánh trước/sau (hiện trong kết quả Restructure), và nút **Fix heading levels** đặt lại cấp heading bằng code (xem [../features.md](../features.md) mục 1) |
-| `src/components/note-editor.tsx` | Gắn các nút, xử lý "Use this version", "Undo AI" |
+| `src/components/note-editor.tsx`, `editor/use-ai-tools.ts` | Trình soạn thảo gắn các nút; `use-ai-tools.ts` xử lý "Use this version", "Undo AI" |
 | `supabase/migrations/20261207000100_snapshot_note.sql`, `20261208000100_note_quiz.sql`, `20261209000100_quiz_limits.sql`, `20261210000100_quiz_source.sql`, `20261221000100_quiz_kinds.sql` | `snapshot_note`; bảng và hàm của Quiz; nâng trần (bộ tới 40 câu, một quiz tới 20 câu); cột `source` (đoạn nguồn của từng câu) |
 
 **Luồng chung của một lần gọi AI** (mọi route đi qua đây trước, trừ khi ghi chú khác):

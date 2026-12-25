@@ -8,11 +8,11 @@ import { askedWithCheck, confirmAnswers, type LeftOut } from "@/lib/quiz-check";
 /** Longest note a quiz is made from. A long one is written in several calls (see splitIntoGroups), so this is about time and grading cost, not one prompt. */
 export const QUIZ_MAX_CHARS = 60_000;
 /** Questions written for a note: about one per 120 words, between these two numbers. 40 is also the most the database function accepts. */
-export const WORDS_PER_QUESTION = 120;
+const WORDS_PER_QUESTION = 120;
 export const BANK_MIN = 6;
 export const BANK_MAX = 40;
 export type Sizing = { per: number; min: number; max: number };
-const ESSAY_SIZING: Sizing = { per: 120, min: 6, max: 40 };
+const ESSAY_SIZING: Sizing = { per: WORDS_PER_QUESTION, min: BANK_MIN, max: BANK_MAX };
 export const bankSize = (words: number, z: Sizing = ESSAY_SIZING) => Math.min(z.max, Math.max(z.min, Math.round(words / z.per)));
 /** A note shorter than this has too little in it to ask several questions about. */
 export const QUIZ_MIN_CHARS = 120;
