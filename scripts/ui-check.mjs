@@ -285,6 +285,17 @@ try {
     await page.waitForTimeout(1500);
     const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"]')].filter((l) => !l.href.startsWith("data:")).length);
     if (icons !== 0) throw new Error("the app's icon is back on the tab");
+    // wide: the page is in the middle of the window, pane or not; narrow: it moves aside of the pane
+    const edges = async (width) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.waitForTimeout(500);
+      return page.locator("#note-article").evaluate((a) => ({ left: a.getBoundingClientRect().left, right: a.getBoundingClientRect().right, width: document.documentElement.clientWidth }));
+    };
+    const wide = await edges(1920);
+    if (Math.abs((wide.left + wide.right) / 2 - wide.width / 2) > 6) throw new Error(`at 1920 the page is off centre: ${JSON.stringify(wide)}`);
+    const narrow = await edges(1100);
+    if (narrow.left < 315 || narrow.right > narrow.width) throw new Error(`at 1100 the page is not beside the pane: ${JSON.stringify(narrow)}`);
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole("button", { name: "Leave the doc view" }).click();
     await page.waitForTimeout(1000);
     if ((await diagram.count()) !== 1) throw new Error("the diagram is gone after leaving");

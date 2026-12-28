@@ -58,15 +58,22 @@
   :root[data-doc]:has(.doc-app) [data-reading-offer] { bottom: 40px; }
 
   /* ---------- the page ---------- */
-  :root[data-doc]:has(.doc-app) #main-content { max-width: none; margin: 0; padding: 139px 4px 38px 315px; }
-  :root[data-doc][data-doc-nav-closed]:has(.doc-app) #main-content { padding-left: 0; }
+  /* The page stands in the middle of the window while the pane leaves it room there. In a narrower window it moves aside: to
+     380px (where it is in the window this copies, at 1276px), or the middle of what is left beside the pane. */
+  :root[data-doc]:has(.doc-app) #main-content {
+    --doc-page: calc(818px * var(--doc-zoom, 1));
+    max-width: none;
+    margin: 0;
+    padding: 139px 0 38px max(331px, (100% - 4px - var(--doc-page)) / 2, min(380px, (100% + 315px - var(--doc-page)) / 2));
+  }
+  :root[data-doc][data-doc-nav-closed]:has(.doc-app) #main-content { padding-left: max(16px, (100% - 4px - var(--doc-page)) / 2); }
   :root[data-doc]:has(.doc-app) #note-layout { display: block; }
   :root[data-doc]:has(.doc-app) #note-article {
     box-sizing: content-box;
     width: 816px;
     max-width: var(--doc-max, calc(100% - 32px));
     min-height: 864px; /* with the margins: 11in */
-    margin: 0 auto;
+    margin: 0;
     padding: 96px 0;
     border: 1px solid #d1d1d1;
     border-radius: 4px;
@@ -104,7 +111,7 @@
   ::highlight(doc-find-current) { background-color: #ffb900; }
 
   /* ---------- the window: title bar, tabs, ribbon ---------- */
-  .doc-blank { width: min(818px, calc(100% - 32px)); height: calc(100vh - 139px); margin: 0 auto; border: 1px solid #d1d1d1; border-radius: 4px; background: #fff; }
+  .doc-blank { width: min(818px, calc(100% - 32px)); height: calc(100vh - 139px); margin: 0; border: 1px solid #d1d1d1; border-radius: 4px; background: #fff; }
 
   .doc-app :is(.doc-top, .doc-nav, .doc-status, .doc-nav-open) { font-family: "Segoe UI", system-ui, sans-serif; line-height: 1.35; color: #242424; letter-spacing: normal; font-weight: 400; }
   .doc-app button { cursor: pointer; }
