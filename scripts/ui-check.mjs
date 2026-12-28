@@ -289,7 +289,20 @@ try {
     await page.waitForTimeout(1000);
     if ((await diagram.count()) !== 1) throw new Error("the diagram is gone after leaving");
     if (await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"]')].some((l) => l.href.startsWith("data:")))) throw new Error("the document's icon stayed");
-    await page.getByRole("button", { name: "Doc view", exact: true }).click(); // Back to the list: its own name returns to the tab
+    await page.getByRole("button", { name: "Doc view", exact: true }).click();
+    // a full load with the view on: the tab has its document name before any script file has arrived
+    const slow = async (route) => {
+      await new Promise((r) => setTimeout(r, 2000));
+      await route.continue();
+    };
+    await page.route("**/*.js", slow);
+    await page.reload({ waitUntil: "commit" });
+    await page.waitForSelector("#note-article", { state: "attached" });
+    const early = await page.evaluate(() => [document.title, ...[...document.querySelectorAll('link[rel~="icon"]')].map((l) => l.href.slice(0, 5))].join(" "));
+    await page.unroute("**/*.js", slow);
+    await page.waitForLoadState("load");
+    if (!/^Document1\.docx( data:)+$/.test(early)) throw new Error(`before the scripts the tab was ${JSON.stringify(early)}`);
+    // Back to the list: its own name returns to the tab
     await page.goto(`${BASE}/admin`);
     await page.waitForLoadState("networkidle");
     await page.evaluate((to) => window.next.router.push(to), `/admin/${id}/read`); // a move inside the app, as a link does
