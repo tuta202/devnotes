@@ -288,7 +288,14 @@ export function HighlightTools({ slug, title, articleId, sync }: { slug: string;
       window.clearTimeout(flashTimer);
       flashTimer = window.setTimeout(() => CSS.highlights.delete(FLASH), 1800);
     }
-    registerActions({ jump, remove: (id) => removeRef.current([id]) });
+    registerActions({
+      jump,
+      remove: (id) => removeRef.current([id]),
+      highlight: () => {
+        const sel = selectionOffsets();
+        if (sel) add(sel.start, sel.end);
+      },
+    });
 
     addRef.current = add;
     startNoteRef.current = (start, end, at) => {

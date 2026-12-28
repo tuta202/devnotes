@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
+import { docViewInitScript } from "@/lib/doc-view";
 import { readPrefsInitScript } from "@/lib/reading-prefs";
 import { textScaleInitScript } from "@/lib/text-size";
 import { themeInitScript } from "@/lib/theme-init";
@@ -38,10 +39,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // suppressHydrationWarning: the script below may set data-theme, --read-scale and data-read-* on <html> before React starts.
+    // suppressHydrationWarning: the script below may set data-theme, --read-scale, data-read-* and data-doc* on <html> before React starts.
     <html lang="en" className={`${jakarta.variable} ${geistMono.variable} ${sourceSerif.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript + textScaleInitScript + readPrefsInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript + textScaleInitScript + readPrefsInitScript + docViewInitScript }} />
       </head>
       <body className="min-h-full flex flex-col">
         <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-body focus:font-medium focus:text-on-brand">

@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { FocusButton, PrintButton } from "@/components/article-actions";
+import { DocView } from "@/components/doc-view/doc-view";
+import { DocViewButton } from "@/components/doc-view/doc-view-button";
 import { FocusMode } from "@/components/focus-mode";
 import { HighlightCount } from "@/components/highlight-count";
 import { HighlightTools } from "@/components/highlight-tools";
@@ -47,6 +49,7 @@ export function NoteReader({
   return (
     <div id="note-layout" className="xl:grid xl:grid-cols-[minmax(0,1fr)_14rem] xl:gap-8 2xl:grid-cols-[minmax(0,56rem)_16rem] 2xl:justify-center print:block">
       <FocusMode />
+      <DocView key={storageKey} articleId="note-article" />
       <ReadingTools slug={storageKey} articleId="note-article" />
       <HighlightTools slug={storageKey} title={note.title} articleId="note-article" sync={highlights} />
       <article id="note-article" className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-10">
@@ -71,6 +74,7 @@ export function NoteReader({
                   {actions}
                 </div>
               )}
+              <DocViewButton />
               <FocusButton />
               <PrintButton />
               <span aria-hidden className="mx-1 h-5 w-px bg-border max-sm:hidden" />

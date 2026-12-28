@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { IconClose } from "@/components/ui/icons";
+import { docViewActive } from "@/lib/use-doc-view";
 import { setFocusMode, toggleFocusMode, useFocusMode } from "@/lib/use-focus-mode";
 
 /** Rendered by the article page, so leaving the page always leaves focus mode too. */
@@ -12,6 +13,7 @@ export function FocusMode() {
     function onKey(e: KeyboardEvent) {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       if ((e.target as Element | null)?.closest("input, textarea, select, [contenteditable]")) return;
+      if (docViewActive()) return; // the doc view has a window of its own
       if (e.key === "Escape") setFocusMode(false);
       else if (e.key === "f" || e.key === "F") toggleFocusMode();
     }

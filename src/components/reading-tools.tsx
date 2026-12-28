@@ -94,13 +94,14 @@ export function ReadingTools({ slug, articleId }: { slug: string; articleId: str
 
   return (
     <>
-      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[3px] bg-transparent print:hidden">
+      <div aria-hidden data-reading-extra className="pointer-events-none fixed inset-x-0 top-0 z-40 h-[3px] bg-transparent print:hidden">
         <div ref={bar} className="h-full origin-left bg-brand" style={{ transform: "scaleX(0)" }} />
       </div>
 
       {resume !== null && (
         <div
           role="status"
+          data-reading-offer
           className="fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-xl border border-border bg-surface p-3 pl-4 text-meta shadow-xl animate-slide-up print:hidden"
         >
           <p className="min-w-0 flex-1 text-fg">
@@ -129,6 +130,7 @@ export function ReadingTools({ slug, articleId }: { slug: string; articleId: str
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" })}
           aria-label="Back to top"
+          data-reading-extra
           className="fixed bottom-4 right-4 z-40 flex size-11 items-center justify-center rounded-full border border-border bg-surface text-fg-muted shadow-lg hover:text-fg animate-fade-in print:hidden"
         >
           <IconArrowLeft className="size-5 rotate-90" />

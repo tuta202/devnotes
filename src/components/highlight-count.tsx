@@ -8,7 +8,7 @@ import { countHighlights, type Highlight, type HighlightCounts } from "@/lib/hig
 
 /** One line of the list: a highlight in the article, in reading order. `found` is false for a note whose passage is no longer in the article. */
 export type SummaryRow = { id: string; quote: string; note?: string; found: boolean };
-type Actions = { jump: (id: string) => void; remove: (id: string) => void };
+type Actions = { jump: (id: string) => void; remove: (id: string) => void; highlight: () => void };
 
 // What HighlightTools last announced. It paints before this component has subscribed, so the value is kept, not only sent.
 let live: SummaryRow[] | null = null;
@@ -26,6 +26,9 @@ export function announceRows(rows: SummaryRow[] | null) {
 export function registerActions(next: Actions | null) {
   actions = next;
 }
+
+/** Highlights the selected words, for a button that is not beside them (the doc view's ribbon). */
+export const highlightSelection = () => actions?.highlight();
 
 const subscribe = (l: () => void) => {
   listeners.add(l);

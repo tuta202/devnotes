@@ -5,6 +5,9 @@ The project is deployed continuously from `main` and has no numbered releases ye
 
 ## [Unreleased]
 
+### Added (Doc view)
+- A post being read (your own page and the shared page) can be shown as a document in a word processor in the browser: **Doc view** button in the header, or `Ctrl+``; wide screens only. The tab is called `Document1.docx`. It has a navigation pane (headings, find), a working highlighter, zoom and a word count; the launcher button or `Ctrl+`` leaves it. Nothing can be edited there. The choice is kept in the browser. No migration.
+
 ### Changed (Speed)
 - Typing in the editor lags far less: the preview is drawn only while it is on screen, and after a pause in typing (0.3 s, longer for a long post). On a long post a key pressed just as it is redrawn still waits for it.
 - The post list and the series links no longer load reading pages ahead (each read the whole text of a post).

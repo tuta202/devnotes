@@ -242,6 +242,66 @@ try {
     await page.waitForFunction(() => CSS.highlights.get("note-highlight")?.size === 1);
   });
 
+  await step("the doc view shows the post as a document, finds words in it and goes away again", async () => {
+    await page.goto(`${BASE}/admin/${noteId}/read`);
+    await page.getByRole("button", { name: "Doc view", exact: true }).click();
+    await page.waitForFunction(() => document.title === "Document1.docx");
+    if (await page.locator("header[data-focus-hide]").isVisible()) throw new Error("the app's header is still shown");
+    if (await page.locator("#note-article > header > div").last().isVisible()) throw new Error("the post's buttons are still shown");
+    await page.locator(".doc-status").getByText(/^[1-9][\d,]* words$/).waitFor();
+    await page.keyboard.press("Control+f");
+    await page.getByRole("textbox", { name: "Search in document" }).fill("kernel");
+    await page.getByText(/^Result 1 of [1-9]\d*$/).waitFor();
+    if ((await page.evaluate(() => CSS.highlights.get("doc-find")?.size ?? 0)) < 1) throw new Error("nothing painted");
+    await page.reload(); // the choice is kept
+    await page.waitForFunction(() => document.title === "Document1.docx");
+    await page.getByRole("button", { name: "Leave the doc view" }).click();
+    await page.waitForFunction(() => document.title !== "Document1.docx" && !document.documentElement.hasAttribute("data-doc"));
+    await page.locator("header[data-focus-hide]").waitFor();
+  });
+
+  await step("the doc view keeps a diagram, and a heading or a found word comes into sight", async () => {
+    const long = "word ".repeat(1200);
+    const fence = "```";
+    const md = `${fence}mermaid\ngraph LR; A-->B\n${fence}\n\n${long}needle\n\n## Far down\n\n${long}`;
+    const id = sql(`insert into public.notes (owner_id, title, slug, content_md) values ('${me.uid}', 'Doc view long', 'doc-long-${me.uid.slice(0, 8)}', $doc$${md}$doc$) returning id`).split("\n")[0];
+    await page.goto(`${BASE}/admin/${id}/read`);
+    const diagram = page.locator("#note-article .mermaid-diagram svg");
+    await diagram.waitFor();
+    await page.getByRole("button", { name: "Doc view", exact: true }).click();
+    await page.getByRole("button", { name: "Zoom out" }).click();
+    await page.getByRole("button", { name: "Zoom out" }).click();
+    await page.waitForTimeout(1000); // the diagram is drawn again for the view
+    if ((await diagram.count()) !== 1) throw new Error("the diagram is gone");
+    await page.getByRole("button", { name: "Far down" }).click();
+    await page.waitForTimeout(300);
+    const top = await page.locator("#note-article h2").evaluate((h) => h.getBoundingClientRect().top);
+    if (top < 129 || top > 200) throw new Error(`the heading is at ${Math.round(top)}px`);
+    await page.getByRole("textbox", { name: "Search in document" }).fill("needle");
+    await page.waitForTimeout(300);
+    const found = await page.evaluate(() => [...CSS.highlights.get("doc-find-current")][0].getBoundingClientRect().top);
+    if (found < 129 || found > 970) throw new Error(`the word found is at ${Math.round(found)}px`);
+    await page.evaluate(() => window.next.router.refresh()); // puts the app's icon back in the head
+    await page.waitForTimeout(1500);
+    const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"]')].filter((l) => !l.href.startsWith("data:")).length);
+    if (icons !== 0) throw new Error("the app's icon is back on the tab");
+    await page.getByRole("button", { name: "Leave the doc view" }).click();
+    await page.waitForTimeout(1000);
+    if ((await diagram.count()) !== 1) throw new Error("the diagram is gone after leaving");
+    if (await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"]')].some((l) => l.href.startsWith("data:")))) throw new Error("the document's icon stayed");
+    await page.getByRole("button", { name: "Doc view", exact: true }).click(); // Back to the list: its own name returns to the tab
+    await page.goto(`${BASE}/admin`);
+    await page.waitForLoadState("networkidle");
+    await page.evaluate((to) => window.next.router.push(to), `/admin/${id}/read`); // a move inside the app, as a link does
+    await page.waitForFunction(() => document.title === "Document1.docx");
+    await page.goBack();
+    await page.waitForTimeout(1000);
+    const title = await page.title();
+    await page.evaluate(() => localStorage.removeItem("doc-view"));
+    sql(`delete from public.notes where id='${id}'`);
+    if (!title.startsWith("Posts")) throw new Error(`the list's tab is called ${JSON.stringify(title)}`);
+  });
+
   // Writing is the AI's job: the run is answered here, and the questions are put in the database as the server would.
   await page.route("**/admin/ai/quiz/generate", async (route) => {
     const questions = JSON.stringify([

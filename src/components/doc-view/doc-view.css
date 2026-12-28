@@ -1,0 +1,207 @@
+/* The reading page as a document in a word processor in the browser (components/doc-view). It has a fixed, light look of its own,
+   not the app's theme: that is the point of it. Nothing here applies unless the view is chosen (data-doc on <html>), the page is a
+   reading page (.doc-app) and the window is wide (the same width as DOC_WIDE in lib/doc-view). */
+.doc-app, .doc-caret { display: none; }
+
+@media screen and (min-width: 1024px) {
+  :root[data-doc]:has(.doc-app) {
+    --canvas: #f5f5f5;
+    --surface: #ffffff;
+    --surface-2: #f3f2f1;
+    --fg: #1f1f1f;
+    --fg-muted: #605e5c;
+    --fg-subtle: #767470;
+    --border: #d1d1d1;
+    --border-subtle: #e1dfdd;
+    --brand: #185abd;
+    --brand-hover: #124a9c;
+    --brand-subtle: #deecf9;
+    --brand-fg: #185abd;
+    --on-brand: #ffffff;
+    --accent: #185abd;
+    --success: #16a34a;
+    --success-fg: #15803d;
+    --success-subtle: #f0fdf4;
+    --warning: #d97706;
+    --warning-fg: #b45309;
+    --warning-subtle: #fffbeb;
+    --danger: #dc2626;
+    --danger-fg: #b91c1c;
+    --danger-subtle: #fef2f2;
+    --info: #2563eb;
+    --info-fg: #2563eb;
+    --info-subtle: #eff6ff;
+    --overlay: rgb(15 23 42 / 0.45);
+    color-scheme: light;
+    /* the app's thin scrollbars would switch off the ones below */
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  :root[data-doc]:has(.doc-app) .shiki,
+  :root[data-doc]:has(.doc-app) .shiki span { color: var(--shiki-light); }
+
+  /* the window's scrollbar runs beside the document only, between the ribbon and the status bar */
+  :root[data-doc]:has(.doc-app)::-webkit-scrollbar { width: 10px; height: 10px; background: #f5f5f5; }
+  :root[data-doc]:has(.doc-app)::-webkit-scrollbar-track { margin: 129px 0 29px; }
+  :root[data-doc]:has(.doc-app)::-webkit-scrollbar-thumb { background: #7a7a7a; background-clip: padding-box; border-right: 4px solid transparent; border-radius: 6px 10px 10px 6px; }
+
+  :root[data-doc]:has(.doc-app) .doc-app { display: contents; }
+  :root[data-doc]:has(.doc-app) .doc-caret:not([hidden]) { display: block; position: absolute; z-index: 5; width: 1px; background: #000; pointer-events: none; animation: doc-blink 1.1s steps(1) infinite; }
+  @keyframes doc-blink { 50% { opacity: 0; } }
+
+  /* what belongs to the app, and the tools of the usual reading page */
+  :root[data-doc]:has(.doc-app) [data-focus-hide],
+  :root[data-doc]:has(.doc-app) [data-reading-extra],
+  :root[data-doc]:has(.doc-app) [data-doc-hide],
+  :root[data-doc]:has(.doc-app) #note-article > header > :not(h1),
+  :root[data-doc]:has(.doc-app) #note-article a[aria-label="Copy link to this section"] { display: none; }
+  :root[data-doc]:has(.doc-app) [data-reading-offer] { bottom: 40px; }
+
+  /* ---------- the page ---------- */
+  :root[data-doc]:has(.doc-app) #main-content { max-width: none; margin: 0; padding: 139px 4px 38px 315px; }
+  :root[data-doc][data-doc-nav-closed]:has(.doc-app) #main-content { padding-left: 0; }
+  :root[data-doc]:has(.doc-app) #note-layout { display: block; }
+  :root[data-doc]:has(.doc-app) #note-article {
+    box-sizing: content-box;
+    width: 816px;
+    max-width: var(--doc-max, calc(100% - 32px));
+    min-height: 864px; /* with the margins: 11in */
+    margin: 0 auto;
+    padding: 96px 0;
+    border: 1px solid #d1d1d1;
+    border-radius: 4px;
+    background: #fff;
+    zoom: var(--doc-zoom, 1);
+    font-family: Aptos, Calibri, Carlito, "Segoe UI", system-ui, sans-serif;
+    color: #000;
+  }
+  :root[data-doc]:has(.doc-app) #note-article > * { margin-inline: 96px; }
+  :root[data-doc]:has(.doc-app) #note-article > header { padding: 0; border: 0; }
+  :root[data-doc]:has(.doc-app) #note-article > header > h1 { margin: 0 0 8px; font: 400 37.333px/1.2 "Aptos Display", Aptos, Calibri, Carlito, "Segoe UI", sans-serif; letter-spacing: -0.01em; color: #000; }
+
+  :root[data-doc]:has(.doc-app) #note-article .prose { margin-top: 0; font-size: 16px; line-height: 1.45; letter-spacing: normal; font-weight: 400; --tw-prose-body: #000; --tw-prose-headings: #0f4761; --tw-prose-links: #0563c1; --tw-prose-bold: #000; --tw-prose-code: #000; --tw-prose-pre-code: #000; }
+  :root[data-doc]:has(.doc-app) #note-article .prose :is(p, li, blockquote, td, th) { font-family: inherit; line-height: 1.45; }
+  :root[data-doc]:has(.doc-app) #note-article .prose :is(p, ul, ol, blockquote) { margin-block: 0 8px; }
+  :root[data-doc]:has(.doc-app) #note-article .prose li { margin-block: 0; }
+  :root[data-doc]:has(.doc-app) #note-article .prose li > :is(p, ul, ol) { margin-block: 0; }
+  :root[data-doc]:has(.doc-app) #note-article .prose :is(h1, h2, h3, h4) { font-family: "Aptos Display", Aptos, Calibri, Carlito, "Segoe UI", sans-serif; font-weight: 400; letter-spacing: normal; line-height: 1.3; color: #0f4761; scroll-margin-top: calc(150px / var(--doc-zoom, 1)); }
+  :root[data-doc]:has(.doc-app) #note-article .prose :is(h1, h2) { margin: 24px 0 6px; font-size: 26.667px; }
+  :root[data-doc]:has(.doc-app) #note-article .prose h3 { margin: 16px 0 4px; font-size: 21.333px; }
+  :root[data-doc]:has(.doc-app) #note-article .prose h4 { margin: 12px 0 4px; font-size: 18.667px; }
+  :root[data-doc]:has(.doc-app) #note-article .prose > :first-child { margin-top: 0; }
+  :root[data-doc]:has(.doc-app) #note-article .prose a { font-weight: 400; }
+  :root[data-doc]:has(.doc-app) #note-article .prose :is(code, pre) { font-family: Consolas, ui-monospace, monospace; font-size: 14px; font-weight: 400; }
+  :root[data-doc]:has(.doc-app) #note-article .prose pre { margin-block: 0 12px; border-radius: 2px; border-color: #e1dfdd; }
+  :root[data-doc]:has(.doc-app) #note-article .prose :is(th, td) { padding: 3px 7px; border: 1px solid #bfbfbf; vertical-align: top; }
+  :root[data-doc]:has(.doc-app) #note-article .prose th { font-weight: 700; }
+  :root[data-doc]:has(.doc-app) #note-article .prose :is(.table-wrap, .code-figure) { margin-block: 0 12px; }
+  :root[data-doc]:has(.doc-app) #note-article .prose .callout { margin-block: 0 12px; border-radius: 2px; }
+  :root[data-doc]:has(.doc-app) #note-article .mermaid-diagram { border-radius: 2px; }
+
+  :root[data-doc]:has(.doc-app) ::highlight(note-highlight) { background-color: #fff2a8; }
+  :root[data-doc]:has(.doc-app) ::highlight(note-highlight-noted) { background-color: #ffe566; }
+  ::highlight(doc-find) { background-color: #fff100; }
+  ::highlight(doc-find-current) { background-color: #ffb900; }
+
+  /* ---------- the window: title bar, tabs, ribbon ---------- */
+  .doc-blank { width: min(818px, calc(100% - 32px)); height: calc(100vh - 139px); margin: 0 auto; border: 1px solid #d1d1d1; border-radius: 4px; background: #fff; }
+
+  .doc-app :is(.doc-top, .doc-nav, .doc-status, .doc-nav-open) { font-family: "Segoe UI", system-ui, sans-serif; line-height: 1.35; color: #242424; letter-spacing: normal; font-weight: 400; }
+  .doc-app button { cursor: pointer; }
+  .doc-app button:disabled { cursor: default; opacity: 0.4; }
+  .doc-app svg { flex: none; }
+
+  .doc-top { position: fixed; inset: 0 0 auto; z-index: 40; height: 129px; overflow: hidden; background: #f5f5f5; white-space: nowrap; user-select: none; }
+  .doc-title { position: relative; height: 46px; font-size: 14px; }
+  .doc-title > * { position: absolute; top: 0; height: 46px; display: flex; align-items: center; }
+  .doc-app .doc-waffle { left: 4px; width: 36px; display: grid; grid-template-columns: repeat(3, 4px); gap: 3px; place-content: center; }
+  .doc-waffle i { width: 4px; height: 4px; border-radius: 50%; background: #242424; }
+  .doc-file { left: 105px; gap: 13px; }
+  .doc-saved { display: flex; gap: 14px; }
+  .doc-cloud { position: relative; display: flex; }
+  .doc-cloud b { position: absolute; right: -2px; bottom: 1px; display: grid; place-items: center; width: 10px; height: 10px; border-radius: 50%; background: #218c3c; color: #fff; font-size: 7px; }
+  .doc-app .doc-title > .doc-search { left: 50%; top: 7px; height: 32px; width: min(317px, 32vw); transform: translateX(-50%); gap: 10px; overflow: hidden; padding: 0 0 0 14px; font-size: 13px; border: 1px solid #e0e0e0; border-radius: 6px; background: #fafafa; color: #616161; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+  .doc-search span { overflow: hidden; text-overflow: ellipsis; }
+  .doc-me { right: 0; gap: 18px; }
+  .doc-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #c7d7ee; color: #103f91; }
+
+  .doc-tabs { position: relative; height: 37px; font-size: 13.5px; color: #424242; }
+  .doc-tab { position: absolute; top: 8px; }
+  .doc-tab.on { font-weight: 700; color: #242424; }
+  .doc-tab.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 2px; border-radius: 2px; background: #185abd; }
+  .doc-pills { position: absolute; right: 2px; top: 5px; display: flex; gap: 8px; font-size: 12.5px; }
+  .doc-pill { display: flex; align-items: center; justify-content: center; gap: 5px; width: 96px; height: 24px; border: 1px solid #d1d1d1; border-radius: 4px; background: #fff; }
+  .doc-pill:nth-child(2) { width: 85px; }
+  .doc-pill:nth-child(3) { width: 90px; }
+  .doc-pill:nth-child(4) { width: 84px; }
+  .doc-pill.share { border-color: #185abd; background: #185abd; color: #fff; }
+
+  .doc-ribbon { container-type: inline-size; position: relative; height: 40px; margin: 0 2px 0 6px; overflow: hidden; border-radius: 8px; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.16); }
+  @container (max-width: 1055px) { .far1 { visibility: hidden; } }
+  @container (max-width: 1135px) { .far2 { visibility: hidden; } }
+  @container (max-width: 1230px) { .far3 { visibility: hidden; } }
+  .doc-app .doc-tool { position: absolute; top: 5px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; width: 28px; height: 30px; border-radius: 4px; color: #333; }
+  .doc-app button.doc-tool:hover { background: #ebebeb; }
+  .doc-tool.more { font-size: 18px; font-weight: 700; }
+  .doc-down { position: absolute; top: 14px; transform: translateX(-50%); display: flex; color: #333; }
+  .doc-sep { position: absolute; top: 8px; width: 1px; height: 24px; background: #e0e0e0; }
+  .doc-field { position: absolute; top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 28px; padding: 0 7px 0 3px; overflow: hidden; border: 1px solid #d1d1d1; border-radius: 4px; font-size: 13.5px; }
+  .doc-field span { overflow: hidden; text-overflow: ellipsis; padding-left: 4px; }
+  .doc-grow { font-size: 17px; font-weight: 300; }
+  .doc-grow.small { font-size: 14px; }
+  .doc-grow sup { color: #185abd; font-size: 14px; font-weight: 700; }
+  .doc-swatch { display: flex; border-bottom: 4px solid; line-height: 0; padding-bottom: 1px; }
+  .doc-style { position: absolute; left: 772px; top: 5px; display: flex; width: 150px; height: 30px; border: 1px solid #d1d1d1; border-radius: 4px; }
+  .doc-style span { flex: 1; margin: 1px; padding: 0 4px; border: 1px solid #242424; border-radius: 4px; font: 14px/24px Aptos, Calibri, Carlito, "Segoe UI", sans-serif; }
+  .doc-style i { display: grid; place-items: center; width: 24px; }
+  .doc-collapse { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: flex-end; padding: 0 10px 9px; background: #fff; }
+
+  /* ---------- navigation ---------- */
+  :root[data-doc]:has(.doc-app):not([data-doc-nav-closed]) .doc-nav-open,
+  :root[data-doc][data-doc-nav-closed]:has(.doc-app) .doc-nav { display: none; }
+  .doc-app .doc-nav-open { position: fixed; left: 6px; top: 135px; z-index: 30; display: grid; place-items: center; width: 40px; height: 38px; border-radius: 8px; background: #fff; box-shadow: 0 1px 5px rgb(0 0 0 / 0.18); }
+  .doc-nav { position: fixed; left: 0; top: 129px; bottom: 27px; z-index: 30; display: flex; flex-direction: column; width: 315px; background: #f5f5f5; font-size: 14px; }
+  .doc-nav-head { position: relative; flex: none; height: 56px; }
+  .doc-app .doc-nav-head button { position: absolute; left: 12px; top: 9px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; }
+  .doc-nav-head h2 { position: absolute; left: 46px; top: 11px; margin: 0; font: 700 16px/22px "Segoe UI", system-ui, sans-serif; }
+  .doc-nav-tabs { position: relative; flex: none; height: 47px; }
+  .doc-app .doc-nav-tabs button { position: absolute; top: 6px; padding: 0 0 6px; border-bottom: 2px solid transparent; color: #424242; }
+  .doc-app .doc-nav-tabs button[aria-selected="true"] { border-bottom-color: #185abd; font-weight: 700; color: #242424; }
+  .doc-nav-search { flex: none; display: flex; align-items: center; gap: 12px; height: 32px; margin: 0 14px 16px; padding: 0 0 0 13px; border: 1px solid #c8c6c4; border-radius: 4px; background: #fff; }
+  .doc-nav-search:focus-within { border-color: #185abd; }
+  .doc-nav-search input { flex: 1; min-width: 0; height: 100%; border: 0; border-radius: 4px; background: transparent; outline: none; font: inherit; }
+  .doc-nav-search input::placeholder { color: #8a8886; font-family: "Times New Roman", Tinos, "Liberation Serif", serif; }
+  .doc-nav-card { margin: 0 18px; padding: 9px 8px; border: 1px solid #d1d1d1; border-radius: 4px; background: #fff; font-size: 13px; line-height: 20px; color: #767676; }
+  .doc-link { display: block; color: #0f5cbf; cursor: pointer; }
+  .doc-headings, .doc-results { min-height: 0; overflow-y: auto; margin: 0; padding: 0 14px 12px; list-style: none; }
+  .doc-app .doc-headings button { display: block; width: 100%; padding-block: 5px; padding-right: 8px; border-radius: 4px; border-left: 3px solid transparent; text-align: left; }
+  .doc-app .doc-headings button:hover, .doc-app .doc-results button:hover { background: #ebebeb; }
+  .doc-app .doc-headings button.on { border-left-color: #185abd; background: #e6e6e6; }
+  .doc-found { display: flex; align-items: center; gap: 4px; margin: -6px 14px 8px; font-size: 12px; color: #605e5c; }
+  .doc-found span { flex: 1; }
+  .doc-app .doc-found button { display: grid; place-items: center; width: 26px; height: 24px; border-radius: 4px; }
+  .doc-app .doc-results button { display: block; width: 100%; margin-bottom: 4px; padding: 6px 8px; border: 1px solid #e1dfdd; border-radius: 4px; background: #fff; text-align: left; font-size: 13px; overflow-wrap: anywhere; }
+  .doc-app .doc-results button[aria-current="true"] { border-color: #185abd; box-shadow: inset 3px 0 0 #185abd; }
+  .doc-replace { margin: 0 14px; font-size: 13px; color: #605e5c; }
+  .doc-replace input { width: 100%; height: 32px; padding: 0 12px; border: 1px solid #e1dfdd; border-radius: 4px; background: #fafafa; }
+
+  /* ---------- status bar ---------- */
+  .doc-status { position: fixed; inset: auto 0 0; z-index: 40; display: flex; align-items: center; gap: 10px; height: 27px; padding: 0 5px 0 15px; overflow: hidden; border-top: 1px solid #e0e0e0; background: #f5f5f5; font-size: 11.5px; color: #605e5c; white-space: nowrap; user-select: none; }
+  .doc-app .doc-status { color: #605e5c; }
+  .doc-status-end { display: flex; align-items: center; margin-left: auto; }
+  .doc-focus-icon { display: flex; justify-content: center; width: 18px; }
+  .doc-app .doc-status-end button { display: flex; align-items: center; justify-content: center; gap: 4px; height: 22px; border-radius: 3px; }
+  .doc-app .doc-status-end button:hover { background: #e6e6e6; }
+  .doc-app .doc-status-end .doc-minus { width: 18px; margin-left: 21px; font-size: 16px; }
+  .doc-app .doc-status-end .doc-plus { width: 18px; margin-left: 18px; font-size: 16px; }
+  .doc-app .doc-status-end .doc-percent { width: 36px; margin-left: 13px; }
+  .doc-app .doc-status-end .doc-fit { width: 34px; margin-left: 3px; }
+  .doc-feedback { width: 144px; margin-left: 7px; }
+  .doc-status input[type="range"] { appearance: none; width: 113px; height: 2px; margin: 0 0 0 20px; background: linear-gradient(to right, #185abd var(--at), #616161 var(--at)); cursor: pointer; }
+  .doc-status input[type="range"]::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: #185abd; box-shadow: 0 0 0 1px #c8c6c4; }
+  .doc-status input[type="range"]::-moz-range-thumb { width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: #185abd; }
+}
+
+@media print {
+  .doc-app { display: none; }
+}
